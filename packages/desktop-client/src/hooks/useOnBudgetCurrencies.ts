@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { send } from 'loot-core/platform/client/fetch';
+import { listen, send } from 'loot-core/platform/client/fetch';
 
 /**
  * Hook to get all currencies from on-budget accounts
@@ -17,30 +17,69 @@ export function useOnBudgetCurrencies(): {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    console.log('useOnBudgetCurrencies: Making API call...');
-    setIsLoading(true);
-    setError('');
+    let isMounted = true;
 
-    send('api/multi-currency-get-on-budget-currencies')
-      .then((result: string[]) => {
-        console.log(
-          'useOnBudgetCurrencies: API call successful, result:',
-          result,
-        );
-        setCurrencies(result || []);
-      })
-      .catch((err: unknown) => {
-        console.error('useOnBudgetCurrencies: API call failed:', err);
-        const errorMessage =
-          err instanceof Error
-            ? err.message
-            : 'Failed to fetch on-budget currencies';
-        setError(errorMessage);
-        setCurrencies([]);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+    const fetchCurrencies = () => {
+      console.log('useOnBudgetCurrencies: Making API call...');
+      setIsLoading(true);
+      setError('');
+
+      send('api/multi-currency-get-on-budget-currencies')
+        .then((result: string[]) => {
+          console.log(
+            'useOnBudgetCurrencies: API call successful, result:',
+            result,
+          );
+          if (isMounted) {
+            setCurrencies(result || []);
+          }
+        })
+        .catch((err: unknown) => {
+          console.error('useOnBudgetCurrencies: API call failed:', err);
+          const errorMessage =
+            err instanceof Error
+              ? err.message
+              : 'Failed to fetch on-budget currencies';
+          if (isMounted) {
+            setError(errorMessage);
+            setCurrencies([]);
+          }
+        })
+        .finally(() => {
+          if (isMounted) {
+            setIsLoading(false);
+          }
+        });
+    };
+
+    // Initial fetch
+    fetchCurrencies();
+
+    // Refetch when accounts or prefs change (affects available/sorted currencies)
+    const unlistenSync = listen('sync-event', event => {
+      try {
+        if (
+          (event.type === 'success' || event.type === 'applied') &&
+          Array.isArray(event.tables) &&
+          (event.tables.includes('accounts') || event.tables.includes('prefs'))
+        ) {
+          fetchCurrencies();
+        }
+      } catch {
+        // best-effort; ignore malformed events
+      }
+    });
+
+    // Also react to explicit prefs updates (default currency changes)
+    const unlistenPrefs = listen('prefs-updated', () => {
+      fetchCurrencies();
+    });
+
+    return () => {
+      isMounted = false;
+      unlistenSync();
+      unlistenPrefs();
+    };
   }, []);
 
   // console.log('useOnBudgetCurrencies: Returning state:', {

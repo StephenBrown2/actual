@@ -65,6 +65,20 @@ function getOnBudgetAccountCurrenciesSync(): string[] {
   });
 }
 
+// Per-update-cycle memoization for currency list (cache-free across cycles)
+let currencyListMemo: string[] | null = null;
+
+export function beginCurrencyUpdateCycle(): void {
+  currencyListMemo = null;
+}
+
+function getOnBudgetCurrenciesForCurrentCycle(): string[] {
+  if (!currencyListMemo) {
+    currencyListMemo = getOnBudgetAccountCurrenciesSync();
+  }
+  return currencyListMemo;
+}
+
 // Function to ensure all on-budget currencies are included in result
 
 // Function to clean up currencies that are no longer in use
@@ -74,7 +88,7 @@ function cleanupUnusedCurrencies(
   currencyAmounts: Record<string, number>,
 ): Record<string, number> {
   const result: Record<string, number> = {};
-  const onBudgetCurrencies = getOnBudgetAccountCurrenciesSync();
+  const onBudgetCurrencies = getOnBudgetCurrenciesForCurrentCycle();
   const validCurrencies = new Set(onBudgetCurrencies);
 
   // Only keep currencies that are still valid and have non-zero values
@@ -568,7 +582,7 @@ export function handleCategoryGroupChange(months, oldValue, newValue) {
   }
 }
 
-export function handleAccountChange(months, oldValue, newValue) {
+export async function handleAccountChange(months, oldValue, newValue) {
   // Check if this account change affects budget calculations
   // Only trigger updates for changes that actually impact the budget
   const shouldUpdate =
@@ -584,6 +598,8 @@ export function handleAccountChange(months, oldValue, newValue) {
     (oldValue && oldValue.tombstone !== newValue.tombstone);
 
   if (shouldUpdate) {
+    // Start a new memoization cycle for currency list used in this update
+    beginCurrencyUpdateCycle();
     console.log('DEBUG: Account change affects budget', {
       oldValue,
       newValue,
@@ -639,12 +655,12 @@ export function handleAccountChange(months, oldValue, newValue) {
       }>;
 
       // Do full update for all months to clean up unused currencies
-      months.forEach(async month => {
+      for (const month of months) {
         const sheetName = monthUtils.sheetForMonth(month);
 
         // Get all categories that had transactions in this deleted account
         const affectedCategories = db.runQuery<{ category: string }>(
-          'SELECT DISTINCT category FROM transactions WHERE account = ? AND category IS NOT NULL',
+          'SELECT DISTINCT category FROM transactions WHERE acct = ? AND category IS NOT NULL',
           [newValue.id],
           true,
         );
@@ -676,12 +692,13 @@ export function handleAccountChange(months, oldValue, newValue) {
         sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
         sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
         sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
-      });
+      }
 
       return;
     }
 
     // For existing account changes, do full update
+    beginCurrencyUpdateCycle();
     console.log('DEBUG: Existing account changed, doing full update');
 
     // Get all categories for the update
@@ -698,7 +715,7 @@ export function handleAccountChange(months, oldValue, newValue) {
 
     // Update multi-currency fields for all affected months
     // Account changes can affect all months, so we update all created months
-    months.forEach(async month => {
+    for (const month of months) {
       const sheetName = monthUtils.sheetForMonth(month);
 
       // If the account's budget status or currency changed, we need to update
@@ -710,7 +727,7 @@ export function handleAccountChange(months, oldValue, newValue) {
       ) {
         // Get all categories that have transactions in this account
         const affectedCategories = db.runQuery<{ category: string }>(
-          'SELECT DISTINCT category FROM transactions WHERE account = ? AND category IS NOT NULL',
+          'SELECT DISTINCT category FROM transactions WHERE acct = ? AND category IS NOT NULL',
           [newValue.id],
           true,
         );
@@ -744,7 +761,7 @@ export function handleAccountChange(months, oldValue, newValue) {
       sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
       sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
       sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
-    });
+    }
   } else {
     console.log(
       'DEBUG: Account change does not affect budget, skipping update',
@@ -764,6 +781,8 @@ export function handleTransactionChange(months, transaction, changedFields) {
       changedFields.has('date') ||
       changedFields.has('tombstone'))
   ) {
+    // Start a new memoization cycle for this transaction's derived updates
+    beginCurrencyUpdateCycle();
     // Get all categories for the update
     const allCategories = db.runQuery(
       'SELECT * FROM categories WHERE tombstone = 0',

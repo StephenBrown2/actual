@@ -17,11 +17,13 @@ import {
 import {
   parseSheetValue,
   isMultiCurrency,
-  useFormatBudgetValue,
+  getAllCurrenciesFromValue,
 } from '@desktop-client/components/budget/envelope/multi-currency-budget-utils';
 import { PrivacyFilter } from '@desktop-client/components/PrivacyFilter';
 import { useFormat } from '@desktop-client/hooks/useFormat';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { envelopeBudget } from '@desktop-client/spreadsheet/bindings';
 
 type ToBudgetAmountProps = {
@@ -57,7 +59,9 @@ export function ToBudgetAmount({
   });
 
   const format = useFormat();
-  const formatBudgetValue = useFormatBudgetValue();
+  const { formatSingleCurrency } = useMultiCurrencyFormat();
+
+  const [baseCurrency] = useSyncedPref('baseCurrency');
 
   // Determine which value to use and how to format it
   let displayValue: string;
@@ -66,33 +70,39 @@ export function ToBudgetAmount({
   if (isMultiCurrencyEnabled) {
     const parsedValue = parseSheetValue(multiCurrencyValue);
     if (isMultiCurrency(parsedValue)) {
-      // Multi-currency case
-      displayValue = formatBudgetValue(parsedValue);
-      // Check if any currency amount is negative
-      isNegative = Object.values(parsedValue).some(amount => amount < 0);
+      isNegative = Object.values(parsedValue).some(amount => (amount || 0) < 0);
+      // Multi-currency case - format each currency with the "To Budget" formatter
+      const currencies = getAllCurrenciesFromValue(parsedValue);
+      displayValue = currencies
+        .sort((a, b) => {
+          if (a === baseCurrency && b !== baseCurrency) return -1;
+          if (a !== baseCurrency && b === baseCurrency) return 1;
+          return a.localeCompare(b);
+        })
+        .map(currency => {
+          const amount = parsedValue[currency] || 0;
+          const formattedAmount = formatSingleCurrency(
+            Math.abs(amount),
+            currency,
+            {
+              showSymbol: true,
+            },
+          );
+          return formattedAmount;
+        })
+        .join(' | ');
     } else {
-      // Fallback to single currency
-      const availableValue = sheetValue;
-      if (typeof availableValue !== 'number' && availableValue !== null) {
+      // Fallback to single currency display when no currency list yet
+      const toBudgetValue = sheetValue;
+      if (typeof toBudgetValue !== 'number' && toBudgetValue !== null) {
         throw new Error(
-          'Expected availableValue to be a number but got ' + availableValue,
+          'Expected toBudgetValue to be a number but got ' + toBudgetValue,
         );
       }
-      const num = availableValue ?? 0;
+      const num = toBudgetValue ?? 0;
       isNegative = num < 0;
       displayValue = format(num, 'financial');
     }
-  } else {
-    // Legacy single currency mode
-    const availableValue = sheetValue;
-    if (typeof availableValue !== 'number' && availableValue !== null) {
-      throw new Error(
-        'Expected availableValue to be a number but got ' + availableValue,
-      );
-    }
-    const num = availableValue ?? 0;
-    isNegative = num < 0;
-    displayValue = format(num, 'financial');
   }
 
   return (
