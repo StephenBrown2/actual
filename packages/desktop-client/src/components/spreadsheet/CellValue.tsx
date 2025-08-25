@@ -10,9 +10,9 @@ import { Text } from '@actual-app/components/text';
 
 import { PrivacyFilter } from '@desktop-client/components/PrivacyFilter';
 import { type FormatType, useFormat } from '@desktop-client/hooks/useFormat';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useSheetName } from '@desktop-client/hooks/useSheetName';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
-import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import {
   type Binding,
   type SheetNames,
@@ -43,7 +43,13 @@ type CellValueProps<
 export function CellValue<
   SheetName extends SheetNames,
   FieldName extends SheetFields<SheetName>,
->({ type, binding, children, currency, ...props }: CellValueProps<SheetName, FieldName>) {
+>({
+  type,
+  binding,
+  children,
+  currency,
+  ...props
+}: CellValueProps<SheetName, FieldName>) {
   const { fullSheetName } = useSheetName(binding);
   const sheetValue = useSheetValue(binding);
 
@@ -98,22 +104,23 @@ export function CellValueText<
     type === 'financial-with-sign' ||
     type === 'financial-no-decimals';
 
-  const customFormatter = currency && isFinancial
-    ? (val: any, formatType?: FormatType) => {
-        // Handle the financial formatting with specific currency
-        if (typeof val === 'number') {
-          let formattedValue = formatFromIntegerAmount(val, currency);
+  const customFormatter =
+    currency && isFinancial
+      ? (val: any, formatType?: FormatType) => {
+          // Handle the financial formatting with specific currency
+          if (typeof val === 'number') {
+            let formattedValue = formatFromIntegerAmount(val, currency);
 
-          // Add sign prefix for financial-with-sign type
-          if (formatType === 'financial-with-sign' && val >= 0) {
-            formattedValue = '+' + formattedValue;
+            // Add sign prefix for financial-with-sign type
+            if (formatType === 'financial-with-sign' && val >= 0) {
+              formattedValue = '+' + formattedValue;
+            }
+
+            return formattedValue;
           }
-
-          return formattedValue;
+          return format(val, formatType);
         }
-        return format(val, formatType);
-      }
-    : undefined;
+      : undefined;
 
   const activeFormatter = customFormatter || formatter || format;
 

@@ -944,19 +944,32 @@ const Transaction = memo(function Transaction({
 
   const dispatch = useDispatch();
   const dispatchSelected = useSelectedDispatch();
-  const { formatFromIntegerAmount, isMultiCurrencyEnabled, parseToIntegerAmount } = useMultiCurrencyFormat();
+  const {
+    formatFromIntegerAmount,
+    isMultiCurrencyEnabled,
+    parseToIntegerAmount,
+  } = useMultiCurrencyFormat();
   const triggerRef = useRef(null);
 
   const [prevShowZero, setPrevShowZero] = useState(showZeroInDeposit);
   const [prevTransaction, setPrevTransaction] = useState(originalTransaction);
 
   // Get account info for currency formatting
-  const accountFromTx = accounts && originalTransaction.account ? getAccountsById(accounts)[originalTransaction.account] : undefined;
-  const transactionCurrency = (accountFromTx && typeof accountFromTx === 'object') ? accountFromTx.currency : undefined;
-  console.log('Transaction currency debug:', { accountId: originalTransaction.account, accountFromTx, transactionCurrency }); // DEBUG
+  const accountFromTx =
+    accounts && originalTransaction.account
+      ? getAccountsById(accounts)[originalTransaction.account]
+      : undefined;
+  const transactionCurrency =
+    accountFromTx && typeof accountFromTx === 'object'
+      ? accountFromTx.currency
+      : undefined;
 
   const [transaction, setTransaction] = useState(() =>
-    serializeTransaction(originalTransaction, showZeroInDeposit, transactionCurrency),
+    serializeTransaction(
+      originalTransaction,
+      showZeroInDeposit,
+      transactionCurrency,
+    ),
   );
   const isPreview = isPreviewId(transaction.id);
 
@@ -965,7 +978,11 @@ const Transaction = memo(function Transaction({
     showZeroInDeposit !== prevShowZero
   ) {
     setTransaction(
-      serializeTransaction(originalTransaction, showZeroInDeposit, transactionCurrency),
+      serializeTransaction(
+        originalTransaction,
+        showZeroInDeposit,
+        transactionCurrency,
+      ),
     );
     setPrevTransaction(originalTransaction);
     setPrevShowZero(showZeroInDeposit);
@@ -1077,7 +1094,9 @@ const Transaction = memo(function Transaction({
       setTransaction(newTransaction);
     } else {
       // Find the account for currency information
-      const account = accounts.find(acc => acc.id === (transaction.account || originalTransaction.account));
+      const account = accounts.find(
+        acc => acc.id === (transaction.account || originalTransaction.account),
+      );
       const currency = account?.currency;
 
       const deserialized = deserializeTransaction(
@@ -1088,7 +1107,9 @@ const Transaction = memo(function Transaction({
       );
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
-      setTransaction(serializeTransaction(deserialized, showZeroInDeposit, currency));
+      setTransaction(
+        serializeTransaction(deserialized, showZeroInDeposit, currency),
+      );
 
       const deserializedName = ['credit', 'debit'].includes(name)
         ? 'amount'
@@ -1125,7 +1146,8 @@ const Transaction = memo(function Transaction({
   // Join in some data
   const payee =
     (payees && payeeId && getPayeesById(payees)[payeeId]) || undefined;
-  const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
+  const account =
+    accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
   const isChild = transaction.is_child;
   const transferAcct =
@@ -1651,7 +1673,13 @@ const Transaction = memo(function Transaction({
         name="debit"
         exposed={focusedField === 'debit'}
         focused={focusedField === 'debit'}
-        value={debit === '' && credit === '' ? (account?.currency ? formatFromIntegerAmount(0, account.currency) : amountToCurrency(0)) : debit}
+        value={
+          debit === '' && credit === ''
+            ? account?.currency
+              ? formatFromIntegerAmount(0, account.currency)
+              : amountToCurrency(0)
+            : debit
+        }
         formatter={value =>
           // reformat value so since we might have kept decimals
           value ? amountToCurrency(currencyToAmount(value) || 0) : ''
@@ -1666,7 +1694,12 @@ const Transaction = memo(function Transaction({
           ...amountStyle,
         }}
         inputProps={{
-          value: debit === '' && credit === '' ? (account?.currency ? formatFromIntegerAmount(0, account.currency) : amountToCurrency(0)) : debit,
+          value:
+            debit === '' && credit === ''
+              ? account?.currency
+                ? formatFromIntegerAmount(0, account.currency)
+                : amountToCurrency(0)
+              : debit,
           onUpdate: onUpdate.bind(null, 'debit'),
           'data-1p-ignore': true,
         }}
@@ -1794,12 +1827,11 @@ function TransactionError({
                 {currency
                   ? formatFromIntegerAmount(
                       isDeposit ? error.difference : -error.difference,
-                      currency
+                      currency,
                     )
                   : integerToCurrency(
                       isDeposit ? error.difference : -error.difference,
-                    )
-                }
+                    )}
               </Text>
             </Text>
             <View style={{ flex: 1 }} />
@@ -1906,7 +1938,8 @@ function NewTransaction({
 
   // Get account for the transaction
   const accountId = transactions[0].account;
-  const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
+  const account =
+    accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
   const childTransactions = transactions.filter(
     t => t.parent_id === transactions[0].id,
@@ -2219,7 +2252,8 @@ function TransactionTableInner({
 
     // Get account for the transaction
     const accountId = trans.account;
-    const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
+    const account =
+      accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
     return (
       <Transaction

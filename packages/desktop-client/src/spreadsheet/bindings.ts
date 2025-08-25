@@ -21,7 +21,10 @@ const envelopeParametrizedField = parametrizedField<'envelope-budget'>();
 const trackingParametrizedField = parametrizedField<'tracking-budget'>();
 
 // Helper function to create currency-specific amount field bindings
-export function currencySpecificAmountBinding(currency: string, categoryId: string) {
+export function currencySpecificAmountBinding(
+  currency: string,
+  categoryId: string,
+) {
   return `sum-amount-by-currency-${currency}-${categoryId}`;
 }
 

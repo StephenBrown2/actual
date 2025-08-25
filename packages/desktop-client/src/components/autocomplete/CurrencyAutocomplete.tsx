@@ -18,7 +18,9 @@ type MultiCurrencyAutocompleteProps = {
   inputProps?: Record<string, unknown>;
 };
 
-type CurrencyAutocompleteProps = SingleCurrencyAutocompleteProps | MultiCurrencyAutocompleteProps;
+type CurrencyAutocompleteProps =
+  | SingleCurrencyAutocompleteProps
+  | MultiCurrencyAutocompleteProps;
 
 export const CurrencyAutocomplete = (props: CurrencyAutocompleteProps) => {
   const accounts = useAccounts();

@@ -81,7 +81,7 @@ export function SidebarCategory({
       ref={triggerRef}
       onContextMenu={handleContextMenu}
     >
-      <TextOneLine 
+      <TextOneLine
         data-testid="category-name"
         style={{
           paddingLeft: currencyLabel && currencyLabel !== 'Total' ? 20 : 0, // Light indentation for currency rows
@@ -90,7 +90,8 @@ export function SidebarCategory({
         {category.name}
         {currencyLabel && (
           <span style={{ color: theme.tableHeaderText, fontWeight: 'normal' }}>
-            {' '}({currencyLabel})
+            {' '}
+            ({currencyLabel})
           </span>
         )}
       </TextOneLine>

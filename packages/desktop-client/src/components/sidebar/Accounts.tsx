@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
@@ -21,9 +22,9 @@ import { useMultiCurrencyBalance } from '@desktop-client/hooks/useMultiCurrencyB
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useOffBudgetAccounts } from '@desktop-client/hooks/useOffBudgetAccounts';
 import { useOnBudgetAccounts } from '@desktop-client/hooks/useOnBudgetAccounts';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { useUpdatedAccounts } from '@desktop-client/hooks/useUpdatedAccounts';
 import { useSelector, useDispatch } from '@desktop-client/redux';
-import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import * as bindings from '@desktop-client/spreadsheet/bindings';
 
 const fontWeight = 600;
@@ -34,7 +35,7 @@ function MultiCurrencyAccount({
   to,
   balanceType,
   style,
-  titleAccount = false
+  titleAccount = false,
 }: {
   name: string;
   to: string;
@@ -47,7 +48,10 @@ function MultiCurrencyAccount({
   const [baseCurrency] = useSyncedPref('baseCurrency');
 
   // Apply bold formatting for 'all', 'onbudget', and 'offbudget' balance types
-  const shouldBeBold = balanceType === 'all' || balanceType === 'onbudget' || balanceType === 'offbudget';
+  const shouldBeBold =
+    balanceType === 'all' ||
+    balanceType === 'onbudget' ||
+    balanceType === 'offbudget';
 
   return (
     <Link
@@ -68,10 +72,12 @@ function MultiCurrencyAccount({
     >
       <AlignedText
         style={
-          titleAccount ? {
-            borderBottom: `1.5px solid rgba(255,255,255,0.4)`,
-            paddingBottom: '3px',
-          } : undefined
+          titleAccount
+            ? {
+                borderBottom: `1.5px solid rgba(255,255,255,0.4)`,
+                paddingBottom: '3px',
+              }
+            : undefined
         }
         left={name}
         right={
@@ -81,7 +87,9 @@ function MultiCurrencyAccount({
               fontSize: 'inherit',
             }}
           >
-            {loading ? '...' : formatFromIntegerAmount(balance, baseCurrency || 'USD')}
+            {loading
+              ? '...'
+              : formatFromIntegerAmount(balance, baseCurrency || 'USD')}
           </Text>
         }
       />

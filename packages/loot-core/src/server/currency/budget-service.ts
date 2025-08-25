@@ -1,9 +1,9 @@
-import { MonetaryUnit, getCurrency } from '../../shared/currency';
+import { MonetaryUnit } from '../../shared/currency';
 import * as monthUtils from '../../shared/months';
-import { CurrencyBudgetEntity } from '../../types/models/currency';
+import { isReflectBudget } from '../budget/actions';
 import * as db from '../db';
 
-import { currencyConverter } from ".";
+import { currencyConverter } from '.';
 
 function dbMonth(month: string): number {
   return parseInt(month.replace('-', ''));
@@ -33,57 +33,45 @@ export class MultiCurrencyBudgetService {
     currency: string,
     amount: number,
   ): Promise<void> {
-    const monthInt = dbMonth(month);
-    const id = `${monthInt}-${categoryId}-${currency}`;
+    const { setBudgetCurrency } = await import('../budget/actions');
+    await setBudgetCurrency({
+      category: categoryId,
+      month,
+      currency,
+      amount,
+    });
+  }
 
-    const existing = await db.first<CurrencyBudgetEntity>(
-      'SELECT id FROM currency_budgets WHERE month = ? AND category = ? AND currency = ?',
-      [monthInt, categoryId, currency],
+  async getBudgetedByCurrency(
+    month: string,
+    categoryId: string,
+  ): Promise<MultiCurrencyBudgetAmount[]> {
+    const monthInt = dbMonth(month);
+    const table = isReflectBudget() ? 'reflect_budgets' : 'zero_budgets';
+
+    const results = await db.all<{ currency: string; amount: number }>(
+      `SELECT currency, amount FROM ${table} WHERE month = ? AND category = ? AND currency IS NOT NULL`,
+      [monthInt, categoryId],
     );
 
-    if (existing) {
-      await db.update('currency_budgets', {
-        id: existing.id,
-        amount,
-      });
-    } else {
-      await db.insert('currency_budgets', {
-        id,
-        month: monthInt,
-        category: categoryId,
-        currency,
-        amount,
-      });
-    }
+    return results.map(row => ({
+      currency: row.currency,
+      amount: row.amount || 0,
+    }));
   }
 
   async getBudgetForCategory(
     month: string,
     categoryId: string,
-    currency?: string,
-  ): Promise<MultiCurrencyBudgetAmount[]> {
-    const monthInt = dbMonth(month);
-
-    let query =
-      'SELECT * FROM currency_budgets WHERE month = ? AND category = ?';
-    const params: any[] = [monthInt, categoryId];
-
-    if (currency) {
-      query += ' AND currency = ?';
-      params.push(currency);
-    }
-
-    const budgets = await db.runQuery<CurrencyBudgetEntity>(
-      query,
-      params,
-      true,
-    );
-
-    return budgets.map(budget => ({
-      currency: budget.currency,
-      amount: budget.amount,
-      displayAmount: new MonetaryUnit(budget.amount, budget.currency),
-    }));
+    currency: string,
+  ): Promise<number> {
+    const { getBudgetCurrency } = await import('../budget/actions');
+    const result = await getBudgetCurrency({
+      category: categoryId,
+      month,
+      currency,
+    });
+    return result || 0;
   }
 
   async getSpentForCategory(
@@ -91,7 +79,7 @@ export class MultiCurrencyBudgetService {
     categoryId: string,
   ): Promise<MultiCurrencyBudgetAmount[]> {
     const { start, end } = monthUtils.bounds(month);
-    const { getDefaultCurrency } = await import('../currency/prefs');
+    const { getDefaultCurrency } = await import('./prefs');
     const defaultCurrency = await getDefaultCurrency();
 
     // Get transactions grouped by original currency
@@ -129,7 +117,7 @@ export class MultiCurrencyBudgetService {
     month: string,
     categoryId: string,
   ): Promise<CategoryBudgetSummary> {
-    const budgetedByCurrency = await this.getBudgetForCategory(
+    const budgetedByCurrency = await this.getBudgetedByCurrency(
       month,
       categoryId,
     );
@@ -262,20 +250,16 @@ export class MultiCurrencyBudgetService {
     currency: string,
   ): Promise<void> {
     // Get current budgets
-    const fromBudgets = await this.getBudgetForCategory(
+    const fromAmount = await this.getBudgetForCategory(
       month,
       fromCategoryId,
       currency,
     );
-    const toBudgets = await this.getBudgetForCategory(
+    const toAmount = await this.getBudgetForCategory(
       month,
       toCategoryId,
       currency,
     );
-
-    const fromAmount =
-      fromBudgets.find(b => b.currency === currency)?.amount || 0;
-    const toAmount = toBudgets.find(b => b.currency === currency)?.amount || 0;
 
     // Transfer the amount
     await this.setBudgetForCategory(
@@ -294,9 +278,8 @@ export class MultiCurrencyBudgetService {
 
   // Helper method to get all currencies used in a month
   async getUsedCurrenciesInMonth(month: string): Promise<string[]> {
-    const monthInt = dbMonth(month);
     const { start, end } = monthUtils.bounds(month);
-    const { getDefaultCurrency } = await import('../currency/prefs');
+    const { getDefaultCurrency } = await import('./prefs');
     const defaultCurrency = await getDefaultCurrency();
 
     // Only get currencies that have actual transactions (spent amounts)
@@ -312,9 +295,7 @@ export class MultiCurrencyBudgetService {
       true,
     );
 
-    const currencies = new Set([
-      ...spentCurrencies.map(c => c.currency),
-    ]);
+    const currencies = new Set([...spentCurrencies.map(c => c.currency)]);
 
     return Array.from(currencies);
   }
@@ -360,14 +341,20 @@ export class MultiCurrencyBudgetService {
   async ensureCurrencySpecificFields(
     month: string,
     categoryIds: string[],
-    currencies: string[]
+    currencies: string[],
   ): Promise<void> {
     const { ensureCurrencySpecificFields } = await import('../budget/base');
     const sheetName = monthUtils.sheetForMonth(month);
     const { start, end } = monthUtils.bounds(month);
 
     for (const categoryId of categoryIds) {
-      ensureCurrencySpecificFields(currencies, categoryId, sheetName, start, end);
+      ensureCurrencySpecificFields(
+        currencies,
+        categoryId,
+        sheetName,
+        start,
+        end,
+      );
     }
   }
 }

@@ -1,5 +1,4 @@
-import React from 'react';
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 
 import { Select } from '@actual-app/components/select';
 
@@ -24,7 +23,11 @@ type CurrencyFilterProps = {
 /**
  * Component to filter on account currency.
  */
-export const CurrencyFilter = ({ value, op, onChange }: CurrencyFilterProps) => {
+export const CurrencyFilter = ({
+  value,
+  op,
+  onChange,
+}: CurrencyFilterProps) => {
   const accounts = useAccounts();
 
   const multi = ['oneOf', 'notOneOf'].includes(op);
@@ -48,7 +51,9 @@ export const CurrencyFilter = ({ value, op, onChange }: CurrencyFilterProps) => 
       }
     });
 
-    return Array.from(currenciesInUse).sort().map(currency => [currency, currency] as [string, string]);
+    return Array.from(currenciesInUse)
+      .sort()
+      .map(currency => [currency, currency] as [string, string]);
   }, [accounts]);
 
   return (

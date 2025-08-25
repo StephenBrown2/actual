@@ -1,6 +1,12 @@
+BEGIN TRANSACTION;
+
 -- Add multi-currency support to the database schema
 -- Add currency field to accounts table
 ALTER TABLE accounts ADD COLUMN currency TEXT;
+
+-- Add currency column to existing budget tables
+ALTER TABLE zero_budgets ADD COLUMN currency TEXT;
+ALTER TABLE reflect_budgets ADD COLUMN currency TEXT;
 
 -- Add exchange rate fields to transactions table for multi-currency support
 ALTER TABLE transactions ADD COLUMN original_currency TEXT;
@@ -24,15 +30,5 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 CREATE INDEX IF NOT EXISTS idx_exchange_rates_lookup ON exchange_rates(from_currency, to_currency, date);
 CREATE INDEX IF NOT EXISTS idx_exchange_rates_timestamp ON exchange_rates(timestamp);
 
--- Create table for storing currency budget allocations
-CREATE TABLE IF NOT EXISTS currency_budgets (
-  id TEXT PRIMARY KEY,
-  month INTEGER NOT NULL,
-  category TEXT NOT NULL,
-  currency TEXT NOT NULL,
-  amount INTEGER NOT NULL, -- Amount in currency's native precision
-  FOREIGN KEY(category) REFERENCES categories(id),
-  UNIQUE(month, category, currency)
-);
 
-CREATE INDEX IF NOT EXISTS idx_currency_budgets_lookup ON currency_budgets(month, category);
+COMMIT;

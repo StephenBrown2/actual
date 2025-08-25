@@ -74,7 +74,7 @@ export class CurrencyConverter {
       'SELECT value FROM preferences WHERE id = ?',
       ['baseCurrency'],
     );
-    return pref?.value || await getDefaultCurrency();
+    return pref?.value || (await getDefaultCurrency());
   }
 
   async convertTransactionAmount(

@@ -83,13 +83,22 @@ export function serializeTransaction(
   return {
     ...transaction,
     date,
-    debit: debit != null ? integerToCurrencyWithDecimal(debit, formatter, decimalPlaces) : '',
-    credit: credit != null ? integerToCurrencyWithDecimal(credit, formatter, decimalPlaces) : '',
+    debit:
+      debit != null
+        ? integerToCurrencyWithDecimal(debit, formatter, decimalPlaces)
+        : '',
+    credit:
+      credit != null
+        ? integerToCurrencyWithDecimal(credit, formatter, decimalPlaces)
+        : '',
   };
 }
   transaction: SerializedTransaction,
   originalTransaction: TransactionEntity,
-  parseToIntegerAmount?: (value: string, currency: string) => IntegerAmount | null,
+  parseToIntegerAmount?: (
+    value: string,
+    currency: string,
+  ) => IntegerAmount | null,
   currency?: string,
 ) {
   const { debit, credit, date: originalDate, ...realTransaction } = transaction;

@@ -26,7 +26,7 @@ export type Spreadsheets = {
     balanceCleared: number;
     balanceUncleared: number;
   };
-    'envelope-budget': {
+  'envelope-budget': {
     // Common fields
     'uncategorized-amount': number;
     'uncategorized-balance': number;

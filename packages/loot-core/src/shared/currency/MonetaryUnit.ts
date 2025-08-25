@@ -117,7 +117,10 @@ export class MonetaryUnit {
       );
     }
     const result = this.amount + other.amount;
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
+    return new MonetaryUnit(
+      this.fromInternalValue(result),
+      this.currency.isoCode,
+    );
   }
 
   public subtract(other: MonetaryUnit): MonetaryUnit {
@@ -127,13 +130,19 @@ export class MonetaryUnit {
       );
     }
     const result = this.amount - other.amount;
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
+    return new MonetaryUnit(
+      this.fromInternalValue(result),
+      this.currency.isoCode,
+    );
   }
 
   public multiply(factor: number): MonetaryUnit {
     const result =
       (this.amount * BigInt(Math.round(factor * 10000))) / BigInt(10000);
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
+    return new MonetaryUnit(
+      this.fromInternalValue(result),
+      this.currency.isoCode,
+    );
   }
 
   public divide(divisor: number): MonetaryUnit {
@@ -142,12 +151,16 @@ export class MonetaryUnit {
     }
     const result =
       (this.amount * BigInt(10000)) / BigInt(Math.round(divisor * 10000));
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
+    return new MonetaryUnit(
+      this.fromInternalValue(result),
+      this.currency.isoCode,
+    );
   }
 
   public equals(other: MonetaryUnit): boolean {
     return (
-      this.currency.isoCode === other.currency.isoCode && this.amount === other.amount
+      this.currency.isoCode === other.currency.isoCode &&
+      this.amount === other.amount
     );
   }
 

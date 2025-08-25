@@ -1,11 +1,16 @@
 import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
 
-import { type CategoryEntity } from 'loot-core/types/models';
-import * as monthUtils from 'loot-core/shared/months';
+import { styles } from '@actual-app/components/styles';
+import { theme } from '@actual-app/components/theme';
+import { View } from '@actual-app/components/view';
 
-import { SidebarCategory } from './SidebarCategory';
-import { RenderMonths } from './RenderMonths';
+import { send } from 'loot-core/platform/client/fetch';
+import * as monthUtils from 'loot-core/shared/months';
+import { type CategoryEntity } from 'loot-core/types/models';
+
 import { CurrencySpecificEnvelopeIncomeCategoryMonth } from './envelope/CurrencySpecificEnvelopeIncomeCategoryMonth';
+import { RenderMonths } from './RenderMonths';
+import { SidebarCategory } from './SidebarCategory';
 import { CurrencySpecificTrackingIncomeCategoryMonth } from './tracking/CurrencySpecificTrackingIncomeCategoryMonth';
 
 import {
@@ -15,22 +20,17 @@ import {
   type OnDragChangeCallback,
   type OnDropCallback,
 } from '@desktop-client/components/sort';
-import { Row } from '@desktop-client/components/table';
-import { View } from '@actual-app/components/view';
-import { Field } from '@desktop-client/components/table';
 import { CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
+import { Row , Field } from '@desktop-client/components/table';
+import { useCategoryIncomeTotal } from '@desktop-client/hooks/useCategoryIncomeTotal';
+import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
 import { useDragRef } from '@desktop-client/hooks/useDragRef';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
-import { useUsedCurrencies } from '@desktop-client/hooks/useUsedCurrencies';
-import { useCategoryIncomeTotal } from '@desktop-client/hooks/useCategoryIncomeTotal';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
-import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
-import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
-import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
-import { send } from 'loot-core/platform/client/fetch';
-import { styles } from '@actual-app/components/styles';
-import { theme } from '@actual-app/components/theme';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
+import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
+import { useUsedCurrencies } from '@desktop-client/hooks/useUsedCurrencies';
 
 type MultiCurrencyIncomeCategoryProps = {
   category: CategoryEntity;
@@ -66,7 +66,7 @@ export function MultiCurrencyIncomeCategory({
   console.log('MultiCurrencyIncomeCategory - Initial state:', {
     categoryName: category?.name,
     currentMonth,
-    MonthComponent: MonthComponent?.name || 'Unknown'
+    MonthComponent: MonthComponent?.name || 'Unknown',
   });
 
   const { isMultiCurrencyEnabled } = useMultiCurrency();
@@ -78,7 +78,7 @@ export function MultiCurrencyIncomeCategory({
     currencies,
     isLoading,
     error,
-    shouldShowMultiCurrency: currencies && currencies.length > 1
+    shouldShowMultiCurrency: currencies && currencies.length > 1,
   });
 
   // For fallback to regular single-currency display
@@ -112,9 +112,11 @@ export function MultiCurrencyIncomeCategory({
           category={category}
           isLast={isLast}
           editing={
-            !!(editingCell &&
-            editingCell.cell === 'name' &&
-            editingCell.id === category.id)
+            !!(
+              editingCell &&
+              editingCell.cell === 'name' &&
+              editingCell.id === category.id
+            )
           }
           onEditName={onEditName}
           onSave={onSave}
@@ -123,10 +125,12 @@ export function MultiCurrencyIncomeCategory({
         <RenderMonths
           component={MonthComponent}
           editingMonth={
-            editingCell && editingCell.id === category.id && editingCell.cell ? editingCell.cell : undefined
+            editingCell && editingCell.id === category.id && editingCell.cell
+              ? editingCell.cell
+              : undefined
           }
           args={{
-            category: category,
+            category,
             onEdit: onEditMonth,
             isLast,
             onShowActivity,
@@ -301,15 +305,13 @@ function CurrencySpecificRow({
 
   // Create a simplified MonthComponent that only shows transactions (no menu popup)
   const CurrencyAwareMonthComponent = (props: any) => {
-    console.log('CurrencyAwareMonthComponent - Simplified view for currency:', currency);
+    console.log(
+      'CurrencyAwareMonthComponent - Simplified view for currency:',
+      currency,
+    );
 
     // Create a simplified component that only handles clicking to show activity
-    return (
-      <SimpleCurrencyIncomeCategoryMonth
-        {...props}
-        currency={currency}
-      />
-    );
+    return <SimpleCurrencyIncomeCategoryMonth {...props} currency={currency} />;
   };
 
   return (
@@ -320,7 +322,9 @@ function CurrencySpecificRow({
         opacity: category.hidden ? 0.5 : undefined,
       }}
     >
-      {currencyDropPos && <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />}
+      {currencyDropPos && (
+        <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />
+      )}
       <SidebarCategory
         innerRef={handleCurrencyDragRef}
         category={category}
@@ -335,9 +339,9 @@ function CurrencySpecificRow({
         component={CurrencyAwareMonthComponent}
         editingMonth={undefined} // Never allow editing currency-specific rows
         args={{
-          category: category,
+          category,
           onEdit: onEditMonth,
-          isLast: isLast,
+          isLast,
           onShowActivity,
           onBudgetAction,
           currency, // Pass currency to the month component
@@ -377,7 +381,11 @@ function TotalRow({
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onBudgetAction: any;
 }) {
-  const { total: totalResult, isLoading, error } = useCategoryIncomeTotal(currentMonth, category.id);
+  const {
+    total: totalResult,
+    isLoading,
+    error,
+  } = useCategoryIncomeTotal(currentMonth, category.id);
 
   // Extract the actual amount from the result
   const totalAmount = totalResult?.amount || 0;
@@ -427,9 +435,11 @@ function TotalRow({
         category={category}
         isLast={isLast}
         editing={
-          !!(editingCell &&
-          editingCell.cell === 'name' &&
-          editingCell.id === category.id)
+          !!(
+            editingCell &&
+            editingCell.cell === 'name' &&
+            editingCell.id === category.id
+          )
         }
         onEditName={onEditName}
         onSave={onSave}
@@ -439,12 +449,14 @@ function TotalRow({
       <RenderMonths
         component={TotalMonthComponent}
         editingMonth={
-          editingCell && editingCell.id === category.id && editingCell.cell ? editingCell.cell : undefined
+          editingCell && editingCell.id === category.id && editingCell.cell
+            ? editingCell.cell
+            : undefined
         }
         args={{
-          category: category,
+          category,
           onEdit: onEditMonth,
-          isLast: isLast,
+          isLast,
           onShowActivity,
           onBudgetAction,
         }}
@@ -477,7 +489,7 @@ function SimpleCurrencyIncomeCategoryMonth({
     categoryId: category.id,
     currency,
     income,
-    month
+    month,
   });
 
   // Format the amount in the specific currency
@@ -486,7 +498,7 @@ function SimpleCurrencyIncomeCategoryMonth({
     console.log('SimpleCurrencyIncomeCategoryMonth - Formatting amount:', {
       integerValue: value,
       currency,
-      formatted: formatted
+      formatted,
     });
     return formatted;
   };
@@ -588,7 +600,7 @@ function TotalIncomeCategoryMonth({
     isLoading,
     error,
     month,
-    baseCurrency
+    baseCurrency,
   });
 
   // For the total row, we want full functionality like the original income component
@@ -611,7 +623,7 @@ function TotalIncomeCategoryMonth({
       originalValue: value,
       safeValue,
       baseCurrency,
-      formatted: formatted
+      formatted,
     });
     return formatted;
   };
@@ -647,7 +659,7 @@ function TotalIncomeCategoryMonth({
               // Call onShowActivity to show filtered transactions for this category
               onShowActivity(category.id, month);
             }}
-            onContextMenu={(e) => {
+            onContextMenu={e => {
               e.preventDefault();
               setMenuOpen(true);
             }}
@@ -655,11 +667,20 @@ function TotalIncomeCategoryMonth({
           >
             <CellValueText
               name="total-received"
-              value={isLoading ? 0 : (typeof total === 'number' && !isNaN(total) ? total : 0)}
+              value={
+                isLoading
+                  ? 0
+                  : typeof total === 'number' && !isNaN(total)
+                    ? total
+                    : 0
+              }
               formatter={formatAmount}
               type="financial"
               style={{
-                fontWeight: (typeof total === 'number' && !isNaN(total) && total !== 0) ? 600 : 400,
+                fontWeight:
+                  typeof total === 'number' && !isNaN(total) && total !== 0
+                    ? 600
+                    : 400,
                 cursor: 'pointer',
               }}
             />

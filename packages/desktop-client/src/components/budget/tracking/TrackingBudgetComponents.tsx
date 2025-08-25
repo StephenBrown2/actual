@@ -103,10 +103,14 @@ function MultiCurrencyTrackingIncomeDisplay({
   const spreadsheet = useSpreadsheet();
 
   // Get both regular sum-amount and the multi-currency version
-  const regularSumAmount = useTrackingSheetValue(trackingBudget.catSumAmount(categoryId));
+  const regularSumAmount = useTrackingSheetValue(
+    trackingBudget.catSumAmount(categoryId),
+  );
 
   // Use a state to track the multi-currency value
-  const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<string | null>(null);
+  const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const multiCurrencyFieldName = `sum-amount-by-currency-${categoryId}`;
@@ -115,9 +119,9 @@ function MultiCurrencyTrackingIncomeDisplay({
     const unbind = spreadsheet.bind(
       'tracking-budget',
       { name: multiCurrencyFieldName } as any, // Type assertion to bypass strict typing
-      (result) => {
+      result => {
         setMultiCurrencySumAmount(result.value as string);
-      }
+      },
     );
 
     return unbind;
@@ -129,20 +133,20 @@ function MultiCurrencyTrackingIncomeDisplay({
       const currencyAmounts = JSON.parse(String(multiCurrencySumAmount));
 
       // Convert to the format expected by formatMultiCurrency
-      const amounts = Object.entries(currencyAmounts).map(([currency, amount]) => ({
-        currency,
-        amount: amount as number,
-        isBaseCurrency: false, // This would need to be determined based on base currency
-      }));
+      const amounts = Object.entries(currencyAmounts).map(
+        ([currency, amount]) => ({
+          currency,
+          amount: amount as number,
+          isBaseCurrency: false, // This would need to be determined based on base currency
+        }),
+      );
 
       if (amounts.length > 1) {
         // For multi-currency, show a custom display
-        const formattedAmount = formatMultiCurrency(amounts, { combineDisplay: true });
-        return (
-          <Text style={{ textAlign: 'right' }}>
-            {formattedAmount}
-          </Text>
-        );
+        const formattedAmount = formatMultiCurrency(amounts, {
+          combineDisplay: true,
+        });
+        return <Text style={{ textAlign: 'right' }}>{formattedAmount}</Text>;
       }
     } catch (error) {
       // Fall back to regular display if JSON parsing fails

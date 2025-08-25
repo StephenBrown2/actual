@@ -28,7 +28,6 @@ import {
   type TransactionFilterEntity,
 } from 'loot-core/types/models';
 
-import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 
 import {
   TransactionTable,
@@ -36,6 +35,7 @@ import {
 } from './TransactionsTable';
 
 import { type TableHandleRef } from '@desktop-client/components/table';
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
 import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { pushModal } from '@desktop-client/modals/modalsSlice';

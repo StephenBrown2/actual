@@ -78,7 +78,12 @@ const FIELD_INFO = {
   account: { type: 'id' },
   'account.currency': {
     type: 'string',
-    disallowedOps: new Set(['contains', 'matches', 'doesNotContain', 'hasTags'])
+    disallowedOps: new Set([
+      'contains',
+      'matches',
+      'doesNotContain',
+      'hasTags',
+    ]),
   },
   cleared: { type: 'boolean' },
   reconciled: { type: 'boolean' },

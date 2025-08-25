@@ -45,14 +45,18 @@ describe('MonetaryUnit', () => {
     expect(negativeAmount.toString({ showSymbol: true })).toBe('-$1,234.56');
 
     // With currency code
-    expect(negativeAmount.toString({ showCurrencyCode: true })).toBe('-1,234.56 USD');
+    expect(negativeAmount.toString({ showCurrencyCode: true })).toBe(
+      '-1,234.56 USD',
+    );
 
     // Test with other currencies
     const negativeBtc = new MonetaryUnit(-0.01234567, 'BTC');
     expect(negativeBtc.toString({ showSymbol: true })).toBe('-₿0.01234567');
 
     // Test with post symbol
-    expect(negativeAmount.toString({ showSymbol: true, postSymbol: true })).toBe('-1,234.56 $');
+    expect(
+      negativeAmount.toString({ showSymbol: true, postSymbol: true }),
+    ).toBe('-1,234.56 $');
   });
 
   test('should perform arithmetic operations', () => {

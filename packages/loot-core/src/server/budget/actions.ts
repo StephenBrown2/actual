@@ -15,6 +15,8 @@ import * as db from '../db';
 import * as sheet from '../sheet';
 import { batchMessages } from '../sync';
 
+import { ensureCurrencySpecificFields } from './base';
+
 export async function getSheetValue(
   sheetName: string,
   cell: string,
@@ -115,10 +117,12 @@ export function getBudget({
   month: string;
 }): number {
   const table = getBudgetTable();
+  // For backwards compatibility, look for legacy records (currency IS NULL)
   const existing = db.firstSync<db.DbZeroBudget | db.DbReflectBudget>(
-    `SELECT * FROM ${table} WHERE month = ? AND category = ?`,
+    `SELECT * FROM ${table} WHERE month = ? AND category = ? AND currency IS NULL`,
     [dbMonth(month), category],
   );
+
   return existing ? existing.amount || 0 : 0;
 }
 
@@ -134,12 +138,12 @@ export function setBudget({
   amount = safeNumber(typeof amount === 'number' ? amount : 0);
   const table = getBudgetTable();
 
-  const existing = db.firstSync<
-    Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>
-  >(`SELECT id FROM ${table} WHERE month = ? AND category = ?`, [
-    dbMonth(month),
-    category,
-  ]);
+  // For backwards compatibility, look for legacy records (currency IS NULL)
+  const existing = db.firstSync<Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>>(
+    `SELECT id FROM ${table} WHERE month = ? AND category = ? AND currency IS NULL`,
+    [dbMonth(month), category],
+  );
+
   if (existing) {
     return db.update(table, { id: existing.id, amount });
   }
@@ -147,8 +151,104 @@ export function setBudget({
     id: `${dbMonth(month)}-${category}`,
     month: dbMonth(month),
     category,
+    currency: null, // NULL for legacy/default currency support
     amount,
   });
+}
+
+// Set budget amount for a specific currency
+export async function setBudgetCurrency({
+  category,
+  month,
+  currency,
+  amount,
+}: {
+  category: string;
+  month: string;
+  currency: string;
+  amount: number;
+}): Promise<void> {
+  amount = safeNumber(typeof amount === 'number' ? amount : 0);
+  const table = getBudgetTable();
+  const monthInt = dbMonth(month);
+
+  // First, try to find an existing record for this category/month/currency
+  const existing = db.firstSync<
+    Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>
+  >(
+    `SELECT id FROM ${table} WHERE month = ? AND category = ? AND currency = ?`,
+    [monthInt, category, currency],
+  );
+
+  if (existing) {
+    // Update existing record
+    return db.update(table, { id: existing.id, amount });
+  } else {
+    // Create new record for this currency
+    return db.insert(table, {
+      id: `${monthInt}-${category}-${currency}`,
+      month: monthInt,
+      category,
+      currency,
+      amount,
+    });
+  }
+}
+
+// Get budget amount for a specific currency
+export async function getBudgetCurrency({
+  category,
+  month,
+  currency,
+}: {
+  category: string;
+  month: string;
+  currency: string;
+}): Promise<number> {
+  const monthInt = dbMonth(month);
+  const table = isReflectBudget() ? 'reflect_budgets' : 'zero_budgets';
+
+  const result = await db.first<{ amount: number }>(
+    `SELECT amount FROM ${table} WHERE month = ? AND category = ? AND currency = ?`,
+    [monthInt, category, currency],
+  );
+
+  return result?.amount || 0;
+}
+
+// Helper function to convert BASE currency records to specific currency
+export async function convertBaseCurrencyBudgets(
+  currency: string,
+): Promise<void> {
+  const table = getBudgetTable();
+
+  // Update all NULL currency records (legacy) to the specific currency
+  await db.runQuery(
+    `UPDATE ${table} SET currency = ? WHERE currency IS NULL`,
+    [currency],
+  );
+}
+
+// API handler for ensuring currency-specific fields from frontend
+export function ensureCurrencySpecificFieldsForCategory({
+  month,
+  categoryId,
+  currency,
+}: {
+  month: string;
+  categoryId: string;
+  currency: string;
+}): void {
+  const sheetName = monthUtils.sheetForMonth(month);
+  const { start, end } = monthUtils.bounds(month);
+  
+  ensureCurrencySpecificFields(
+    [currency], // Convert single currency to array
+    categoryId,
+    sheetName,
+    start,
+    end,
+  );
 }
 
 export function setGoal({ month, category, goal, long_goal }): Promise<void> {

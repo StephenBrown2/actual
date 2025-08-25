@@ -34,11 +34,16 @@ export function isMultiCurrency(value: unknown): value is CurrencyAmountMap {
 /**
  * Gets all currencies present in a currency amount map
  */
-export function getCurrenciesFromValue(value: CurrencyAmountMap | number): string[] {
+export function getCurrenciesFromValue(
+  value: CurrencyAmountMap | number,
+): string[] {
   if (isMultiCurrency(value)) {
-    return Object.keys(value).filter(currency =>
-      typeof value[currency] === 'number' && value[currency] !== 0
-    ).sort();
+    return Object.keys(value)
+      .filter(
+        currency =>
+          typeof value[currency] === 'number' && value[currency] !== 0,
+      )
+      .sort();
   }
   return [];
 }
@@ -46,7 +51,9 @@ export function getCurrenciesFromValue(value: CurrencyAmountMap | number): strin
 /**
  * Converts a currency amount map to the base currency total
  */
-export function getBaseCurrencyTotal(value: CurrencyAmountMap | number): number {
+export function getBaseCurrencyTotal(
+  value: CurrencyAmountMap | number,
+): number {
   if (typeof value === 'number') {
     return value;
   }
@@ -62,7 +69,10 @@ export function getBaseCurrencyTotal(value: CurrencyAmountMap | number): number 
 /**
  * Gets the amount for a specific currency from a currency amount map
  */
-export function getCurrencyAmount(value: CurrencyAmountMap | number, currency: string): number {
+export function getCurrencyAmount(
+  value: CurrencyAmountMap | number,
+  currency: string,
+): number {
   if (typeof value === 'number') {
     // For legacy single values, we don't know the currency
     return 0;
@@ -79,12 +89,16 @@ export function getCurrencyAmount(value: CurrencyAmountMap | number, currency: s
  * Hook to format a budget value that could be single currency or multi-currency
  */
 export function useFormatBudgetValue() {
-  const { formatSingleCurrency, formatMultiCurrency, baseCurrency } = useMultiCurrencyFormat();
+  const { formatSingleCurrency, formatMultiCurrency, baseCurrency } =
+    useMultiCurrencyFormat();
 
-  return function formatBudgetValue(value: CurrencyAmountMap | number, options?: {
-    showCurrency?: boolean;
-    compact?: boolean;
-  }): string {
+  return function formatBudgetValue(
+    value: CurrencyAmountMap | number,
+    options?: {
+      showCurrency?: boolean;
+      compact?: boolean;
+    },
+  ): string {
     if (typeof value === 'number') {
       // Legacy single currency value
       return formatSingleCurrency(value, baseCurrency, {
@@ -129,7 +143,9 @@ export function useFormatBudgetValue() {
 /**
  * Checks if a budget value represents a negative amount (overbudgeted)
  */
-export function isBudgetValueNegative(value: CurrencyAmountMap | number): boolean {
+export function isBudgetValueNegative(
+  value: CurrencyAmountMap | number,
+): boolean {
   if (typeof value === 'number') {
     return value < 0;
   }
@@ -145,7 +161,9 @@ export function isBudgetValueNegative(value: CurrencyAmountMap | number): boolea
 /**
  * Gets all currencies present in a currency amount map, including zero amounts
  */
-export function getAllCurrenciesFromValue(value: CurrencyAmountMap | number): string[] {
+export function getAllCurrenciesFromValue(
+  value: CurrencyAmountMap | number,
+): string[] {
   if (isMultiCurrency(value)) {
     return Object.keys(value).sort();
   }

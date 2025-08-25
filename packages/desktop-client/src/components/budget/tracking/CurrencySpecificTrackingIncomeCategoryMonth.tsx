@@ -1,24 +1,28 @@
 // @ts-strict-ignore
-import React, { useState, useRef } from 'react';
+import type React from 'react';
+import { useState, useRef } from 'react';
 
-import { View } from '@actual-app/components/view';
-import { Field } from '@desktop-client/components/table';
+import { Popover } from '@actual-app/components/popover';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
-import { Popover } from '@actual-app/components/popover';
+import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
 
 import * as monthUtils from 'loot-core/shared/months';
 import { type CategoryEntity } from 'loot-core/types/models';
 
 import { BalanceWithCarryover } from '@desktop-client/components/budget/BalanceWithCarryover';
-import { CellValue, CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
-import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { makeAmountGrey } from '@desktop-client/components/budget/util';
+import {
+  CellValue,
+  CellValueText,
+} from '@desktop-client/components/spreadsheet/CellValue';
+import { Field } from '@desktop-client/components/table';
 import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
+import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
 import { type SheetFields } from '@desktop-client/spreadsheet';
 import { trackingBudget } from '@desktop-client/spreadsheet/bindings';
-import { makeAmountGrey } from '@desktop-client/components/budget/util';
 
 // Create a local TrackingCellValue component similar to the one in TrackingBudgetComponents
 const TrackingCellValue = <FieldName extends SheetFields<'tracking-budget'>>(
@@ -45,7 +49,10 @@ export function CurrencySpecificTrackingIncomeCategoryMonth({
   onBudgetAction,
 }: CurrencySpecificTrackingIncomeCategoryMonthProps) {
   // Get currency-specific amount instead of total amount
-  const currencySpecificAmount = useCurrencySpecificAmount(category.id, currency);
+  const currencySpecificAmount = useCurrencySpecificAmount(
+    category.id,
+    currency,
+  );
   const formatCurrency = useMultiCurrencyFormat();
   const { formatFromIntegerAmount } = formatCurrency;
 
@@ -91,14 +98,17 @@ export function CurrencySpecificTrackingIncomeCategoryMonth({
               },
               ...makeAmountGrey(currencySpecificAmount),
             })}
-            formatter={(value) => {
+            formatter={value => {
               // Convert integer amount to proper decimal value using formatFromIntegerAmount
               const formatted = formatFromIntegerAmount(value || 0, currency);
-              console.log('CurrencySpecificTrackingIncomeCategoryMonth - Formatting value:', {
-                integerValue: value,
-                currency,
-                formatted: formatted
-              });
+              console.log(
+                'CurrencySpecificTrackingIncomeCategoryMonth - Formatting value:',
+                {
+                  integerValue: value,
+                  currency,
+                  formatted,
+                },
+              );
               return formatted;
             }}
           />

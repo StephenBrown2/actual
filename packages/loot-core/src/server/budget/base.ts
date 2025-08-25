@@ -38,7 +38,13 @@ export function getBudgetRange(start: string, end: string) {
   return { start, end, range: monthUtils.rangeInclusive(start, end) };
 }
 
-export async function createCategory(cat, sheetName, prevSheetName, start, end) {
+export async function createCategory(
+  cat,
+  sheetName,
+  prevSheetName,
+  start,
+  end,
+) {
   sheet.get().createDynamic(sheetName, 'sum-amount-' + cat.id, {
     initialValue: 0,
     run: () => {
@@ -94,7 +100,12 @@ export async function createCategory(cat, sheetName, prevSheetName, start, end) 
 
   // Set initial value and create a way to update it
   const initialCurrencyValue = await computeCurrencyAmounts();
-  sheet.get().create(`${sheetName}!sum-amount-by-currency-${cat.id}`, initialCurrencyValue);
+  sheet
+    .get()
+    .create(
+      `${sheetName}!sum-amount-by-currency-${cat.id}`,
+      initialCurrencyValue,
+    );
 
   if (getBudgetType() === 'envelope') {
     envelopeBudget.createCategory(cat, sheetName, prevSheetName);
@@ -104,7 +115,13 @@ export async function createCategory(cat, sheetName, prevSheetName, start, end) 
 }
 
 // New function to create currency-specific amount fields
-export async function createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end) {
+export async function createCurrencySpecificAmountField(
+  currency,
+  categoryId,
+  sheetName,
+  start,
+  end,
+) {
   const fieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
   const { getDefaultCurrency } = await import('../currency/prefs');
   const defaultCurrency = await getDefaultCurrency();
@@ -128,19 +145,109 @@ export async function createCurrencySpecificAmountField(currency, categoryId, sh
   });
 }
 
+// New function to create currency-specific budget fields
+export async function createCurrencySpecificBudgetField(
+  currency,
+  categoryId,
+  sheetName,
+  month,
+) {
+  const fieldName = `budget-by-currency-${currency}-${categoryId}`;
+
+  sheet.get().createDynamic(sheetName, fieldName, {
+    initialValue: 0,
+    run: () => {
+      // Parse month to integer format for database query
+      const monthInt = parseInt(month.replace('-', ''));
+
+      // Determine which budget table to use based on budget type
+      const budgetType = getBudgetType();
+      const table =
+        budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets';
+
+      const rows = db.runQuery<{ amount: number }>(
+        `SELECT amount FROM ${table} 
+         WHERE month = ? AND category = ? AND currency = ?`,
+        [monthInt, categoryId, currency],
+        true,
+      );
+      const row = rows[0];
+      const amount = row ? row.amount : 0;
+      return amount || 0;
+    },
+  });
+}
+
 // Function to ensure currency-specific fields exist for a category
-export function ensureCurrencySpecificFields(currencies, categoryId, sheetName, start, end) {
-  console.log('ensureCurrencySpecificFields called with:', { currencies, categoryId, sheetName, start, end });
+export function ensureCurrencySpecificFields(
+  currencies,
+  categoryId,
+  sheetName,
+  start,
+  end,
+) {
+  console.log('ensureCurrencySpecificFields called with:', {
+    currencies,
+    categoryId,
+    sheetName,
+    start,
+    end,
+  });
+
+  // Validate required parameters
+  if (!sheetName) {
+    console.error('sheetName is required but was undefined');
+    return;
+  }
+  
+  if (!categoryId) {
+    console.error('categoryId is required but was undefined');
+    return;
+  }
+  
+  if (!Array.isArray(currencies)) {
+    console.error('currencies must be an array but was:', typeof currencies, currencies);
+    return;
+  }
+
+  // Extract month from sheetName for budget fields
+  const monthMatch = sheetName.match(/(\d{4}-\d{2})/);
+  const month = monthMatch ? monthMatch[1] : null;
+
   currencies.forEach(currency => {
-    const fieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
-    const fullName = `${sheetName}!${fieldName}`;
-    console.log('Checking field:', fullName);
-    // Check if field already exists
-    const hasField = sheet.get().hasCell(fullName);
-    console.log('Field exists:', hasField);
-    if (!hasField) {
-      console.log('Creating currency-specific field:', fullName);
-      createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end);
+    // Create currency-specific amount field (for transactions)
+    const amountFieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
+    const amountFullName = `${sheetName}!${amountFieldName}`;
+    console.log('Checking amount field:', amountFullName);
+    const hasAmountField = sheet.get().hasCell(amountFullName);
+    console.log('Amount field exists:', hasAmountField);
+    if (!hasAmountField) {
+      console.log('Creating currency-specific amount field:', amountFullName);
+      createCurrencySpecificAmountField(
+        currency,
+        categoryId,
+        sheetName,
+        start,
+        end,
+      );
+    }
+
+    // Create currency-specific budget field (for budget amounts)
+    if (month) {
+      const budgetFieldName = `budget-by-currency-${currency}-${categoryId}`;
+      const budgetFullName = `${sheetName}!${budgetFieldName}`;
+      console.log('Checking budget field:', budgetFullName);
+      const hasBudgetField = sheet.get().hasCell(budgetFullName);
+      console.log('Budget field exists:', hasBudgetField);
+      if (!hasBudgetField) {
+        console.log('Creating currency-specific budget field:', budgetFullName);
+        createCurrencySpecificBudgetField(
+          currency,
+          categoryId,
+          sheetName,
+          month,
+        );
+      }
     }
   });
 }
@@ -149,7 +256,9 @@ export function ensureCurrencySpecificFields(currencies, categoryId, sheetName, 
 function updateCurrencySpecificFields(categoryId, sheetName) {
   // Find all currency-specific fields for this category by checking the spreadsheet nodes
   const allNodes = sheet.get().getNodes();
-  const currencyFieldPattern = new RegExp(`^${sheetName}!sum-amount-by-currency-(.+)-${categoryId}$`);
+  const currencyFieldPattern = new RegExp(
+    `^${sheetName}!sum-amount-by-currency-(.+)-${categoryId}$`,
+  );
 
   for (const [nodeName] of allNodes) {
     const match = nodeName.match(currencyFieldPattern);
@@ -183,7 +292,11 @@ function handleAccountChange(months, oldValue, newValue) {
   }
 }
 
-async function updateCurrencyAmounts(categoryId: string, sheetName: string, month: string) {
+async function updateCurrencyAmounts(
+  categoryId: string,
+  sheetName: string,
+  month: string,
+) {
   const { start, end } = monthUtils.bounds(month);
 
   // Get the user's default currency
@@ -217,7 +330,9 @@ async function updateCurrencyAmounts(categoryId: string, sheetName: string, mont
 
   // Update the spreadsheet value
   const cellName = `sum-amount-by-currency-${categoryId}`;
-  sheet.get().set(resolveName(sheetName, cellName), JSON.stringify(currencyAmounts));
+  sheet
+    .get()
+    .set(resolveName(sheetName, cellName), JSON.stringify(currencyAmounts));
 }
 
 function handleTransactionChange(transaction, changedFields) {
@@ -239,9 +354,11 @@ function handleTransactionChange(transaction, changedFields) {
       .recompute(resolveName(sheetName, 'sum-amount-' + transaction.category));
 
     // Also update the currency amounts for multi-currency support
-    updateCurrencyAmounts(transaction.category, sheetName, month).catch(error => {
-      console.error('Failed to update currency amounts:', error);
-    });
+    updateCurrencyAmounts(transaction.category, sheetName, month).catch(
+      error => {
+        console.error('Failed to update currency amounts:', error);
+      },
+    );
 
     // Update individual currency-specific fields if they exist
     updateCurrencySpecificFields(transaction.category, sheetName);
@@ -315,9 +432,17 @@ export function triggerBudgetChanges(oldValues, newValues) {
           // Additional envelope-specific transaction handling
           if (budgetType === 'envelope') {
             if (oldValue) {
-              envelopeBudget.handleTransactionChange(createdMonths, oldValue, changed);
+              envelopeBudget.handleTransactionChange(
+                createdMonths,
+                oldValue,
+                changed,
+              );
             }
-            envelopeBudget.handleTransactionChange(createdMonths, newValue, changed);
+            envelopeBudget.handleTransactionChange(
+              createdMonths,
+              newValue,
+              changed,
+            );
           }
         } else if (table === 'category_mapping') {
           handleCategoryMappingChange(createdMonths, oldValue, newValue);

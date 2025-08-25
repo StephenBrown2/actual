@@ -3,7 +3,10 @@ import React, { type ComponentProps } from 'react';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
-import { type CategoryEntity, type CategoryGroupEntity } from 'loot-core/types/models';
+import {
+  type CategoryEntity,
+  type CategoryGroupEntity,
+} from 'loot-core/types/models';
 
 import { CurrencySpecificEnvelopeExpenseCategoryMonth } from './envelope/CurrencySpecificEnvelopeExpenseCategoryMonth';
 import { RenderMonths } from './RenderMonths';
@@ -51,7 +54,7 @@ export function MultiCurrencyExpenseCategory({
   editingCell,
   dragState,
   MonthComponent,
-  currentMonth,
+  currentMonth: _currentMonth, // Renamed to indicate it's not used
   onEditName,
   onEditMonth,
   onSave,
@@ -62,23 +65,16 @@ export function MultiCurrencyExpenseCategory({
   onShowActivity,
   onToggleMultiCurrency,
 }: MultiCurrencyExpenseCategoryProps) {
-  console.log('MultiCurrencyExpenseCategory - Initial state:', {
-    categoryName: category?.name,
-    currentMonth,
-    MonthComponent: MonthComponent?.name || 'Unknown'
-  });
-
   const { isMultiCurrencyEnabled } = useMultiCurrency();
   const { currencies, isLoading, error } = useOnBudgetCurrencies();
   const [_budgetType = 'envelope'] = useSyncedPref('budgetType');
 
   console.log('MultiCurrencyExpenseCategory - Currency data:', {
     isMultiCurrencyEnabled,
-    currentMonth,
     currencies,
     isLoading,
     error,
-    shouldShowMultiCurrency: currencies && currencies.length > 1
+    shouldShowMultiCurrency: currencies && currencies.length > 1,
   });
 
   // For fallback to regular single-currency display
@@ -124,8 +120,8 @@ export function MultiCurrencyExpenseCategory({
             dragging={Boolean(dragging && !dragState?.preview)}
             editing={Boolean(
               editingCell &&
-              editingCell.cell === 'name' &&
-              editingCell.id === category.id
+                editingCell.cell === 'name' &&
+                editingCell.id === category.id,
             )}
             onEditName={onEditName}
             onSave={onSave}
@@ -136,7 +132,9 @@ export function MultiCurrencyExpenseCategory({
           <RenderMonths
             component={MonthComponent}
             editingMonth={
-              editingCell && editingCell.id === category.id && editingCell.cell ? editingCell.cell : undefined
+              editingCell && editingCell.id === category.id && editingCell.cell
+                ? editingCell.cell
+                : undefined
             }
             args={{
               category,
@@ -151,7 +149,10 @@ export function MultiCurrencyExpenseCategory({
   }
 
   // Multi-currency mode: render total row first, then currency-specific rows
-  console.log('MultiCurrencyExpenseCategory: Rendering currencies:', currencies);
+  console.log(
+    'MultiCurrencyExpenseCategory: Rendering currencies:',
+    currencies,
+  );
 
   return (
     <>
@@ -178,7 +179,6 @@ export function MultiCurrencyExpenseCategory({
           category={category}
           categoryGroup={categoryGroup}
           currency={currency}
-          currentMonth={currentMonth}
           _index={index}
           isLast={index === currencies.length - 1 && !!isLast} // Last currency row is the true last
           editingCell={editingCell}
@@ -203,7 +203,6 @@ function CurrencySpecificRowWrapper({
   category,
   categoryGroup,
   currency,
-  currentMonth,
   _index,
   isLast,
   editingCell,
@@ -221,7 +220,6 @@ function CurrencySpecificRowWrapper({
   category: CategoryEntity;
   categoryGroup?: CategoryGroupEntity;
   currency: string;
-  currentMonth: string;
   _index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
@@ -245,7 +243,6 @@ function CurrencySpecificRowWrapper({
       category={category}
       categoryGroup={categoryGroup}
       currency={currency}
-      currentMonth={currentMonth}
       _index={_index}
       isLast={isLast}
       editingCell={editingCell}
@@ -268,7 +265,6 @@ function CurrencySpecificRow({
   category,
   categoryGroup,
   currency,
-  currentMonth,
   _index,
   isLast,
   editingCell,
@@ -286,7 +282,6 @@ function CurrencySpecificRow({
   category: CategoryEntity;
   categoryGroup?: CategoryGroupEntity;
   currency: string;
-  currentMonth: string;
   _index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
@@ -341,7 +336,9 @@ function CurrencySpecificRow({
         opacity: category.hidden || categoryGroup?.hidden ? 0.5 : undefined,
       }}
     >
-      {currencyDropPos && <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />}
+      {currencyDropPos && (
+        <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />
+      )}
 
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <SidebarCategory
@@ -353,8 +350,8 @@ function CurrencySpecificRow({
           isLast={isLast}
           editing={Boolean(
             editingCell &&
-            editingCell.cell === 'name' &&
-            editingCell.id === category.id
+              editingCell.cell === 'name' &&
+              editingCell.id === category.id,
           )} // Allow editing currency-specific rows
           onEditName={onEditName}
           onSave={onSave}
@@ -363,26 +360,47 @@ function CurrencySpecificRow({
         />
 
         {budgetType === 'envelope' ? (
-          <CurrencySpecificEnvelopeExpenseCategoryMonth
-            category={categoryForCurrency} // Use the currency-specific category with unique ID
-            originalCategory={category} // Pass the original category for spreadsheet bindings
-            month={currentMonth}
-            currency={currency}
-            editing={Boolean(
-              editingCell && 
-              editingCell.id === categoryForCurrency.id && 
-              editingCell.cell === 'budget'
-            )} // Allow editing currency rows
-            onEdit={(id, month) => {
-              if (id && month) {
-                // For currency-specific rows, call the parent's onEditMonth
-                // The parent should set editingCell to { id, cell: 'budget' }
-                onEditMonth(id, month);
-              }
+          <RenderMonths
+            component={({
+              month,
+              editing,
+            }: {
+              month: string;
+              editing: boolean;
+            }) => {
+              return (
+                <CurrencySpecificEnvelopeExpenseCategoryMonth
+                  category={categoryForCurrency} // Use the currency-specific category with unique ID
+                  originalCategory={category} // Pass the original category for spreadsheet bindings
+                  month={month}
+                  currency={currency}
+                  editing={
+                    editing &&
+                    Boolean(
+                      editingCell &&
+                        editingCell.id === categoryForCurrency.id &&
+                        editingCell.cell === 'budget',
+                    )
+                  } // Allow editing currency rows
+                  onEdit={(id, monthParam) => {
+                    if (id && monthParam) {
+                      // For currency-specific rows, call the parent's onEditMonth
+                      // The parent should set editingCell to { id, cell: 'budget' }
+                      onEditMonth(id, monthParam);
+                    }
+                  }}
+                  onBudgetAction={onBudgetAction}
+                  onShowActivity={onShowActivity}
+                  budgetType="envelope"
+                />
+              );
             }}
-            onBudgetAction={onBudgetAction}
-            onShowActivity={onShowActivity}
-            budgetType="envelope"
+            editingMonth={
+              editingCell && editingCell.id === categoryForCurrency.id
+                ? editingCell.cell
+                : undefined
+            }
+            args={{}}
           />
         ) : (
           <RenderMonths
@@ -480,9 +498,11 @@ function TotalRow({
           dragging={Boolean(dragging && !dragState?.preview)}
           isLast={isLast}
           editing={
-            !!(editingCell &&
-            editingCell.cell === 'name' &&
-            editingCell.id === category.id)
+            !!(
+              editingCell &&
+              editingCell.cell === 'name' &&
+              editingCell.id === category.id
+            )
           }
           onEditName={onEditName}
           onSave={onSave}
@@ -505,5 +525,3 @@ function TotalRow({
     </Row>
   );
 }
-
-

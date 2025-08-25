@@ -55,14 +55,15 @@ export function TotalBudgetedAmount({
     if (isMultiCurrency(parsedValue)) {
       // Multi-currency case - format each currency with the budgeted formatter
       const currencies = getAllCurrenciesFromValue(parsedValue);
-      const displayValue = currencies.sort((a, b) => {
-        if (a === baseCurrency && b !== baseCurrency) return -1;
-        if (a !== baseCurrency && b === baseCurrency) return 1;
-        return a.localeCompare(b);
-      })
-      .map(currency => {
-        const amount = parsedValue[currency] || 0;
-        const formattedAmount = formatSingleCurrency(
+      const displayValue = currencies
+        .sort((a, b) => {
+          if (a === baseCurrency && b !== baseCurrency) return -1;
+          if (a !== baseCurrency && b === baseCurrency) return 1;
+          return a.localeCompare(b);
+        })
+        .map(currency => {
+          const amount = parsedValue[currency] || 0;
+          const formattedAmount = formatSingleCurrency(
             Math.abs(amount),
             currency,
             {
@@ -71,16 +72,18 @@ export function TotalBudgetedAmount({
           );
           if (amount === 0) return formattedAmount;
           return amount >= 0 ? '-' + formattedAmount : '+' + formattedAmount;
-      })
-      .join(' | ');
+        })
+        .join(' | ');
 
       if (displayValue) {
         return (
-      <View style={style}>
-        <PrivacyFilter>
-          <div style={{ fontWeight: 600, ...textStyle }}>{displayValue}</div>
-        </PrivacyFilter>
-      </View>
+          <View style={style}>
+            <PrivacyFilter>
+              <div style={{ fontWeight: 600, ...textStyle }}>
+                {displayValue}
+              </div>
+            </PrivacyFilter>
+          </View>
         );
       }
     }

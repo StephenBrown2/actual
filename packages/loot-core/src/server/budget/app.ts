@@ -20,6 +20,8 @@ import * as goalNoteActions from './template-notes';
 
 export interface BudgetHandlers {
   'budget/budget-amount': typeof actions.setBudget;
+  'budget/budget-amount-currency': typeof actions.setBudgetCurrency;
+  'budget/convert-base-currency': typeof actions.convertBaseCurrencyBudgets;
   'budget/copy-previous-month': typeof actions.copyPreviousMonth;
   'budget/copy-single-month': typeof actions.copySinglePreviousMonth;
   'budget/set-zero': typeof actions.setZero;
@@ -41,6 +43,7 @@ export interface BudgetHandlers {
   'budget/transfer-category': typeof actions.transferCategory;
   'budget/set-carryover': typeof actions.setCategoryCarryover;
   'budget/reset-income-carryover': typeof actions.resetIncomeCarryover;
+  'budget/ensure-currency-specific-fields': typeof actions.ensureCurrencySpecificFieldsForCategory;
   'get-categories': typeof getCategories;
   'get-budget-bounds': typeof getBudgetBounds;
   'envelope-budget-month': typeof envelopeBudgetMonth;
@@ -64,6 +67,14 @@ export interface BudgetHandlers {
 export const app = createApp<BudgetHandlers>();
 
 app.method('budget/budget-amount', mutator(undoable(actions.setBudget)));
+app.method(
+  'budget/budget-amount-currency',
+  mutator(undoable(actions.setBudgetCurrency)),
+);
+app.method(
+  'budget/convert-base-currency',
+  mutator(undoable(actions.convertBaseCurrencyBudgets)),
+);
 app.method(
   'budget/copy-previous-month',
   mutator(undoable(actions.copyPreviousMonth)),
@@ -129,6 +140,10 @@ app.method(
 app.method(
   'budget/reset-income-carryover',
   mutator(undoable(actions.resetIncomeCarryover)),
+);
+app.method(
+  'budget/ensure-currency-specific-fields',
+  actions.ensureCurrencySpecificFieldsForCategory,
 );
 app.method('get-categories', getCategories);
 app.method('get-budget-bounds', getBudgetBounds);

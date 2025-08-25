@@ -561,7 +561,10 @@ handlers['api/transactions-filtered-amount'] = async function ({
 
     // Apply the additional filters from the parsed query, but exclude account filters
     // since we're already filtering by the specific account
-    if (parsedQuery.filterExpressions && parsedQuery.filterExpressions.length > 0) {
+    if (
+      parsedQuery.filterExpressions &&
+      parsedQuery.filterExpressions.length > 0
+    ) {
       // Apply each filter expression
       for (const filterExpression of parsedQuery.filterExpressions) {
         if (filterExpression && typeof filterExpression === 'object') {
@@ -571,8 +574,8 @@ handlers['api/transactions-filtered-amount'] = async function ({
             delete cleanFilter.account;
           }
           if (cleanFilter.$and) {
-            cleanFilter.$and = cleanFilter.$and.filter(condition =>
-              !condition.account && typeof condition === 'object'
+            cleanFilter.$and = cleanFilter.$and.filter(
+              condition => !condition.account && typeof condition === 'object',
             );
             if (cleanFilter.$and.length === 0) {
               delete cleanFilter.$and;
@@ -588,7 +591,10 @@ handlers['api/transactions-filtered-amount'] = async function ({
     }
   } else {
     // No specific account, apply all filters from the parsed query including account filters
-    if (parsedQuery.filterExpressions && parsedQuery.filterExpressions.length > 0) {
+    if (
+      parsedQuery.filterExpressions &&
+      parsedQuery.filterExpressions.length > 0
+    ) {
       for (const filterExpression of parsedQuery.filterExpressions) {
         if (filterExpression && typeof filterExpression === 'object') {
           transactionQuery = transactionQuery.filter(filterExpression);
@@ -601,7 +607,9 @@ handlers['api/transactions-filtered-amount'] = async function ({
 
   // Get filtered transactions with amounts and account currencies
   const { data: transactions } = await aqlQuery(
-    transactionQuery.select(['amount', 'account.currency']).options({ splits: 'inline' })
+    transactionQuery
+      .select(['amount', 'account.currency'])
+      .options({ splits: 'inline' }),
   );
 
   console.log('DEBUG: Filtered transactions count:', transactions.length);
@@ -621,13 +629,16 @@ handlers['api/transactions-filtered-amount'] = async function ({
       amount,
       currency,
       accountCurrency: transaction['account.currency'],
-      rawTransaction: transaction
+      rawTransaction: transaction,
     });
 
     if (currency === baseCurrency) {
       // Same currency, no conversion needed
       totalInBaseCurrency += amount;
-      console.log('DEBUG: Same currency, added directly. New total:', totalInBaseCurrency);
+      console.log(
+        'DEBUG: Same currency, added directly. New total:',
+        totalInBaseCurrency,
+      );
     } else {
       // Convert to base currency
       const conversion = await currencyConverter.convertIntegerAmount(
@@ -637,11 +648,25 @@ handlers['api/transactions-filtered-amount'] = async function ({
       );
       if (conversion) {
         totalInBaseCurrency += conversion.convertedAmount;
-        console.log('DEBUG: Converted', amount, 'from', currency, 'to', conversion.convertedAmount, 'in', baseCurrency, '. New total:', totalInBaseCurrency);
+        console.log(
+          'DEBUG: Converted',
+          amount,
+          'from',
+          currency,
+          'to',
+          conversion.convertedAmount,
+          'in',
+          baseCurrency,
+          '. New total:',
+          totalInBaseCurrency,
+        );
       } else {
         // If conversion fails, add the raw amount (fallback)
         totalInBaseCurrency += amount;
-        console.log('DEBUG: Conversion failed, added raw amount. New total:', totalInBaseCurrency);
+        console.log(
+          'DEBUG: Conversion failed, added raw amount. New total:',
+          totalInBaseCurrency,
+        );
       }
     }
   }
@@ -661,11 +686,17 @@ handlers['api/all-accounts-balance'] = async function () {
     q('transactions')
       .filter({ 'account.closed': false })
       .select(['amount', 'account.currency'])
-      .options({ splits: 'inline' })
+      .options({ splits: 'inline' }),
   );
 
-  console.log('DEBUG: all-accounts-balance transaction count:', transactions.length);
-  console.log('DEBUG: all-accounts-balance sample transactions:', transactions.slice(0, 3));
+  console.log(
+    'DEBUG: all-accounts-balance transaction count:',
+    transactions.length,
+  );
+  console.log(
+    'DEBUG: all-accounts-balance sample transactions:',
+    transactions.slice(0, 3),
+  );
 
   const baseCurrency = await currencyConverter.getBaseCurrency();
   console.log('DEBUG: all-accounts-balance base currency:', baseCurrency);
@@ -679,12 +710,15 @@ handlers['api/all-accounts-balance'] = async function () {
       amount,
       currency,
       accountCurrency: transaction['account.currency'],
-      rawTransaction: transaction
+      rawTransaction: transaction,
     });
 
     if (currency === baseCurrency) {
       totalInBaseCurrency += amount;
-      console.log('DEBUG: all-accounts same currency, added directly. New total:', totalInBaseCurrency);
+      console.log(
+        'DEBUG: all-accounts same currency, added directly. New total:',
+        totalInBaseCurrency,
+      );
     } else {
       const conversion = await currencyConverter.convertIntegerAmount(
         amount,
@@ -693,10 +727,24 @@ handlers['api/all-accounts-balance'] = async function () {
       );
       if (conversion) {
         totalInBaseCurrency += conversion.convertedAmount;
-        console.log('DEBUG: all-accounts converted', amount, 'from', currency, 'to', conversion.convertedAmount, 'in', baseCurrency, '. New total:', totalInBaseCurrency);
+        console.log(
+          'DEBUG: all-accounts converted',
+          amount,
+          'from',
+          currency,
+          'to',
+          conversion.convertedAmount,
+          'in',
+          baseCurrency,
+          '. New total:',
+          totalInBaseCurrency,
+        );
       } else {
         totalInBaseCurrency += amount; // fallback
-        console.log('DEBUG: all-accounts conversion failed, added raw amount. New total:', totalInBaseCurrency);
+        console.log(
+          'DEBUG: all-accounts conversion failed, added raw amount. New total:',
+          totalInBaseCurrency,
+        );
       }
     }
   }
@@ -714,10 +762,13 @@ handlers['api/onbudget-accounts-balance'] = async function () {
     q('transactions')
       .filter({ 'account.offbudget': false, 'account.closed': false })
       .select(['amount', 'account.currency'])
-      .options({ splits: 'inline' })
+      .options({ splits: 'inline' }),
   );
 
-  console.log('DEBUG: onbudget-accounts-balance transaction count:', transactions.length);
+  console.log(
+    'DEBUG: onbudget-accounts-balance transaction count:',
+    transactions.length,
+  );
 
   const baseCurrency = await currencyConverter.getBaseCurrency();
   let totalInBaseCurrency = 0;
@@ -753,7 +804,7 @@ handlers['api/offbudget-accounts-balance'] = async function () {
     q('transactions')
       .filter({ 'account.offbudget': true, 'account.closed': false })
       .select(['amount', 'account.currency'])
-      .options({ splits: 'inline' })
+      .options({ splits: 'inline' }),
   );
 
   const baseCurrency = await currencyConverter.getBaseCurrency();
@@ -789,7 +840,7 @@ handlers['api/closed-accounts-balance'] = async function () {
     q('transactions')
       .filter({ 'account.closed': true })
       .select(['amount', 'account.currency'])
-      .options({ splits: 'inline' })
+      .options({ splits: 'inline' }),
   );
 
   const baseCurrency = await currencyConverter.getBaseCurrency();
@@ -1257,9 +1308,14 @@ handlers['api/get-server-version'] = async function () {
 handlers['api/multi-currency-get-used-currencies-in-month'] = async function ({
   month,
 }) {
-  console.log('API: multi-currency-get-used-currencies-in-month called with month:', month);
+  console.log(
+    'API: multi-currency-get-used-currencies-in-month called with month:',
+    month,
+  );
   checkFileOpen();
-  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
+  const { multiCurrencyBudgetService } = await import(
+    './currency/budget-service'
+  );
   const result = multiCurrencyBudgetService.getUsedCurrenciesInMonth(month);
   console.log('API: getUsedCurrenciesInMonth result:', result);
   return result;
@@ -1269,10 +1325,18 @@ handlers['api/multi-currency-get-category-income-total'] = async function ({
   month,
   categoryId,
 }) {
-  console.log('API: multi-currency-get-category-income-total called with:', { month, categoryId });
+  console.log('API: multi-currency-get-category-income-total called with:', {
+    month,
+    categoryId,
+  });
   checkFileOpen();
-  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
-  const result = await multiCurrencyBudgetService.getCategoryIncomeTotal(month, categoryId);
+  const { multiCurrencyBudgetService } = await import(
+    './currency/budget-service'
+  );
+  const result = await multiCurrencyBudgetService.getCategoryIncomeTotal(
+    month,
+    categoryId,
+  );
   console.log('API: getCategoryIncomeTotal result:', result);
   return result;
 };
@@ -1282,11 +1346,21 @@ handlers['api/multi-currency-ensure-fields'] = async function ({
   categoryIds,
   currencies,
 }) {
-  console.log('API: multi-currency-ensure-fields called with:', { month, categoryIds, currencies });
+  console.log('API: multi-currency-ensure-fields called with:', {
+    month,
+    categoryIds,
+    currencies,
+  });
   checkFileOpen();
-  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
+  const { multiCurrencyBudgetService } = await import(
+    './currency/budget-service'
+  );
   console.log('About to call ensureCurrencySpecificFields');
-  const result = await multiCurrencyBudgetService.ensureCurrencySpecificFields(month, categoryIds, currencies);
+  const result = await multiCurrencyBudgetService.ensureCurrencySpecificFields(
+    month,
+    categoryIds,
+    currencies,
+  );
   console.log('ensureCurrencySpecificFields completed:', result);
   return { success: true };
 };

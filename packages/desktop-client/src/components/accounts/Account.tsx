@@ -509,7 +509,10 @@ class AccountInternal extends PureComponent<
               ? await this.calculateBalances()
               : null,
             filteredAmount: await (async () => {
-              console.log('DEBUG: About to calculate filteredAmount. accountId:', this.props.accountId);
+              console.log(
+                'DEBUG: About to calculate filteredAmount. accountId:',
+                this.props.accountId,
+              );
               if (this.props.accountId) {
                 // Specific account - use the original logic
                 return await this.getFilteredAmount();
@@ -940,18 +943,22 @@ class AccountInternal extends PureComponent<
       paged: !!this.paged,
       accountId: this.props.accountId,
       currentQuery: !!this.currentQuery,
-      currentQuerySerialized: this.currentQuery ? JSON.stringify(this.currentQuery.serialize()) : 'null'
+      currentQuerySerialized: this.currentQuery
+        ? JSON.stringify(this.currentQuery.serialize())
+        : 'null',
     });
 
     if (!this.paged || !this.props.accountId || !this.currentQuery) {
-      console.log('DEBUG: getFilteredAmount returning 0 due to missing conditions');
+      console.log(
+        'DEBUG: getFilteredAmount returning 0 due to missing conditions',
+      );
       return 0;
     }
 
     try {
       console.log('DEBUG: Calling API with:', {
         accountId: this.props.accountId,
-        query: JSON.stringify(this.currentQuery.serialize())
+        query: JSON.stringify(this.currentQuery.serialize()),
       });
 
       // Use the new API endpoint that handles multi-currency conversion
@@ -973,7 +980,9 @@ class AccountInternal extends PureComponent<
     console.log('DEBUG: getFilteredAmountAllAccounts called');
 
     if (!this.currentQuery) {
-      console.log('DEBUG: getFilteredAmountAllAccounts returning 0 - no currentQuery');
+      console.log(
+        'DEBUG: getFilteredAmountAllAccounts returning 0 - no currentQuery',
+      );
       return 0;
     }
 
@@ -988,7 +997,12 @@ class AccountInternal extends PureComponent<
         query: queryString,
       });
 
-      console.log('DEBUG: API returned filtered amount for all accounts:', amount, 'formatted:', (typeof amount === 'number' ? (amount / 100).toFixed(2) : 'error'));
+      console.log(
+        'DEBUG: API returned filtered amount for all accounts:',
+        amount,
+        'formatted:',
+        typeof amount === 'number' ? (amount / 100).toFixed(2) : 'error',
+      );
       return typeof amount === 'number' ? amount : 0;
     } catch (error) {
       console.error('getFilteredAmountAllAccounts error:', error);
@@ -1607,7 +1621,10 @@ class AccountInternal extends PureComponent<
           filterConditions: conditions,
         },
         () => {
-          console.log('DEBUG: Calling updateQuery with currentQuery:', this.currentQuery);
+          console.log(
+            'DEBUG: Calling updateQuery with currentQuery:',
+            this.currentQuery,
+          );
           this.updateQuery(this.currentQuery, true);
         },
       );
@@ -1637,7 +1654,12 @@ class AccountInternal extends PureComponent<
   ) => {
     const filterConditions = this.state.filterConditions;
     const isFiltered = filterConditions.length > 0;
-    console.log('DEBUG: applySort - filterConditions.length:', filterConditions.length, 'isFiltered:', isFiltered);
+    console.log(
+      'DEBUG: applySort - filterConditions.length:',
+      filterConditions.length,
+      'isFiltered:',
+      isFiltered,
+    );
     const sortField = getField(!field ? this.state.sort?.field : field);
     const sortAscDesc = !ascDesc ? this.state.sort?.ascDesc : ascDesc;
     const sortPrevField = getField(
