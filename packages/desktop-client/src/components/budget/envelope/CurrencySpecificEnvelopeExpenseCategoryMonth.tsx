@@ -23,7 +23,8 @@ import * as monthUtils from 'loot-core/shared/months';
 import React, { memo, useRef } from 'react';
 
 type CurrencySpecificEnvelopeExpenseCategoryMonthProps = {
-  category: CategoryEntity;
+  category: CategoryEntity; // The currency-specific category with unique ID
+  originalCategory: CategoryEntity; // The original category for spreadsheet bindings
   month: string;
   currency: string;
   editing: boolean;
@@ -37,6 +38,7 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth = memo<
   CurrencySpecificEnvelopeExpenseCategoryMonthProps
 >(({
   category,
+  originalCategory,
   month,
   currency,
   editing,
@@ -201,7 +203,7 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth = memo<
             },
           }}
           valueProps={{
-            binding: envelopeBudget.catBudgeted(category.id),
+            binding: envelopeBudget.catBudgeted(originalCategory.id), // Use original category ID for spreadsheet binding
             type: 'financial',
             getValueStyle: makeAmountGrey,
             formatExpr: expr => {
@@ -244,7 +246,7 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth = memo<
           }}
         >
           <EnvelopeCellValue
-            binding={envelopeBudget.catSumAmount(category.id)}
+            binding={envelopeBudget.catSumAmount(originalCategory.id)} // Use original category ID
             type="financial"
           >
             {props => (
@@ -283,11 +285,11 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth = memo<
           }}
         >
           <BalanceWithCarryover
-            carryover={envelopeBudget.catCarryover(category.id)}
-            balance={envelopeBudget.catBalance(category.id)}
-            goal={envelopeBudget.catGoal(category.id)}
-            budgeted={envelopeBudget.catBudgeted(category.id)}
-            longGoal={envelopeBudget.catLongGoal(category.id)}
+            carryover={envelopeBudget.catCarryover(originalCategory.id)} // Use original category ID
+            balance={envelopeBudget.catBalance(originalCategory.id)} // Use original category ID
+            goal={envelopeBudget.catGoal(originalCategory.id)} // Use original category ID
+            budgeted={envelopeBudget.catBudgeted(originalCategory.id)} // Use original category ID
+            longGoal={envelopeBudget.catLongGoal(originalCategory.id)} // Use original category ID
             tooltipDisabled={balanceMenuOpen}
           />
         </span>
