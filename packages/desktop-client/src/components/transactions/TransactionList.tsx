@@ -28,7 +28,6 @@ import {
   type TransactionFilterEntity,
 } from 'loot-core/types/models';
 
-
 import {
   TransactionTable,
   type TransactionTableProps,

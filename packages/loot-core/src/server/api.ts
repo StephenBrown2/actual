@@ -914,12 +914,13 @@ handlers['api/account-create'] = withMutation(async function ({
   initialBalance = null,
 }) {
   checkFileOpen();
-  
+
   console.log('API DEBUG: account-create called with:', {
     account,
     initialBalance,
     initialBalanceType: typeof initialBalance,
-    convertedBalance: initialBalance != null ? integerToAmount(initialBalance) : null,
+    convertedBalance:
+      initialBalance != null ? integerToAmount(initialBalance) : null,
   });
 
   return handlers['account-create']({
@@ -938,7 +939,9 @@ handlers['api/account-update'] = withMutation(async function ({ id, fields }) {
   const result = db.updateAccount({ id, ...accountModel.fromExternal(fields) });
 
   // Invalidate the on-budget currencies cache since account properties may have changed
-  const { invalidateOnBudgetCurrenciesCache } = await import('./budget/envelope');
+  const { invalidateOnBudgetCurrenciesCache } = await import(
+    './budget/envelope'
+  );
   invalidateOnBudgetCurrenciesCache();
 
   return result;

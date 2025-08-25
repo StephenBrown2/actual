@@ -199,14 +199,18 @@ export async function ensureCurrencySpecificFields(
     console.error('sheetName is required but was undefined');
     return;
   }
-  
+
   if (!categoryId) {
     console.error('categoryId is required but was undefined');
     return;
   }
-  
+
   if (!Array.isArray(currencies)) {
-    console.error('currencies must be an array but was:', typeof currencies, currencies);
+    console.error(
+      'currencies must be an array but was:',
+      typeof currencies,
+      currencies,
+    );
     return;
   }
 

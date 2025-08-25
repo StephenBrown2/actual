@@ -139,7 +139,9 @@ export function setBudget({
   const table = getBudgetTable();
 
   // For backwards compatibility, look for legacy records (currency IS NULL)
-  const existing = db.firstSync<Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>>(
+  const existing = db.firstSync<
+    Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>
+  >(
     `SELECT id FROM ${table} WHERE month = ? AND category = ? AND currency IS NULL`,
     [dbMonth(month), category],
   );
@@ -223,10 +225,9 @@ export async function convertBaseCurrencyBudgets(
   const table = getBudgetTable();
 
   // Update all NULL currency records (legacy) to the specific currency
-  await db.runQuery(
-    `UPDATE ${table} SET currency = ? WHERE currency IS NULL`,
-    [currency],
-  );
+  await db.runQuery(`UPDATE ${table} SET currency = ? WHERE currency IS NULL`, [
+    currency,
+  ]);
 }
 
 // API handler for ensuring currency-specific fields from frontend
@@ -241,7 +242,7 @@ export async function ensureCurrencySpecificFieldsForCategory({
 }): Promise<void> {
   const sheetName = monthUtils.sheetForMonth(month);
   const { start, end } = monthUtils.bounds(month);
-  
+
   await ensureCurrencySpecificFields(
     [currency], // Convert single currency to array
     categoryId,
