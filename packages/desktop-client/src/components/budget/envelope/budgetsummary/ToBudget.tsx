@@ -51,7 +51,6 @@ export function ToBudget({
         const { width } = entry.contentRect;
         // Use the full container width - let AutoSizedBlock handle padding subtraction
         const containerWidth = Math.max(200, width); // Minimum 200px
-        console.log('ToBudget ResizeObserver - containerWidth:', containerWidth);
         setContainerWidth(containerWidth);
       }
     });
@@ -62,7 +61,6 @@ export function ToBudget({
     const rect = container.getBoundingClientRect();
     if (rect.width > 0) {
       const containerWidth = Math.max(200, rect.width);
-      console.log('ToBudget initial measurement - containerWidth:', containerWidth);
       setContainerWidth(containerWidth);
     }
 
