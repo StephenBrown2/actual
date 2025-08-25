@@ -51,7 +51,10 @@ export function AutoSizedBlock({
 
       // If available width is too small, use minimum font size
       if (availableWidth <= 20) {
-        console.log('Available width too small, using minFontSize:', minFontSize);
+        console.log(
+          'Available width too small, using minFontSize:',
+          minFontSize,
+        );
         setFontSize(minFontSize);
         return;
       }
@@ -65,9 +68,11 @@ export function AutoSizedBlock({
       measureElement.style.visibility = 'hidden';
       measureElement.style.whiteSpace = 'nowrap';
       measureElement.style.fontFamily = computedStyle.fontFamily;
-      measureElement.style.fontWeight = style?.fontWeight?.toString() || computedStyle.fontWeight;
+      measureElement.style.fontWeight =
+        style?.fontWeight?.toString() || computedStyle.fontWeight;
       measureElement.style.letterSpacing = computedStyle.letterSpacing;
-      measureElement.textContent = typeof children === 'string' ? children : text.textContent || '';
+      measureElement.textContent =
+        typeof children === 'string' ? children : text.textContent || '';
 
       document.body.appendChild(measureElement);
 
@@ -102,7 +107,13 @@ export function AutoSizedBlock({
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [children, maxFontSize, minFontSize, style?.fontWeight, horizontalPadding]);
+  }, [
+    children,
+    maxFontSize,
+    minFontSize,
+    style?.fontWeight,
+    horizontalPadding,
+  ]);
 
   return (
     <div
