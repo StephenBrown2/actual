@@ -198,8 +198,10 @@ export class MultiCurrencyBudgetService {
     const { start, end } = monthUtils.bounds(month);
 
     const categoriesWithBudgets = await db.runQuery<{ category: string }>(
-      'SELECT DISTINCT category FROM currency_budgets WHERE month = ?',
-      [monthInt],
+      `SELECT DISTINCT category FROM zero_budgets WHERE month = ? AND currency IS NOT NULL
+       UNION
+       SELECT DISTINCT category FROM reflect_budgets WHERE month = ? AND currency IS NOT NULL`,
+      [monthInt, monthInt],
       true,
     );
 
@@ -348,7 +350,7 @@ export class MultiCurrencyBudgetService {
     const { start, end } = monthUtils.bounds(month);
 
     for (const categoryId of categoryIds) {
-      ensureCurrencySpecificFields(
+      await ensureCurrencySpecificFields(
         currencies,
         categoryId,
         sheetName,

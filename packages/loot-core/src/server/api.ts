@@ -689,36 +689,36 @@ handlers['api/all-accounts-balance'] = async function () {
       .options({ splits: 'inline' }),
   );
 
-  console.log(
-    'DEBUG: all-accounts-balance transaction count:',
-    transactions.length,
-  );
-  console.log(
-    'DEBUG: all-accounts-balance sample transactions:',
-    transactions.slice(0, 3),
-  );
+  // console.log(
+  //   'DEBUG: all-accounts-balance transaction count:',
+  //   transactions.length,
+  // );
+  // console.log(
+  //   'DEBUG: all-accounts-balance sample transactions:',
+  //   transactions.slice(0, 3),
+  // );
 
   const baseCurrency = await currencyConverter.getBaseCurrency();
-  console.log('DEBUG: all-accounts-balance base currency:', baseCurrency);
+  // console.log('DEBUG: all-accounts-balance base currency:', baseCurrency);
   let totalInBaseCurrency = 0;
 
   for (const transaction of transactions) {
     const { amount } = transaction;
     const currency = transaction['account.currency'] || baseCurrency;
 
-    console.log('DEBUG: all-accounts processing transaction:', {
-      amount,
-      currency,
-      accountCurrency: transaction['account.currency'],
-      rawTransaction: transaction,
-    });
+    // console.log('DEBUG: all-accounts processing transaction:', {
+    //   amount,
+    //   currency,
+    //   accountCurrency: transaction['account.currency'],
+    //   rawTransaction: transaction,
+    // });
 
     if (currency === baseCurrency) {
       totalInBaseCurrency += amount;
-      console.log(
-        'DEBUG: all-accounts same currency, added directly. New total:',
-        totalInBaseCurrency,
-      );
+      // console.log(
+      //   'DEBUG: all-accounts same currency, added directly. New total:',
+      //   totalInBaseCurrency,
+      // );
     } else {
       const conversion = await currencyConverter.convertIntegerAmount(
         amount,
@@ -727,29 +727,29 @@ handlers['api/all-accounts-balance'] = async function () {
       );
       if (conversion) {
         totalInBaseCurrency += conversion.convertedAmount;
-        console.log(
-          'DEBUG: all-accounts converted',
-          amount,
-          'from',
-          currency,
-          'to',
-          conversion.convertedAmount,
-          'in',
-          baseCurrency,
-          '. New total:',
-          totalInBaseCurrency,
-        );
+        // console.log(
+        //   'DEBUG: all-accounts converted',
+        //   amount,
+        //   'from',
+        //   currency,
+        //   'to',
+        //   conversion.convertedAmount,
+        //   'in',
+        //   baseCurrency,
+        //   '. New total:',
+        //   totalInBaseCurrency,
+        // );
       } else {
         totalInBaseCurrency += amount; // fallback
-        console.log(
-          'DEBUG: all-accounts conversion failed, added raw amount. New total:',
-          totalInBaseCurrency,
-        );
+        // console.log(
+        //   'DEBUG: all-accounts conversion failed, added raw amount. New total:',
+        //   totalInBaseCurrency,
+        // );
       }
     }
   }
 
-  console.log('DEBUG: all-accounts-balance final total:', totalInBaseCurrency);
+  // console.log('DEBUG: all-accounts-balance final total:', totalInBaseCurrency);
   return totalInBaseCurrency;
 };
 
@@ -914,6 +914,14 @@ handlers['api/account-create'] = withMutation(async function ({
   initialBalance = null,
 }) {
   checkFileOpen();
+  
+  console.log('API DEBUG: account-create called with:', {
+    account,
+    initialBalance,
+    initialBalanceType: typeof initialBalance,
+    convertedBalance: initialBalance != null ? integerToAmount(initialBalance) : null,
+  });
+
   return handlers['account-create']({
     name: account.name,
     offBudget: account.offbudget,
@@ -927,7 +935,13 @@ handlers['api/account-create'] = withMutation(async function ({
 
 handlers['api/account-update'] = withMutation(async function ({ id, fields }) {
   checkFileOpen();
-  return db.updateAccount({ id, ...accountModel.fromExternal(fields) });
+  const result = db.updateAccount({ id, ...accountModel.fromExternal(fields) });
+
+  // Invalidate the on-budget currencies cache since account properties may have changed
+  const { invalidateOnBudgetCurrenciesCache } = await import('./budget/envelope');
+  invalidateOnBudgetCurrenciesCache();
+
+  return result;
 });
 
 handlers['api/account-close'] = withMutation(async function ({

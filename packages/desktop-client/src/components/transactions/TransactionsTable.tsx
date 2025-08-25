@@ -955,11 +955,6 @@ const Transaction = memo(function Transaction({
     accountFromTx && typeof accountFromTx === 'object'
       ? accountFromTx.currency
       : undefined;
-  console.log('Transaction currency debug:', {
-    accountId: originalTransaction.account,
-    accountFromTx,
-    transactionCurrency,
-  }); // DEBUG
 
   const [transaction, setTransaction] = useState(() =>
     serializeTransaction(
