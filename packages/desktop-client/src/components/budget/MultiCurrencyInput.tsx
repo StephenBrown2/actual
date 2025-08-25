@@ -1,5 +1,5 @@
-import type React from 'react';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, type ChangeEvent } from 'react';
+import { Trans } from 'react-i18next';
 
 import {
   MonetaryUnit,
@@ -71,7 +71,7 @@ export function CurrencyInput({
   }, [getAvailableCurrencies, allowedCurrencies]);
 
   const handleInputChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+    (e: ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value;
       setInputValue(newValue);
 
@@ -101,7 +101,7 @@ export function CurrencyInput({
   }, []);
 
   const handleCurrencyChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
+    (e: ChangeEvent<HTMLSelectElement>) => {
       const newCurrency = e.target.value;
       onCurrencyChange?.(newCurrency);
 
@@ -250,7 +250,7 @@ export function MultiCurrencyAllocation({
   );
 
   const handleAddCurrency = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
+    (e: ChangeEvent<HTMLSelectElement>) => {
       const currency = e.target.value;
       if (currency) {
         const newAllocations = [
@@ -398,7 +398,7 @@ export function MultiCurrencyAllocation({
                   fontSize: '14px',
                 }}
               >
-                Cancel
+                <Trans>Cancel</Trans>
               </button>
             </div>
           )}
