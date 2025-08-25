@@ -38,6 +38,7 @@ type ExpenseCategoryProps = {
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onReorder: OnDropCallback;
+  onToggleMultiCurrency?: (categoryId: string) => void;
 };
 
 export function ExpenseCategory({
@@ -53,6 +54,7 @@ export function ExpenseCategory({
   onShowActivity,
   onDragChange,
   onReorder,
+  onToggleMultiCurrency,
 }: ExpenseCategoryProps) {
   let dragging = dragState && dragState.item === cat;
 
@@ -102,6 +104,7 @@ export function ExpenseCategory({
           onEditName={onEditName}
           onSave={onSave}
           onDelete={onDelete}
+          onToggleMultiCurrency={onToggleMultiCurrency}
         />
 
         <RenderMonths>

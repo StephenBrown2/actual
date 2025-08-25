@@ -263,4 +263,5 @@ export interface ApiHandlers {
     month: string;
     categoryId: string;
   }) => Promise<{ amount: number; baseCurrency: string }>;
+  'api/multi-currency-get-on-budget-currencies': () => Promise<string[]>;
 }

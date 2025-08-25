@@ -13,7 +13,7 @@ import { number, sumAmounts, flatten2, unflatten2 } from './util';
 let onBudgetCurrenciesCache: string[] | null = null;
 
 // Helper function to get all currencies from on-budget accounts
-async function getOnBudgetAccountCurrencies(): Promise<string[]> {
+export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
   if (onBudgetCurrenciesCache) {
     console.log('DEBUG: Using cached on-budget currencies:', onBudgetCurrenciesCache);
     return onBudgetCurrenciesCache;
@@ -37,10 +37,10 @@ async function getOnBudgetAccountCurrencies(): Promise<string[]> {
   });
 
   onBudgetCurrenciesCache = Array.from(currencies).sort((a, b) => {
-        if (a === defaultCurrency && b !== defaultCurrency) return -1;
-        if (a !== defaultCurrency && b === defaultCurrency) return 1;
-        return a.localeCompare(b);
-      });
+    if (a === defaultCurrency && b !== defaultCurrency) return -1;
+    if (a !== defaultCurrency && b === defaultCurrency) return 1;
+    return a.localeCompare(b);
+  });
   console.log('DEBUG: Final on-budget currencies cache:', onBudgetCurrenciesCache);
   return onBudgetCurrenciesCache;
 }
@@ -63,7 +63,9 @@ function ensureAllCurrencies(currencyAmounts: Record<string, number>): Record<st
 
   console.log('DEBUG: ensureAllCurrencies - input:', currencyAmounts, 'output:', result);
   return result;
-}function getBlankSheet(months) {
+}
+
+function getBlankSheet(months) {
   const blankMonth = monthUtils.prevMonth(months[0]);
   return monthUtils.sheetForMonth(blankMonth);
 }
@@ -112,8 +114,8 @@ export function createCategory(cat, sheetName, prevSheetName) {
       run: (budgeted, spent, prevCarryover, prevLeftover, prevLeftoverPos) => {
         return safeNumber(
           number(budgeted) +
-            number(spent) +
-            (prevCarryover ? number(prevLeftover) : number(prevLeftoverPos)),
+          number(spent) +
+          (prevCarryover ? number(prevLeftover) : number(prevLeftoverPos)),
         );
       },
     });
@@ -291,9 +293,9 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
     run: (available, lastOverspent, totalBudgeted, buffered) => {
       return safeNumber(
         number(available) +
-          number(lastOverspent) +
-          number(totalBudgeted) -
-          number(buffered),
+        number(lastOverspent) +
+        number(totalBudgeted) -
+        number(buffered),
       );
     },
   });
@@ -553,8 +555,8 @@ export function handleCategoryGroupChange(months, oldValue, newValue) {
 export function handleTransactionChange(months, transaction, changedFields) {
   // Check if this transaction affects any categories
   if (transaction.category && changedFields &&
-      (changedFields.has('amount') || changedFields.has('category') ||
-       changedFields.has('date') || changedFields.has('tombstone'))) {
+    (changedFields.has('amount') || changedFields.has('category') ||
+      changedFields.has('date') || changedFields.has('tombstone'))) {
 
     // Get all categories for the update
     const allCategories = db.runQuery(

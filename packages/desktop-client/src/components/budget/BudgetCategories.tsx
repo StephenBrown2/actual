@@ -1,4 +1,4 @@
-import React, { memo, useContext, useState, useMemo } from 'react';
+import React, { memo, useCallback, useContext, useState, useMemo } from 'react';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
@@ -17,6 +17,7 @@ import { IncomeCategory } from './IncomeCategory';
 import { IncomeGroup } from './IncomeGroup';
 import { IncomeHeader } from './IncomeHeader';
 import { MonthsContext } from './MonthsContext';
+import { MultiCurrencyExpenseCategory } from './MultiCurrencyExpenseCategory';
 import { MultiCurrencyIncomeCategory } from './MultiCurrencyIncomeCategory';
 import { SidebarCategory } from './SidebarCategory';
 import { SidebarGroup } from './SidebarGroup';
@@ -84,7 +85,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
   }) => {
     const { months } = useContext(MonthsContext);
     const { isMultiCurrencyEnabled } = useMultiCurrency();
-    const { IncomeCategoryComponent } = useBudgetComponents();
+    const { IncomeCategoryComponent, ExpenseCategoryComponent } = useBudgetComponents();
     const currentMonth = monthUtils.currentMonth();
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
@@ -97,6 +98,20 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     const [newCategoryForGroup, setNewCategoryForGroup] = useState<
       string | null
     >(null);
+    const [multiCurrencyCategories, setMultiCurrencyCategories] = useState<Set<string>>(new Set());
+
+    const onToggleMultiCurrency = useCallback((categoryId: string) => {
+      setMultiCurrencyCategories(prev => {
+        const newSet = new Set(prev);
+        if (newSet.has(categoryId)) {
+          newSet.delete(categoryId);
+        } else {
+          newSet.add(categoryId);
+        }
+        return newSet;
+      });
+    }, []);
+
     const items: BudgetItem[] = useMemo(() => {
       const [expenseGroups, incomeGroup] = separateGroups(categoryGroups);
 
@@ -320,7 +335,24 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
               );
               break;
             case 'expense-category':
-              content = (
+              content = multiCurrencyCategories.has(item.value.id) ? (
+                <MultiCurrencyExpenseCategory
+                  category={item.value}
+                  categoryGroup={item.group}
+                  editingCell={editingCell}
+                  MonthComponent={ExpenseCategoryComponent}
+                  dragState={dragState}
+                  onEditName={onEditName}
+                  onEditMonth={onEditMonth}
+                  onSave={_onSaveCategory}
+                  onDelete={onDeleteCategory}
+                  onDragChange={onDragChange}
+                  onReorder={onReorderCategory}
+                  onBudgetAction={onBudgetAction}
+                  onShowActivity={onShowActivity}
+                  onToggleMultiCurrency={onToggleMultiCurrency}
+                />
+              ) : (
                 <ExpenseCategory
                   cat={item.value}
                   categoryGroup={item.group}
@@ -334,6 +366,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onReorder={onReorderCategory}
                   onBudgetAction={onBudgetAction}
                   onShowActivity={onShowActivity}
+                  onToggleMultiCurrency={onToggleMultiCurrency}
                 />
               );
               break;
