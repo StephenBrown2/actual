@@ -76,6 +76,10 @@ const FIELD_INFO = {
     internalOps: new Set(['and']),
   },
   account: { type: 'id' },
+  'account.currency': {
+    type: 'string',
+    disallowedOps: new Set(['contains', 'matches', 'doesNotContain', 'hasTags'])
+  },
   cleared: { type: 'boolean' },
   reconciled: { type: 'boolean' },
   saved: { type: 'saved' },
@@ -142,6 +146,8 @@ export function mapField(field, opts?) {
       return t('amount (outflow)');
     case 'account':
       return t('account');
+    case 'account.currency':
+      return t('account currency');
     case 'date':
       return t('date');
     case 'category':

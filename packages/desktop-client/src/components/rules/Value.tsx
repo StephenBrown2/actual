@@ -93,6 +93,8 @@ export function Value<T>({
         case 'imported_payee':
         case 'payee_name':
           return value;
+        case 'account.currency':
+          return value;
         case 'payee':
         case 'category':
         case 'account':

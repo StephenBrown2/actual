@@ -401,10 +401,14 @@ function conditionSpecialCases(cond: Condition | null): Condition | null {
 }
 
 // This does the inverse: finds all the transactions matching a rule
-export function conditionsToAQL(
+export async function conditionsToAQL(
   conditions,
   { recurDateBounds = 100, applySpecialCases = true } = {},
 ) {
+  // Get the default currency for handling NULL account currencies
+  const { getDefaultCurrency } = await import('../currency/prefs');
+  const defaultCurrency = await getDefaultCurrency();
+
   const errors = [];
 
   conditions = conditions
@@ -454,6 +458,52 @@ export function conditionsToAQL(
     }
 
     const apply = (field, aqlOp, value) => {
+      // Special handling for account.currency field to handle default currency fallback
+      if (field === 'account.currency' && (aqlOp === '$eq' || aqlOp === '$ne')) {
+        // Make currency comparison case-insensitive
+        const normalizedValue = value?.toUpperCase();
+        const normalizedDefaultCurrency = defaultCurrency?.toUpperCase();
+
+        // For account.currency = 'USD', we want to match both:
+        // 1. Accounts that explicitly have currency = 'USD'
+        // 2. Accounts that have currency = NULL (which defaults to USD)
+        // This uses the same logic as the budget calculations
+
+        if (aqlOp === '$eq') {
+          // For equality, match either explicit currency or NULL when value matches default
+          if (normalizedValue === normalizedDefaultCurrency) {
+            return {
+              $or: [
+                { [field]: normalizedValue }, // Explicit currency match (use normalized value)
+                { [field]: null }   // NULL currency (defaults to default currency)
+              ]
+            };
+          } else {
+            // For non-default currencies, only match explicit values (use normalized value)
+            return { [field]: { [aqlOp]: normalizedValue } };
+          }
+        } else {
+          // For inequality ($ne), it's more complex:
+          // account.currency != defaultCurrency should exclude both explicit default currency and NULL
+          if (normalizedValue === normalizedDefaultCurrency) {
+            return {
+              $and: [
+                { [field]: { $ne: normalizedValue } }, // Not explicitly default currency
+                { [field]: { $ne: null } }   // Not NULL (which would default to default currency)
+              ]
+            };
+          } else {
+            // For non-default currencies, use regular inequality but include NULL as "not matching"
+            return {
+              $or: [
+                { [field]: { $ne: normalizedValue } },
+                { [field]: null }
+              ]
+            };
+          }
+        }
+      }
+
       if (type === 'number') {
         if (options) {
           if (options.outflow) {
@@ -649,6 +699,7 @@ export function conditionsToAQL(
   };
 
   const filters = conditions.map(mapConditionToActualQL);
+
   return { filters, errors };
 }
 

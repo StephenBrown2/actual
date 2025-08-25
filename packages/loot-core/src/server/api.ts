@@ -40,6 +40,7 @@ import {
 import { aqlQuery } from './aql';
 import * as cloudStorage from './cloud-storage';
 import { type RemoteFile } from './cloud-storage';
+import { currencyConverter } from './currency';
 import * as db from './db';
 import { APIError } from './errors';
 import { runMutator } from './mutators';
@@ -532,6 +533,289 @@ handlers['api/transactions-get'] = async function ({
       .options({ splits: 'grouped' }),
   );
   return data;
+};
+
+handlers['api/transactions-filtered-amount'] = async function ({
+  accountId,
+  query,
+}) {
+  checkFileOpen();
+
+  // Parse the serialized query and apply it
+  let parsedQuery;
+  try {
+    parsedQuery = JSON.parse(query);
+  } catch (error) {
+    throw APIError('Invalid query format: ' + error.message);
+  }
+
+  // Create base query
+  let transactionQuery = q('transactions');
+
+  console.log('DEBUG: Parsed query structure:', Object.keys(parsedQuery));
+  console.log('DEBUG: FilterExpressions:', parsedQuery.filterExpressions);
+
+  // If accountId is provided, filter by that specific account
+  if (accountId) {
+    transactionQuery = transactionQuery.filter({ account: accountId });
+
+    // Apply the additional filters from the parsed query, but exclude account filters
+    // since we're already filtering by the specific account
+    if (parsedQuery.filterExpressions && parsedQuery.filterExpressions.length > 0) {
+      // Apply each filter expression
+      for (const filterExpression of parsedQuery.filterExpressions) {
+        if (filterExpression && typeof filterExpression === 'object') {
+          // Filter out any account-related filters from the parsed query to avoid conflicts
+          const cleanFilter = { ...filterExpression };
+          if (cleanFilter.account !== undefined) {
+            delete cleanFilter.account;
+          }
+          if (cleanFilter.$and) {
+            cleanFilter.$and = cleanFilter.$and.filter(condition =>
+              !condition.account && typeof condition === 'object'
+            );
+            if (cleanFilter.$and.length === 0) {
+              delete cleanFilter.$and;
+            }
+          }
+
+          // Only apply the filter if there are actual conditions
+          if (Object.keys(cleanFilter).length > 0) {
+            transactionQuery = transactionQuery.filter(cleanFilter);
+          }
+        }
+      }
+    }
+  } else {
+    // No specific account, apply all filters from the parsed query including account filters
+    if (parsedQuery.filterExpressions && parsedQuery.filterExpressions.length > 0) {
+      for (const filterExpression of parsedQuery.filterExpressions) {
+        if (filterExpression && typeof filterExpression === 'object') {
+          transactionQuery = transactionQuery.filter(filterExpression);
+        }
+      }
+    }
+  }
+
+  console.log('DEBUG: Building transaction query. AccountId:', accountId);
+
+  // Get filtered transactions with amounts and account currencies
+  const { data: transactions } = await aqlQuery(
+    transactionQuery.select(['amount', 'account.currency']).options({ splits: 'inline' })
+  );
+
+  console.log('DEBUG: Filtered transactions count:', transactions.length);
+  console.log('DEBUG: Sample transactions:', transactions.slice(0, 3));
+
+  // Convert amounts to base currency and sum
+  const baseCurrency = await currencyConverter.getBaseCurrency();
+  console.log('DEBUG: Base currency:', baseCurrency);
+  let totalInBaseCurrency = 0;
+
+  for (const transaction of transactions) {
+    const { amount } = transaction;
+    // The currency comes from the account.currency field in the query result
+    const currency = transaction['account.currency'] || baseCurrency;
+
+    console.log('DEBUG: Processing transaction:', {
+      amount,
+      currency,
+      accountCurrency: transaction['account.currency'],
+      rawTransaction: transaction
+    });
+
+    if (currency === baseCurrency) {
+      // Same currency, no conversion needed
+      totalInBaseCurrency += amount;
+      console.log('DEBUG: Same currency, added directly. New total:', totalInBaseCurrency);
+    } else {
+      // Convert to base currency
+      const conversion = await currencyConverter.convertIntegerAmount(
+        amount,
+        currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBaseCurrency += conversion.convertedAmount;
+        console.log('DEBUG: Converted', amount, 'from', currency, 'to', conversion.convertedAmount, 'in', baseCurrency, '. New total:', totalInBaseCurrency);
+      } else {
+        // If conversion fails, add the raw amount (fallback)
+        totalInBaseCurrency += amount;
+        console.log('DEBUG: Conversion failed, added raw amount. New total:', totalInBaseCurrency);
+      }
+    }
+  }
+
+  console.log('DEBUG: Final total in base currency:', totalInBaseCurrency);
+
+  return totalInBaseCurrency;
+};
+
+// Multi-currency balance calculation endpoints
+handlers['api/all-accounts-balance'] = async function () {
+  checkFileOpen();
+
+  console.log('DEBUG: api/all-accounts-balance called');
+
+  const { data: transactions } = await aqlQuery(
+    q('transactions')
+      .filter({ 'account.closed': false })
+      .select(['amount', 'account.currency'])
+      .options({ splits: 'inline' })
+  );
+
+  console.log('DEBUG: all-accounts-balance transaction count:', transactions.length);
+  console.log('DEBUG: all-accounts-balance sample transactions:', transactions.slice(0, 3));
+
+  const baseCurrency = await currencyConverter.getBaseCurrency();
+  console.log('DEBUG: all-accounts-balance base currency:', baseCurrency);
+  let totalInBaseCurrency = 0;
+
+  for (const transaction of transactions) {
+    const { amount } = transaction;
+    const currency = transaction['account.currency'] || baseCurrency;
+
+    console.log('DEBUG: all-accounts processing transaction:', {
+      amount,
+      currency,
+      accountCurrency: transaction['account.currency'],
+      rawTransaction: transaction
+    });
+
+    if (currency === baseCurrency) {
+      totalInBaseCurrency += amount;
+      console.log('DEBUG: all-accounts same currency, added directly. New total:', totalInBaseCurrency);
+    } else {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        amount,
+        currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBaseCurrency += conversion.convertedAmount;
+        console.log('DEBUG: all-accounts converted', amount, 'from', currency, 'to', conversion.convertedAmount, 'in', baseCurrency, '. New total:', totalInBaseCurrency);
+      } else {
+        totalInBaseCurrency += amount; // fallback
+        console.log('DEBUG: all-accounts conversion failed, added raw amount. New total:', totalInBaseCurrency);
+      }
+    }
+  }
+
+  console.log('DEBUG: all-accounts-balance final total:', totalInBaseCurrency);
+  return totalInBaseCurrency;
+};
+
+handlers['api/onbudget-accounts-balance'] = async function () {
+  checkFileOpen();
+
+  console.log('DEBUG: api/onbudget-accounts-balance called');
+
+  const { data: transactions } = await aqlQuery(
+    q('transactions')
+      .filter({ 'account.offbudget': false, 'account.closed': false })
+      .select(['amount', 'account.currency'])
+      .options({ splits: 'inline' })
+  );
+
+  console.log('DEBUG: onbudget-accounts-balance transaction count:', transactions.length);
+
+  const baseCurrency = await currencyConverter.getBaseCurrency();
+  let totalInBaseCurrency = 0;
+
+  for (const transaction of transactions) {
+    const { amount } = transaction;
+    const currency = transaction['account.currency'] || baseCurrency;
+
+    if (currency === baseCurrency) {
+      totalInBaseCurrency += amount;
+    } else {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        amount,
+        currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBaseCurrency += conversion.convertedAmount;
+      } else {
+        totalInBaseCurrency += amount; // fallback
+      }
+    }
+  }
+
+  console.log('DEBUG: onbudget-accounts-balance total:', totalInBaseCurrency);
+  return totalInBaseCurrency;
+};
+
+handlers['api/offbudget-accounts-balance'] = async function () {
+  checkFileOpen();
+
+  const { data: transactions } = await aqlQuery(
+    q('transactions')
+      .filter({ 'account.offbudget': true, 'account.closed': false })
+      .select(['amount', 'account.currency'])
+      .options({ splits: 'inline' })
+  );
+
+  const baseCurrency = await currencyConverter.getBaseCurrency();
+  let totalInBaseCurrency = 0;
+
+  for (const transaction of transactions) {
+    const { amount } = transaction;
+    const currency = transaction['account.currency'] || baseCurrency;
+
+    if (currency === baseCurrency) {
+      totalInBaseCurrency += amount;
+    } else {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        amount,
+        currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBaseCurrency += conversion.convertedAmount;
+      } else {
+        totalInBaseCurrency += amount; // fallback
+      }
+    }
+  }
+
+  return totalInBaseCurrency;
+};
+
+handlers['api/closed-accounts-balance'] = async function () {
+  checkFileOpen();
+
+  const { data: transactions } = await aqlQuery(
+    q('transactions')
+      .filter({ 'account.closed': true })
+      .select(['amount', 'account.currency'])
+      .options({ splits: 'inline' })
+  );
+
+  const baseCurrency = await currencyConverter.getBaseCurrency();
+  let totalInBaseCurrency = 0;
+
+  for (const transaction of transactions) {
+    const { amount } = transaction;
+    const currency = transaction['account.currency'] || baseCurrency;
+
+    if (currency === baseCurrency) {
+      totalInBaseCurrency += amount;
+    } else {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        amount,
+        currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBaseCurrency += conversion.convertedAmount;
+      } else {
+        totalInBaseCurrency += amount; // fallback
+      }
+    }
+  }
+
+  return totalInBaseCurrency;
 };
 
 handlers['api/transaction-update'] = withMutation(async function ({

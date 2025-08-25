@@ -91,6 +91,8 @@ export class MultiCurrencyBudgetService {
     categoryId: string,
   ): Promise<MultiCurrencyBudgetAmount[]> {
     const { start, end } = monthUtils.bounds(month);
+    const { getDefaultCurrency } = await import('../currency/prefs');
+    const defaultCurrency = await getDefaultCurrency();
 
     // Get transactions grouped by original currency
     const transactions = await db.runQuery<{
@@ -99,7 +101,7 @@ export class MultiCurrencyBudgetService {
       total_amount: number;
     }>(
       `SELECT
-         COALESCE(t.original_currency, a.currency, 'USD') as currency,
+         COALESCE(t.original_currency, a.currency, ?) as currency,
          t.original_currency,
          SUM(t.amount) as total_amount
        FROM transactions t
@@ -108,8 +110,8 @@ export class MultiCurrencyBudgetService {
          AND t.category = ?
          AND t.tombstone = 0
          AND a.offbudget = 0
-       GROUP BY COALESCE(t.original_currency, a.currency, 'USD')`,
-      [start, end, categoryId],
+       GROUP BY COALESCE(t.original_currency, a.currency, ?)`,
+      [defaultCurrency, start, end, categoryId, defaultCurrency],
       true,
     );
 
@@ -294,17 +296,19 @@ export class MultiCurrencyBudgetService {
   async getUsedCurrenciesInMonth(month: string): Promise<string[]> {
     const monthInt = dbMonth(month);
     const { start, end } = monthUtils.bounds(month);
+    const { getDefaultCurrency } = await import('../currency/prefs');
+    const defaultCurrency = await getDefaultCurrency();
 
     // Only get currencies that have actual transactions (spent amounts)
     // This will hide currency rows that have no transactions
     const spentCurrencies = await db.runQuery<{ currency: string }>(
-      `SELECT DISTINCT COALESCE(t.original_currency, a.currency, 'USD') as currency
+      `SELECT DISTINCT COALESCE(t.original_currency, a.currency, ?) as currency
        FROM v_transactions t
        JOIN accounts a ON a.id = t.account
        WHERE t.date >= ? AND t.date <= ?
          AND t.tombstone = 0
          AND a.offbudget = 0`,
-      [start, end],
+      [defaultCurrency, start, end],
       true,
     );
 

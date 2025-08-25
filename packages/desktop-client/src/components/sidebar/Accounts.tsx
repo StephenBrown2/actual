@@ -1,26 +1,93 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AlignedText } from '@actual-app/components/aligned-text';
+import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 import { type AccountEntity } from 'loot-core/types/models';
 
-import { Account } from './Account';
+import { Account, accountNameStyle } from './Account';
 import { SecondaryItem } from './SecondaryItem';
 
 import { moveAccount } from '@desktop-client/accounts/accountsSlice';
+import { Link } from '@desktop-client/components/common/Link';
 import { useAccounts } from '@desktop-client/hooks/useAccounts';
 import { useClosedAccounts } from '@desktop-client/hooks/useClosedAccounts';
 import { useFailedAccounts } from '@desktop-client/hooks/useFailedAccounts';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
+import { useMultiCurrencyBalance } from '@desktop-client/hooks/useMultiCurrencyBalance';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useOffBudgetAccounts } from '@desktop-client/hooks/useOffBudgetAccounts';
 import { useOnBudgetAccounts } from '@desktop-client/hooks/useOnBudgetAccounts';
 import { useUpdatedAccounts } from '@desktop-client/hooks/useUpdatedAccounts';
 import { useSelector, useDispatch } from '@desktop-client/redux';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import * as bindings from '@desktop-client/spreadsheet/bindings';
 
 const fontWeight = 600;
+
+// Multi-currency Account component that uses API instead of bindings
+function MultiCurrencyAccount({
+  name,
+  to,
+  balanceType,
+  style,
+  titleAccount = false
+}: {
+  name: string;
+  to: string;
+  balanceType: 'all' | 'onbudget' | 'offbudget' | 'closed';
+  style?: React.CSSProperties;
+  titleAccount?: boolean;
+}) {
+  const { balance, loading } = useMultiCurrencyBalance(balanceType);
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+  const [baseCurrency] = useSyncedPref('baseCurrency');
+
+  // Apply bold formatting for 'all', 'onbudget', and 'offbudget' balance types
+  const shouldBeBold = balanceType === 'all' || balanceType === 'onbudget' || balanceType === 'offbudget';
+
+  return (
+    <Link
+      variant="internal"
+      to={to}
+      style={{
+        ...accountNameStyle,
+        ...style,
+        position: 'relative',
+        borderLeft: '4px solid transparent',
+        fontWeight: shouldBeBold ? fontWeight : 'normal',
+      }}
+      activeStyle={{
+        borderColor: theme.sidebarItemAccentSelected,
+        color: theme.sidebarItemTextSelected,
+        fontWeight: shouldBeBold ? fontWeight : 'normal',
+      }}
+    >
+      <AlignedText
+        style={
+          titleAccount && {
+            borderBottom: `1.5px solid rgba(255,255,255,0.4)`,
+            paddingBottom: '3px',
+          }
+        }
+        left={name}
+        right={
+          <Text
+            style={{
+              color: 'inherit',
+              fontSize: 'inherit',
+            }}
+          >
+            {loading ? '...' : formatFromIntegerAmount(balance, baseCurrency || 'USD')}
+          </Text>
+        }
+      />
+    </Link>
+  );
+}
 
 export function Accounts() {
   const { t } = useTranslation();
@@ -91,18 +158,18 @@ export function Accounts() {
       />
 
       <View style={{ overflow: 'auto' }}>
-        <Account
+        <MultiCurrencyAccount
           name={t('All accounts')}
           to="/accounts"
-          query={bindings.allAccountBalance()}
+          balanceType="all"
           style={{ fontWeight, marginTop: 15 }}
         />
 
         {onBudgetAccounts.length > 0 && (
-          <Account
+          <MultiCurrencyAccount
             name={t('On budget')}
             to="/accounts/onbudget"
-            query={bindings.onBudgetAccountBalance()}
+            balanceType="onbudget"
             style={{
               fontWeight,
               marginTop: 13,
@@ -130,10 +197,10 @@ export function Accounts() {
         ))}
 
         {offbudgetAccounts.length > 0 && (
-          <Account
+          <MultiCurrencyAccount
             name={t('Off budget')}
             to="/accounts/offbudget"
-            query={bindings.offBudgetAccountBalance()}
+            balanceType="offbudget"
             style={{
               fontWeight,
               marginTop: 13,

@@ -87,59 +87,65 @@ export function SidebarCategory({
           </span>
         )}
       </TextOneLine>
-      <View style={{ flexShrink: 0, marginLeft: 5 }}>
-        <Button
-          variant="bare"
-          className="hover-visible"
-          style={{ color: 'currentColor', padding: 3 }}
-          onPress={() => {
-            resetPosition();
-            setMenuOpen(true);
-          }}
-        >
-          <SvgCheveronDown
-            width={14}
-            height={14}
-            style={{ color: 'currentColor' }}
-          />
-        </Button>
-
-        <Popover
-          triggerRef={triggerRef}
-          placement="bottom start"
-          isOpen={menuOpen}
-          onOpenChange={() => setMenuOpen(false)}
-          style={{ width: 200, margin: 1 }}
-          isNonModal
-          {...position}
-        >
-          <Menu
-            onMenuSelect={type => {
-              if (type === 'rename') {
-                onEditName(category.id);
-              } else if (type === 'delete') {
-                onDelete(category.id);
-              } else if (type === 'toggle-visibility') {
-                onSave({ ...category, hidden: !category.hidden });
-              }
-              setMenuOpen(false);
+      {/* Only show menu button for regular categories or Total rows, not currency-specific rows */}
+      {(!currencyLabel || currencyLabel === 'Total') && (
+        <View style={{ flexShrink: 0, marginLeft: 5 }}>
+          <Button
+            variant="bare"
+            className="hover-visible"
+            style={{ color: 'currentColor', padding: 3 }}
+            onPress={() => {
+              resetPosition();
+              setMenuOpen(true);
             }}
-            items={[
-              { name: 'rename', text: t('Rename') },
-              !categoryGroup?.hidden && {
-                name: 'toggle-visibility',
-                text: category.hidden ? t('Show') : t('Hide'),
-              },
-              { name: 'delete', text: t('Delete') },
-            ]}
-          />
-        </Popover>
-      </View>
-      <SidebarCategoryButtons
-        category={category}
-        dragging={dragging}
-        goalsShown={goalsShown}
-      />
+          >
+            <SvgCheveronDown
+              width={14}
+              height={14}
+              style={{ color: 'currentColor' }}
+            />
+          </Button>
+
+          <Popover
+            triggerRef={triggerRef}
+            placement="bottom start"
+            isOpen={menuOpen}
+            onOpenChange={() => setMenuOpen(false)}
+            style={{ width: 200, margin: 1 }}
+            isNonModal
+            {...position}
+          >
+            <Menu
+              onMenuSelect={type => {
+                if (type === 'rename') {
+                  onEditName(category.id);
+                } else if (type === 'delete') {
+                  onDelete(category.id);
+                } else if (type === 'toggle-visibility') {
+                  onSave({ ...category, hidden: !category.hidden });
+                }
+                setMenuOpen(false);
+              }}
+              items={[
+                { name: 'rename', text: t('Rename') },
+                !categoryGroup?.hidden && {
+                  name: 'toggle-visibility',
+                  text: category.hidden ? t('Show') : t('Hide'),
+                },
+                { name: 'delete', text: t('Delete') },
+              ]}
+            />
+          </Popover>
+        </View>
+      )}
+      {/* Only show category buttons (notes, automation) for regular categories or Total rows */}
+      {(!currencyLabel || currencyLabel === 'Total') && (
+        <SidebarCategoryButtons
+          category={category}
+          dragging={dragging}
+          goalsShown={goalsShown}
+        />
+      )}
     </View>
   );
 

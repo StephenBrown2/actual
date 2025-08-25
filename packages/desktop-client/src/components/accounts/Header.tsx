@@ -336,6 +336,17 @@ export function AccountHeader({
             }}
           />
         </View>
+
+        <Balances
+          balanceQuery={balanceQuery}
+          showExtraBalances={showExtraBalances}
+          onToggleExtraBalances={onToggleExtraBalances}
+          account={account}
+          accountId={account?.id}
+          isFiltered={isFiltered}
+          filteredAmount={filteredAmount}
+        />
+
         <SpaceBetween gap={10} style={{ marginTop: 12 }}>
           {canSync && (
             <Button

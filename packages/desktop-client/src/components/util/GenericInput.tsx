@@ -15,6 +15,7 @@ import { PercentInput } from './PercentInput';
 import { AccountAutocomplete } from '@desktop-client/components/autocomplete/AccountAutocomplete';
 import { Autocomplete } from '@desktop-client/components/autocomplete/Autocomplete';
 import { CategoryAutocomplete } from '@desktop-client/components/autocomplete/CategoryAutocomplete';
+import { CurrencyAutocomplete } from '@desktop-client/components/autocomplete/CurrencyAutocomplete';
 import { FilterAutocomplete } from '@desktop-client/components/autocomplete/FilterAutocomplete';
 import { PayeeAutocomplete } from '@desktop-client/components/autocomplete/PayeeAutocomplete';
 import { ReportAutocomplete } from '@desktop-client/components/autocomplete/ReportAutocomplete';
@@ -422,7 +423,20 @@ export const GenericInput = ({
       break;
 
     default:
-      if (props.multi === true) {
+      // Special handling for account.currency field
+      if (props.field === 'account.currency') {
+        content = (
+          <CurrencyAutocomplete
+            type={props.type}
+            value={props.value}
+            onSelect={props.onChange}
+            inputProps={{
+              ref,
+              placeholder: t('nothing'),
+            }}
+          />
+        );
+      } else if (props.multi === true) {
         content = (
           <Autocomplete
             type="multi"

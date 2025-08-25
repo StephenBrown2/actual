@@ -104,8 +104,10 @@ export async function createCategory(cat, sheetName, prevSheetName, start, end) 
 }
 
 // New function to create currency-specific amount fields
-export function createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end) {
+export async function createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end) {
   const fieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
+  const { getDefaultCurrency } = await import('../currency/prefs');
+  const defaultCurrency = await getDefaultCurrency();
 
   sheet.get().createDynamic(sheetName, fieldName, {
     initialValue: 0,
@@ -115,7 +117,7 @@ export function createCurrencySpecificAmountField(currency, categoryId, sheetNam
            LEFT JOIN accounts a ON a.id = t.account
          WHERE t.date >= ${start} AND t.date <= ${end}
            AND category = '${categoryId}' AND a.offbudget = 0
-           AND COALESCE(t.original_currency, a.currency, 'USD') = '${currency}'`,
+           AND COALESCE(t.original_currency, a.currency, '${defaultCurrency}') = '${currency}'`,
         [],
         true,
       );

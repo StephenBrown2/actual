@@ -28,7 +28,7 @@ beforeEach(async () => {
 });
 
 async function getMatchingTransactions(conds) {
-  const { filters } = conditionsToAQL(conds);
+  const { filters } = await conditionsToAQL(conds);
   const { data } = await aqlQuery(
     q('transactions').filter({ $and: filters }).select('*'),
   );
@@ -512,7 +512,7 @@ describe('Transaction rules', () => {
 
   test('and sub expression builds $and condition', async () => {
     const conds = [{ field: 'category', op: 'is', value: null }];
-    const { filters } = conditionsToAQL(conds);
+    const { filters } = await conditionsToAQL(conds);
     expect(filters).toStrictEqual([
       {
         $and: [
