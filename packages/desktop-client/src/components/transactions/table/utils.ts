@@ -70,9 +70,9 @@ export function serializeTransaction(
     try {
       const currencyInfo = getCurrency(currency);
       console.log('serializeTransaction - getCurrency result:', {
-        currency: currency,
-        currencyInfo: currencyInfo,
-        decimalPlaces: currencyInfo?.decimalDigits
+        currency,
+        currencyInfo,
+        decimalPlaces: currencyInfo?.decimalDigits,
       }); // DEBUG
 
       if (currencyInfo && typeof currencyInfo.decimalDigits === 'number') {
@@ -80,17 +80,25 @@ export function serializeTransaction(
         // Create a formatter with the correct decimal places for this currency
         formatter = getNumberFormat({ decimalPlaces }).formatter;
         console.log('serializeTransaction - currency info:', {
-          currency: currency,
+          currency,
           decimalPlaces: currencyInfo.decimalDigits,
-          amount: amount,
-          transactionAccount: transaction.account
+          amount,
+          transactionAccount: transaction.account,
         }); // DEBUG
       } else {
-        console.log('serializeTransaction - invalid currencyInfo or decimalPlaces:', currencyInfo); // DEBUG
+        console.log(
+          'serializeTransaction - invalid currencyInfo or decimalPlaces:',
+          currencyInfo,
+        ); // DEBUG
       }
     } catch (error) {
       // Fall back to default if currency lookup fails
-      console.log('serializeTransaction fallback: currency lookup failed for', currency, 'Error:', error); // DEBUG
+      console.log(
+        'serializeTransaction fallback: currency lookup failed for',
+        currency,
+        'Error:',
+        error,
+      ); // DEBUG
     }
   } else {
     console.log('serializeTransaction: no currency provided'); // DEBUG
@@ -99,15 +107,20 @@ export function serializeTransaction(
   return {
     ...transaction,
     date,
-    debit: debit != null ? integerToCurrency(debit, formatter, decimalPlaces) : '',
-    credit: credit != null ? integerToCurrency(credit, formatter, decimalPlaces) : '',
+    debit:
+      debit != null ? integerToCurrency(debit, formatter, decimalPlaces) : '',
+    credit:
+      credit != null ? integerToCurrency(credit, formatter, decimalPlaces) : '',
   };
 }
 
 export function deserializeTransaction(
   transaction: SerializedTransaction,
   originalTransaction: TransactionEntity,
-  parseToIntegerAmount?: (value: string, currency: string) => IntegerAmount | null,
+  parseToIntegerAmount?: (
+    value: string,
+    currency: string,
+  ) => IntegerAmount | null,
   currency?: string,
 ) {
   const { debit, credit, date: originalDate, ...realTransaction } = transaction;

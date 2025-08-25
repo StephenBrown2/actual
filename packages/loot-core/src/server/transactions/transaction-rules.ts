@@ -451,7 +451,10 @@ export async function conditionsToAQL(
 
     const apply = (field, aqlOp, value) => {
       // Special handling for account.currency field to handle default currency fallback
-      if (field === 'account.currency' && (aqlOp === '$eq' || aqlOp === '$ne')) {
+      if (
+        field === 'account.currency' &&
+        (aqlOp === '$eq' || aqlOp === '$ne')
+      ) {
         // Make currency comparison case-insensitive
         const normalizedValue = value?.toUpperCase();
         const normalizedDefaultCurrency = defaultCurrency?.toUpperCase();
@@ -467,8 +470,8 @@ export async function conditionsToAQL(
             return {
               $or: [
                 { [field]: normalizedValue }, // Explicit currency match (use normalized value)
-                { [field]: null }   // NULL currency (defaults to default currency)
-              ]
+                { [field]: null }, // NULL currency (defaults to default currency)
+              ],
             };
           } else {
             // For non-default currencies, only match explicit values (use normalized value)
@@ -481,16 +484,13 @@ export async function conditionsToAQL(
             return {
               $and: [
                 { [field]: { $ne: normalizedValue } }, // Not explicitly default currency
-                { [field]: { $ne: null } }   // Not NULL (which would default to default currency)
-              ]
+                { [field]: { $ne: null } }, // Not NULL (which would default to default currency)
+              ],
             };
           } else {
             // For non-default currencies, use regular inequality but include NULL as "not matching"
             return {
-              $or: [
-                { [field]: { $ne: normalizedValue } },
-                { [field]: null }
-              ]
+              $or: [{ [field]: { $ne: normalizedValue } }, { [field]: null }],
             };
           }
         }

@@ -48,7 +48,7 @@ export const BudgetCategories = memo(
       months,
       currentMonth,
       isMultiCurrencyEnabled,
-      monthsLength: months?.length
+      monthsLength: months?.length,
     });
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
@@ -59,20 +59,32 @@ export const BudgetCategories = memo(
 
     const [isAddingGroup, setIsAddingGroup] = useState(false);
     const [newCategoryForGroup, setNewCategoryForGroup] = useState(null);
-    const [multiCurrencyCategories, setMultiCurrencyCategories] = useState(new Set());
+    const [multiCurrencyCategories, setMultiCurrencyCategories] = useState(
+      new Set(),
+    );
 
-    const onToggleMultiCurrency = useCallback((categoryId) => {
-      console.log('BudgetCategories: onToggleMultiCurrency called for category:', categoryId);
+    const onToggleMultiCurrency = useCallback(categoryId => {
+      console.log(
+        'BudgetCategories: onToggleMultiCurrency called for category:',
+        categoryId,
+      );
       setMultiCurrencyCategories(prev => {
         const newSet = new Set(prev);
         if (newSet.has(categoryId)) {
-          console.log('BudgetCategories: Removing category from multi-currency set');
+          console.log(
+            'BudgetCategories: Removing category from multi-currency set',
+          );
           newSet.delete(categoryId);
         } else {
-          console.log('BudgetCategories: Adding category to multi-currency set');
+          console.log(
+            'BudgetCategories: Adding category to multi-currency set',
+          );
           newSet.add(categoryId);
         }
-        console.log('BudgetCategories: New multi-currency set:', Array.from(newSet));
+        console.log(
+          'BudgetCategories: New multi-currency set:',
+          Array.from(newSet),
+        );
         return newSet;
       });
     }, []);
@@ -353,7 +365,10 @@ export const BudgetCategories = memo(
               );
               break;
             case 'income-category':
-              console.log('BudgetCategories - income-category detected, isMultiCurrencyEnabled:', isMultiCurrencyEnabled);
+              console.log(
+                'BudgetCategories - income-category detected, isMultiCurrencyEnabled:',
+                isMultiCurrencyEnabled,
+              );
               content = isMultiCurrencyEnabled ? (
                 <MultiCurrencyIncomeCategory
                   category={item.value}

@@ -24,11 +24,5 @@ export function AccountBalance<
   currency,
   type = 'financial',
 }: AccountBalanceProps<SheetName, FieldName>) {
-  return (
-    <CellValue
-      binding={binding}
-      type={type}
-      currency={currency}
-    />
-  );
+  return <CellValue binding={binding} type={type} currency={currency} />;
 }

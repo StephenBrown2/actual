@@ -15,7 +15,10 @@ let onBudgetCurrenciesCache: string[] | null = null;
 // Helper function to get all currencies from on-budget accounts
 export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
   if (onBudgetCurrenciesCache) {
-    console.log('DEBUG: Using cached on-budget currencies:', onBudgetCurrenciesCache);
+    console.log(
+      'DEBUG: Using cached on-budget currencies:',
+      onBudgetCurrenciesCache,
+    );
     return onBudgetCurrenciesCache;
   }
 
@@ -23,9 +26,9 @@ export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
   const { getDefaultCurrency } = await import('../currency/prefs');
   const defaultCurrency = await getDefaultCurrency();
 
-  const accounts = await db.all(
-    'SELECT DISTINCT currency FROM accounts WHERE offbudget = 0 AND tombstone = 0 AND closed = 0'
-  ) as Array<{ currency: string | null }>;
+  const accounts = (await db.all(
+    'SELECT DISTINCT currency FROM accounts WHERE offbudget = 0 AND tombstone = 0 AND closed = 0',
+  )) as Array<{ currency: string | null }>;
 
   console.log('DEBUG: Found on-budget accounts with currencies:', accounts);
 
@@ -41,16 +44,23 @@ export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
     if (a !== defaultCurrency && b === defaultCurrency) return 1;
     return a.localeCompare(b);
   });
-  console.log('DEBUG: Final on-budget currencies cache:', onBudgetCurrenciesCache);
+  console.log(
+    'DEBUG: Final on-budget currencies cache:',
+    onBudgetCurrenciesCache,
+  );
   return onBudgetCurrenciesCache;
 }
 
 // Function to ensure all on-budget currencies are included in result
-function ensureAllCurrencies(currencyAmounts: Record<string, number>): Record<string, number> {
+function ensureAllCurrencies(
+  currencyAmounts: Record<string, number>,
+): Record<string, number> {
   // If cache is not populated, try to populate it synchronously
   if (!onBudgetCurrenciesCache) {
     // For now, just return what we have - the cache will be populated on next call
-    console.log('DEBUG: On-budget currencies cache not yet populated, using existing amounts');
+    console.log(
+      'DEBUG: On-budget currencies cache not yet populated, using existing amounts',
+    );
     return currencyAmounts;
   }
 
@@ -61,7 +71,12 @@ function ensureAllCurrencies(currencyAmounts: Record<string, number>): Record<st
     }
   });
 
-  console.log('DEBUG: ensureAllCurrencies - input:', currencyAmounts, 'output:', result);
+  console.log(
+    'DEBUG: ensureAllCurrencies - input:',
+    currencyAmounts,
+    'output:',
+    result,
+  );
   return result;
 }
 
@@ -114,8 +129,8 @@ export function createCategory(cat, sheetName, prevSheetName) {
       run: (budgeted, spent, prevCarryover, prevLeftover, prevLeftoverPos) => {
         return safeNumber(
           number(budgeted) +
-          number(spent) +
-          (prevCarryover ? number(prevLeftover) : number(prevLeftoverPos)),
+            number(spent) +
+            (prevCarryover ? number(prevLeftover) : number(prevLeftoverPos)),
         );
       },
     });
@@ -173,7 +188,9 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
   // Sums all income category amounts by currency, converts to base, and sums
   sheet.get().createDynamic(sheetName, 'total-income', {
     initialValue: 0,
-    dependencies: incomeCategories.map(cat => `sum-amount-by-currency-${cat.id}`),
+    dependencies: incomeCategories.map(
+      cat => `sum-amount-by-currency-${cat.id}`,
+    ),
     run: async (...currencyJsons) => {
       // currencyJsons: each is a JSON string { [currency]: amount }
       const { currencyConverter } = await import('../currency');
@@ -194,7 +211,11 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
           } else {
             // Convert to base currency using currencyConverter
             try {
-              const result = await currencyConverter.convertIntegerAmount(Number(amount), currency, baseCurrency);
+              const result = await currencyConverter.convertIntegerAmount(
+                Number(amount),
+                currency,
+                baseCurrency,
+              );
               if (result && typeof result.convertedAmount === 'number') {
                 total += result.convertedAmount;
               } else {
@@ -293,9 +314,9 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
     run: (available, lastOverspent, totalBudgeted, buffered) => {
       return safeNumber(
         number(available) +
-        number(lastOverspent) +
-        number(totalBudgeted) -
-        number(buffered),
+          number(lastOverspent) +
+          number(totalBudgeted) -
+          number(buffered),
       );
     },
   });
@@ -464,7 +485,11 @@ export function handleCategoryChange(months, oldValue, newValue) {
       updateLastMonthOverspentByCurrency(sheetName, allCategories);
       updateBufferedSelectedByCurrency(sheetName, allCategories);
     });
-  } else if (oldValue && (oldValue.is_income !== newValue.is_income || oldValue.name !== newValue.name)) {
+  } else if (
+    oldValue &&
+    (oldValue.is_income !== newValue.is_income ||
+      oldValue.name !== newValue.name)
+  ) {
     // Update multi-currency fields when categories are modified
     const allCategories = db.runQuery(
       'SELECT * FROM categories WHERE tombstone = 0',
@@ -554,10 +579,14 @@ export function handleCategoryGroupChange(months, oldValue, newValue) {
 
 export function handleTransactionChange(months, transaction, changedFields) {
   // Check if this transaction affects any categories
-  if (transaction.category && changedFields &&
-    (changedFields.has('amount') || changedFields.has('category') ||
-      changedFields.has('date') || changedFields.has('tombstone'))) {
-
+  if (
+    transaction.category &&
+    changedFields &&
+    (changedFields.has('amount') ||
+      changedFields.has('category') ||
+      changedFields.has('date') ||
+      changedFields.has('tombstone'))
+  ) {
     // Get all categories for the update
     const allCategories = db.runQuery(
       'SELECT * FROM categories WHERE tombstone = 0',
@@ -580,26 +609,40 @@ export function handleTransactionChange(months, transaction, changedFields) {
 export function updateToBudgetByCurrency(sheetName, _categories) {
   // Ensure cache is populated (async, non-blocking)
   if (!onBudgetCurrenciesCache) {
-    console.log('DEBUG: Cache not populated, triggering population in updateToBudgetByCurrency');
+    console.log(
+      'DEBUG: Cache not populated, triggering population in updateToBudgetByCurrency',
+    );
     getOnBudgetAccountCurrencies().catch(e => {
       console.warn('Failed to populate on-budget currencies cache:', e);
     });
   }
 
   // Get available funds by currency
-  const availableFundsFieldName = resolveName(sheetName, 'available-funds-by-currency');
+  const availableFundsFieldName = resolveName(
+    sheetName,
+    'available-funds-by-currency',
+  );
   const availableFundsValue = sheet.get().getValue(availableFundsFieldName);
 
   // Get overspent amounts by currency
-  const overspentFieldName = resolveName(sheetName, 'last-month-overspent-by-currency');
+  const overspentFieldName = resolveName(
+    sheetName,
+    'last-month-overspent-by-currency',
+  );
   const overspentValue = sheet.get().getValue(overspentFieldName);
 
   // Get budgeted amounts by currency
-  const budgetedFieldName = resolveName(sheetName, 'total-budgeted-by-currency');
+  const budgetedFieldName = resolveName(
+    sheetName,
+    'total-budgeted-by-currency',
+  );
   const budgetedValue = sheet.get().getValue(budgetedFieldName);
 
   // Get for next month amounts by currency
-  const forNextMonthFieldName = resolveName(sheetName, 'buffered-selected-by-currency');
+  const forNextMonthFieldName = resolveName(
+    sheetName,
+    'buffered-selected-by-currency',
+  );
   const forNextMonthValue = sheet.get().getValue(forNextMonthFieldName);
 
   // Parse all the currency amounts
@@ -616,7 +659,7 @@ export function updateToBudgetByCurrency(sheetName, _categories) {
     ...Object.keys(availableFunds),
     ...Object.keys(overspent),
     ...Object.keys(budgeted),
-    ...Object.keys(forNextMonth)
+    ...Object.keys(forNextMonth),
   ]);
 
   // Calculate for each currency independently
@@ -627,7 +670,8 @@ export function updateToBudgetByCurrency(sheetName, _categories) {
     const forNextMonthAmount = forNextMonth[currency] || 0;
 
     // Formula: Available - Overspent - Budgeted - For next month = To Budget
-    const toBudget = available - overspentAmount - budgetedAmount - forNextMonthAmount;
+    const toBudget =
+      available - overspentAmount - budgetedAmount - forNextMonthAmount;
 
     if (toBudget !== 0) {
       currencyAmounts[currency] = toBudget;
@@ -638,7 +682,12 @@ export function updateToBudgetByCurrency(sheetName, _categories) {
   const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
 
   // Set the to-budget-by-currency field
-  sheet.get().set(resolveName(sheetName, 'to-budget-by-currency'), JSON.stringify(finalCurrencyAmounts));
+  sheet
+    .get()
+    .set(
+      resolveName(sheetName, 'to-budget-by-currency'),
+      JSON.stringify(finalCurrencyAmounts),
+    );
 }
 
 // Helper function to parse multi-currency values consistently
@@ -671,48 +720,79 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
 
   const currencyAmounts: Record<string, number> = {};
 
-  console.log('DEBUG: updateAvailableFundsByCurrency - Starting calculation for', sheetName);
-  console.log('DEBUG: Income categories found:', categories.filter(cat => cat.is_income && !cat.tombstone).length);
+  console.log(
+    'DEBUG: updateAvailableFundsByCurrency - Starting calculation for',
+    sheetName,
+  );
+  console.log(
+    'DEBUG: Income categories found:',
+    categories.filter(cat => cat.is_income && !cat.tombstone).length,
+  );
 
   // Get income amounts for current month
-  categories.filter(cat => cat.is_income && !cat.tombstone).forEach(cat => {
-    const sumAmountByCurrencyFieldName = resolveName(sheetName, `sum-amount-by-currency-${cat.id}`);
-    const value = sheet.get().getValue(sumAmountByCurrencyFieldName);
+  categories
+    .filter(cat => cat.is_income && !cat.tombstone)
+    .forEach(cat => {
+      const sumAmountByCurrencyFieldName = resolveName(
+        sheetName,
+        `sum-amount-by-currency-${cat.id}`,
+      );
+      const value = sheet.get().getValue(sumAmountByCurrencyFieldName);
 
-    console.log(`DEBUG: Category ${cat.name} (${cat.id}):`, { field: sumAmountByCurrencyFieldName, value });
+      console.log(`DEBUG: Category ${cat.name} (${cat.id}):`, {
+        field: sumAmountByCurrencyFieldName,
+        value,
+      });
 
-    if (value && typeof value === 'string') {
-      try {
-        const categoryAmounts = JSON.parse(value);
-        console.log(`DEBUG: Parsed amounts for ${cat.name}:`, categoryAmounts);
+      if (value && typeof value === 'string') {
+        try {
+          const categoryAmounts = JSON.parse(value);
+          console.log(
+            `DEBUG: Parsed amounts for ${cat.name}:`,
+            categoryAmounts,
+          );
 
-        Object.entries(categoryAmounts).forEach(([currency, amount]) => {
-          if (typeof amount === 'number' && amount !== 0) {
-            // Convert from integer (cents) to decimal format using currency-specific decimal places
-            let decimalPlaces = 2;
-            try {
-              const currencyInfo = getCurrency(currency);
-              decimalPlaces = currencyInfo.decimalDigits;
-            } catch (e) {
-              console.warn(`Failed to get currency info for ${currency}, using 2 decimal places`);
+          Object.entries(categoryAmounts).forEach(([currency, amount]) => {
+            if (typeof amount === 'number' && amount !== 0) {
+              // Convert from integer (cents) to decimal format using currency-specific decimal places
+              let decimalPlaces = 2;
+              try {
+                const currencyInfo = getCurrency(currency);
+                decimalPlaces = currencyInfo.decimalDigits;
+              } catch (e) {
+                console.warn(
+                  `Failed to get currency info for ${currency}, using 2 decimal places`,
+                );
+              }
+
+              const decimalAmount = amount / Math.pow(10, decimalPlaces);
+              currencyAmounts[currency] =
+                (currencyAmounts[currency] || 0) + decimalAmount;
+              console.log(
+                `DEBUG: Added ${decimalAmount} ${currency} from category ${cat.name} (${amount} / ${Math.pow(10, decimalPlaces)})`,
+              );
             }
-
-            const decimalAmount = amount / Math.pow(10, decimalPlaces);
-            currencyAmounts[currency] = (currencyAmounts[currency] || 0) + decimalAmount;
-            console.log(`DEBUG: Added ${decimalAmount} ${currency} from category ${cat.name} (${amount} / ${Math.pow(10, decimalPlaces)})`);
-          }
-        });
-      } catch (e) {
-        console.warn(`Failed to parse sum-amount-by-currency for category ${cat.id}:`, e);
+          });
+        } catch (e) {
+          console.warn(
+            `Failed to parse sum-amount-by-currency for category ${cat.id}:`,
+            e,
+          );
+        }
       }
-    }
-  });
+    });
 
   console.log('DEBUG: Income totals before from-last-month:', currencyAmounts);
 
   // Add from-last-month amounts
-  const fromLastMonthValue = sheet.get().getValue(resolveName(sheetName, 'from-last-month'));
-  console.log('DEBUG: from-last-month value:', fromLastMonthValue, typeof fromLastMonthValue);
+  const fromLastMonthValue = sheet
+    .get()
+    .getValue(resolveName(sheetName, 'from-last-month'));
+  console.log(
+    'DEBUG: from-last-month value:',
+    fromLastMonthValue,
+    typeof fromLastMonthValue,
+  );
 
   if (fromLastMonthValue && typeof fromLastMonthValue === 'number') {
     // from-last-month amounts are stored as integers, convert to decimal
@@ -721,25 +801,43 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
       const currencyInfo = getCurrency(defaultCurrency);
       decimalPlaces = currencyInfo.decimalDigits;
     } catch (e) {
-      console.warn(`Failed to get currency info for ${defaultCurrency}, using 2 decimal places`);
+      console.warn(
+        `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
+      );
     }
 
-    const decimalFromLastMonth = fromLastMonthValue / Math.pow(10, decimalPlaces);
-    currencyAmounts[defaultCurrency] = (currencyAmounts[defaultCurrency] || 0) + decimalFromLastMonth;
-    console.log(`DEBUG: Added ${decimalFromLastMonth} ${defaultCurrency} from last month (${fromLastMonthValue} / ${Math.pow(10, decimalPlaces)})`);
+    const decimalFromLastMonth =
+      fromLastMonthValue / Math.pow(10, decimalPlaces);
+    currencyAmounts[defaultCurrency] =
+      (currencyAmounts[defaultCurrency] || 0) + decimalFromLastMonth;
+    console.log(
+      `DEBUG: Added ${decimalFromLastMonth} ${defaultCurrency} from last month (${fromLastMonthValue} / ${Math.pow(10, decimalPlaces)})`,
+    );
   }
 
   console.log('DEBUG: Final available funds by currency:', currencyAmounts);
 
   // Ensure all on-budget currencies are included (with 0 values if not present)
   const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
-  console.log('DEBUG: Final available funds with all currencies:', finalCurrencyAmounts);
+  console.log(
+    'DEBUG: Final available funds with all currencies:',
+    finalCurrencyAmounts,
+  );
 
-  sheet.get().set(resolveName(sheetName, 'available-funds-by-currency'), JSON.stringify(finalCurrencyAmounts));
+  sheet
+    .get()
+    .set(
+      resolveName(sheetName, 'available-funds-by-currency'),
+      JSON.stringify(finalCurrencyAmounts),
+    );
 }
 
 // Function to update last-month-overspent-by-currency field
-export function updateLastMonthOverspentByCurrency(sheetName, categories, prevSheetName?) {
+export function updateLastMonthOverspentByCurrency(
+  sheetName,
+  categories,
+  prevSheetName?,
+) {
   // Ensure cache is populated (async, non-blocking)
   if (!onBudgetCurrenciesCache) {
     getOnBudgetAccountCurrencies().catch(e => {
@@ -764,37 +862,62 @@ export function updateLastMonthOverspentByCurrency(sheetName, categories, prevSh
     } else {
       // If we can't extract the month, skip this calculation
       const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
-      sheet.get().set(resolveName(sheetName, 'last-month-overspent-by-currency'), JSON.stringify(finalCurrencyAmounts));
+      sheet
+        .get()
+        .set(
+          resolveName(sheetName, 'last-month-overspent-by-currency'),
+          JSON.stringify(finalCurrencyAmounts),
+        );
       return;
     }
   }
 
   // Get overspent amounts from previous month for expense categories
-  categories.filter(cat => !cat.is_income && !cat.tombstone).forEach(cat => {
-    // Check leftover from previous month (negative means overspent)
-    const leftoverValue = sheet.get().getValue(resolveName(actualPrevSheetName, `leftover-${cat.id}`));
-    const carryoverValue = sheet.get().getValue(resolveName(actualPrevSheetName, `carryover-${cat.id}`));
+  categories
+    .filter(cat => !cat.is_income && !cat.tombstone)
+    .forEach(cat => {
+      // Check leftover from previous month (negative means overspent)
+      const leftoverValue = sheet
+        .get()
+        .getValue(resolveName(actualPrevSheetName, `leftover-${cat.id}`));
+      const carryoverValue = sheet
+        .get()
+        .getValue(resolveName(actualPrevSheetName, `carryover-${cat.id}`));
 
-    // Only count overspent if there's no carryover
-    if (!carryoverValue && leftoverValue && typeof leftoverValue === 'number' && leftoverValue < 0) {
-      // Overspent amounts are stored as integers, convert to decimal
-      let decimalPlaces = 2;
-      try {
-        const currencyInfo = getCurrency(defaultCurrency);
-        decimalPlaces = currencyInfo.decimalDigits;
-      } catch (e) {
-        console.warn(`Failed to get currency info for ${defaultCurrency}, using 2 decimal places`);
+      // Only count overspent if there's no carryover
+      if (
+        !carryoverValue &&
+        leftoverValue &&
+        typeof leftoverValue === 'number' &&
+        leftoverValue < 0
+      ) {
+        // Overspent amounts are stored as integers, convert to decimal
+        let decimalPlaces = 2;
+        try {
+          const currencyInfo = getCurrency(defaultCurrency);
+          decimalPlaces = currencyInfo.decimalDigits;
+        } catch (e) {
+          console.warn(
+            `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
+          );
+        }
+
+        const decimalAmount =
+          Math.abs(leftoverValue) / Math.pow(10, decimalPlaces);
+        currencyAmounts[defaultCurrency] =
+          (currencyAmounts[defaultCurrency] || 0) + decimalAmount;
       }
-
-      const decimalAmount = Math.abs(leftoverValue) / Math.pow(10, decimalPlaces);
-      currencyAmounts[defaultCurrency] = (currencyAmounts[defaultCurrency] || 0) + decimalAmount;
-    }
-  });
+    });
 
   // Ensure all on-budget currencies are included (with 0 values if not present)
   const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
 
-  sheet.get().set(resolveName(sheetName, 'last-month-overspent-by-currency'), JSON.stringify(finalCurrencyAmounts));
+  sheet
+    .get()
+    .set(
+      resolveName(sheetName, 'last-month-overspent-by-currency'),
+      JSON.stringify(finalCurrencyAmounts),
+    );
 }
 
 // Function to update total-budgeted-by-currency field
@@ -812,28 +935,41 @@ export function updateTotalBudgetedByCurrency(sheetName, categories) {
   const currencyAmounts: Record<string, number> = {};
 
   // Get budgeted amounts for non-income categories
-  categories.filter(cat => !cat.is_income && !cat.tombstone).forEach(cat => {
-    const budgetValue = sheet.get().getValue(resolveName(sheetName, `budget-${cat.id}`));
+  categories
+    .filter(cat => !cat.is_income && !cat.tombstone)
+    .forEach(cat => {
+      const budgetValue = sheet
+        .get()
+        .getValue(resolveName(sheetName, `budget-${cat.id}`));
 
-    if (budgetValue && typeof budgetValue === 'number') {
-      // Budget amounts are stored as integers, convert to decimal
-      let decimalPlaces = 2;
-      try {
-        const currencyInfo = getCurrency(defaultCurrency);
-        decimalPlaces = currencyInfo.decimalDigits;
-      } catch (e) {
-        console.warn(`Failed to get currency info for ${defaultCurrency}, using 2 decimal places`);
+      if (budgetValue && typeof budgetValue === 'number') {
+        // Budget amounts are stored as integers, convert to decimal
+        let decimalPlaces = 2;
+        try {
+          const currencyInfo = getCurrency(defaultCurrency);
+          decimalPlaces = currencyInfo.decimalDigits;
+        } catch (e) {
+          console.warn(
+            `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
+          );
+        }
+
+        const decimalAmount =
+          Math.abs(budgetValue) / Math.pow(10, decimalPlaces);
+        currencyAmounts[defaultCurrency] =
+          (currencyAmounts[defaultCurrency] || 0) + decimalAmount;
       }
-
-      const decimalAmount = Math.abs(budgetValue) / Math.pow(10, decimalPlaces);
-      currencyAmounts[defaultCurrency] = (currencyAmounts[defaultCurrency] || 0) + decimalAmount;
-    }
-  });
+    });
 
   // Ensure all on-budget currencies are included (with 0 values if not present)
   const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
 
-  sheet.get().set(resolveName(sheetName, 'total-budgeted-by-currency'), JSON.stringify(finalCurrencyAmounts));
+  sheet
+    .get()
+    .set(
+      resolveName(sheetName, 'total-budgeted-by-currency'),
+      JSON.stringify(finalCurrencyAmounts),
+    );
 }
 
 // Function to update buffered-selected-by-currency field
@@ -851,11 +987,19 @@ export function updateBufferedSelectedByCurrency(sheetName, _categories) {
   const currencyAmounts: Record<string, number> = {};
 
   // Get buffered amounts (manual and automatic)
-  const bufferedManual = sheet.get().getValue(resolveName(sheetName, 'buffered'));
-  const bufferedAuto = sheet.get().getValue(resolveName(sheetName, 'buffered-auto'));
+  const bufferedManual = sheet
+    .get()
+    .getValue(resolveName(sheetName, 'buffered'));
+  const bufferedAuto = sheet
+    .get()
+    .getValue(resolveName(sheetName, 'buffered-auto'));
 
   let bufferedAmount = 0;
-  if (bufferedManual && typeof bufferedManual === 'number' && bufferedManual !== 0) {
+  if (
+    bufferedManual &&
+    typeof bufferedManual === 'number' &&
+    bufferedManual !== 0
+  ) {
     bufferedAmount = bufferedManual;
   } else if (bufferedAuto && typeof bufferedAuto === 'number') {
     bufferedAmount = bufferedAuto;
@@ -868,7 +1012,9 @@ export function updateBufferedSelectedByCurrency(sheetName, _categories) {
       const currencyInfo = getCurrency(defaultCurrency);
       decimalPlaces = currencyInfo.decimalDigits;
     } catch (e) {
-      console.warn(`Failed to get currency info for ${defaultCurrency}, using 2 decimal places`);
+      console.warn(
+        `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
+      );
     }
 
     const decimalAmount = bufferedAmount / Math.pow(10, decimalPlaces);
@@ -878,5 +1024,10 @@ export function updateBufferedSelectedByCurrency(sheetName, _categories) {
   // Ensure all on-budget currencies are included (with 0 values if not present)
   const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
 
-  sheet.get().set(resolveName(sheetName, 'buffered-selected-by-currency'), JSON.stringify(finalCurrencyAmounts));
+  sheet
+    .get()
+    .set(
+      resolveName(sheetName, 'buffered-selected-by-currency'),
+      JSON.stringify(finalCurrencyAmounts),
+    );
 }

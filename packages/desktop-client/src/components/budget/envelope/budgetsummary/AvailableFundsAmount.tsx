@@ -48,7 +48,8 @@ export function AvailableFundsAmount({
   if (isMultiCurrency(parsedValue) && Object.keys(parsedValue).length > 0) {
     // Multi-currency case
     const currencies = getAllCurrenciesFromValue(parsedValue);
-    const displayValue = currencies.sort((a, b) => {
+    const displayValue = currencies
+      .sort((a, b) => {
         if (a === baseCurrency && b !== baseCurrency) return -1;
         if (a !== baseCurrency && b === baseCurrency) return 1;
         return a.localeCompare(b);

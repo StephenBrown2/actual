@@ -13,7 +13,9 @@ export function currencyMapToJSON(currencyMap: CurrencyAmountMap): string {
  * Parses a JSON string back to a currency amount map
  * Returns an empty object if parsing fails
  */
-export function JSONToCurrencyMap(jsonString: string | null | number): CurrencyAmountMap {
+export function JSONToCurrencyMap(
+  jsonString: string | null | number,
+): CurrencyAmountMap {
   // Handle legacy single number values
   if (typeof jsonString === 'number') {
     // For backward compatibility, assume base currency if we get a number
@@ -38,7 +40,9 @@ export function JSONToCurrencyMap(jsonString: string | null | number): CurrencyA
 /**
  * Combines multiple currency amount maps by adding amounts for each currency
  */
-export function combineCurrencyMaps(...maps: CurrencyAmountMap[]): CurrencyAmountMap {
+export function combineCurrencyMaps(
+  ...maps: CurrencyAmountMap[]
+): CurrencyAmountMap {
   const result: CurrencyAmountMap = {};
 
   for (const map of maps) {
@@ -57,7 +61,10 @@ export function combineCurrencyMaps(...maps: CurrencyAmountMap[]): CurrencyAmoun
 /**
  * Multiplies all amounts in a currency map by a factor
  */
-export function multiplyCurrencyMap(map: CurrencyAmountMap, factor: number): CurrencyAmountMap {
+export function multiplyCurrencyMap(
+  map: CurrencyAmountMap,
+  factor: number,
+): CurrencyAmountMap {
   const result: CurrencyAmountMap = {};
 
   for (const [currency, amount] of Object.entries(map)) {
@@ -72,7 +79,9 @@ export function multiplyCurrencyMap(map: CurrencyAmountMap, factor: number): Cur
 /**
  * Filters out zero amounts from a currency map
  */
-export function filterNonZeroCurrencies(map: CurrencyAmountMap): CurrencyAmountMap {
+export function filterNonZeroCurrencies(
+  map: CurrencyAmountMap,
+): CurrencyAmountMap {
   const result: CurrencyAmountMap = {};
 
   for (const [currency, amount] of Object.entries(map)) {
@@ -90,7 +99,11 @@ export function filterNonZeroCurrencies(map: CurrencyAmountMap): CurrencyAmountM
 export async function convertCurrencyMapToBase(
   map: CurrencyAmountMap,
   baseCurrency: string,
-  converterFn: (amount: number, fromCurrency: string, toCurrency: string) => Promise<number>
+  converterFn: (
+    amount: number,
+    fromCurrency: string,
+    toCurrency: string,
+  ) => Promise<number>,
 ): Promise<number> {
   let total = 0;
 
@@ -119,8 +132,8 @@ export async function convertCurrencyMapToBase(
 export function isCurrencyMapEmpty(map: CurrencyAmountMap): boolean {
   if (!map || typeof map !== 'object') return true;
 
-  return Object.values(map).every(amount =>
-    typeof amount !== 'number' || amount === 0
+  return Object.values(map).every(
+    amount => typeof amount !== 'number' || amount === 0,
   );
 }
 

@@ -39,8 +39,8 @@ import {
   CellValue,
   CellValueText,
 } from '@desktop-client/components/spreadsheet/CellValue';
-import { useAccounts } from '@desktop-client/hooks/useAccounts';
 import { useAccountBalanceGetters } from '@desktop-client/hooks/useAccountBalanceGetters';
+import { useAccounts } from '@desktop-client/hooks/useAccounts';
 import { useFailedAccounts } from '@desktop-client/hooks/useFailedAccounts';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';

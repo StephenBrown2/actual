@@ -444,7 +444,7 @@ export function integerToCurrency(
       isNull: integerAmount === null,
       isUndefined: integerAmount === undefined,
       isNaN: isNaN(integerAmount),
-      callingStack: callingFunctions
+      callingStack: callingFunctions,
     });
     return formatter.format(0);
   }

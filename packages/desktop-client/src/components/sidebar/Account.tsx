@@ -27,6 +27,7 @@ import {
   reopenAccount,
   updateAccount,
 } from '@desktop-client/accounts/accountsSlice';
+import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { BalanceHistoryGraph } from '@desktop-client/components/accounts/BalanceHistoryGraph';
 import { Link } from '@desktop-client/components/common/Link';
 import { Notes } from '@desktop-client/components/Notes';
@@ -38,7 +39,6 @@ import {
   type OnDropCallback,
 } from '@desktop-client/components/sort';
 import { CellValue } from '@desktop-client/components/spreadsheet/CellValue';
-import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
 import { useDragRef } from '@desktop-client/hooks/useDragRef';
 import { useNotes } from '@desktop-client/hooks/useNotes';
@@ -235,7 +235,9 @@ export function Account<FieldName extends SheetFields<'account'>>({
                   name
                 )
               }
-              right={<AccountBalance binding={query} currency={account?.currency} />}
+              right={
+                <AccountBalance binding={query} currency={account?.currency} />
+              }
             />
           </Link>
           {account && (

@@ -36,9 +36,14 @@ export function MultiCurrencyButton({
 
   // Only show button if:
   // 1. Multi-currency is enabled globally
-  // 2. Not an income category 
+  // 2. Not an income category
   // 3. There are multiple currencies available from on-budget accounts
-  if (!isMultiCurrencyEnabled || category.is_income || isLoading || currencies.length <= 1) {
+  if (
+    !isMultiCurrencyEnabled ||
+    category.is_income ||
+    isLoading ||
+    currencies.length <= 1
+  ) {
     return null;
   }
 
@@ -58,7 +63,10 @@ export function MultiCurrencyButton({
         }),
       )}
       onPress={() => {
-        console.log('MultiCurrencyButton: Button clicked for category:', category.id);
+        console.log(
+          'MultiCurrencyButton: Button clicked for category:',
+          category.id,
+        );
         onToggleMultiCurrency?.(category.id);
       }}
     >

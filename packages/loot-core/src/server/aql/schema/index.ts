@@ -177,6 +177,7 @@ export const schema = {
     carryover: f('integer'),
     goal: f('integer'),
     long_goal: f('integer'),
+    currency: f('string'),
   },
   zero_budgets: {
     id: f('id'),
@@ -186,6 +187,7 @@ export const schema = {
     carryover: f('integer'),
     goal: f('integer'),
     long_goal: f('integer'),
+    currency: f('string'),
   },
   dashboard: {
     id: f('id'),
@@ -205,13 +207,6 @@ export const schema = {
     date: f('string', { required: true }),
     timestamp: f('string', { required: true }),
     source: f('string', { required: true }),
-  },
-  currency_budgets: {
-    id: f('id'),
-    month: f('integer', { required: true }),
-    category: f('string', { ref: 'categories', required: true }),
-    currency: f('string', { required: true }),
-    amount: f('integer', { required: true }),
   },
 };
 

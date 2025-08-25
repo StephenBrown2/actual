@@ -61,20 +61,22 @@ export function CreateLocalAccountModal() {
     const allCurrenciesObj = getAvailableCurrencies();
     const allCurrencies = Object.values(allCurrenciesObj);
 
-    return allCurrencies.filter(currency => {
-      // Hide "None" option when multi-currency is enabled
-      // since all accounts should have specific currencies
-      if (isMultiCurrencyEnabled && currency.isoCode === '') {
-        return false;
-      }
-      return true;
-    }).map(
-      curr =>
-        [
-          curr.isoCode,
-          `${curr.isoCode} - ${curr.currencyName} (${curr.currencySymbol})`,
-        ] as readonly [string, string],
-    );
+    return allCurrencies
+      .filter(currency => {
+        // Hide "None" option when multi-currency is enabled
+        // since all accounts should have specific currencies
+        if (currency.isoCode === '') {
+          return false;
+        }
+        return true;
+      })
+      .map(
+        curr =>
+          [
+            curr.isoCode,
+            `${curr.isoCode} - ${curr.currencyName} (${curr.currencySymbol})`,
+          ] as readonly [string, string],
+      );
   })();
 
   const validateBalance = balance => !isNaN(parseFloat(balance));

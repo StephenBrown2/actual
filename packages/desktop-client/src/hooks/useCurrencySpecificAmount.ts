@@ -4,7 +4,10 @@ import { useEnvelopeSheetValue } from '@desktop-client/components/budget/envelop
  * Hook to get the amount for a specific currency and category combination.
  * This reads the JSON-based currency field and extracts the specific currency amount.
  */
-export function useCurrencySpecificAmount(categoryId: string, currency: string) {
+export function useCurrencySpecificAmount(
+  categoryId: string,
+  currency: string,
+) {
   // For now, assume envelope budget (we can add budget type detection later)
   const fieldName = `sum-amount-by-currency-${categoryId}`;
   const jsonValue = useEnvelopeSheetValue({
@@ -18,7 +21,7 @@ export function useCurrencySpecificAmount(categoryId: string, currency: string) 
     budgetType: 'envelope',
     field: 'catSumAmountByCurrency',
     jsonValue,
-    jsonValueType: typeof jsonValue
+    jsonValueType: typeof jsonValue,
   });
 
   // Parse the JSON and extract the amount for the specific currency
@@ -29,7 +32,10 @@ export function useCurrencySpecificAmount(categoryId: string, currency: string) 
 
       if (parsed && typeof parsed === 'object') {
         const amount = parsed[currency];
-        console.log('useCurrencySpecificAmount - Currency amount:', { currency, amount });
+        console.log('useCurrencySpecificAmount - Currency amount:', {
+          currency,
+          amount,
+        });
         return amount || 0;
       }
     } catch (e) {
@@ -44,7 +50,10 @@ export function useCurrencySpecificAmount(categoryId: string, currency: string) 
 /**
  * Hook for tracking budget - similar to envelope but for tracking budget type
  */
-export function useCurrencySpecificAmountTracking(_categoryId: string, _currency: string) {
+export function useCurrencySpecificAmountTracking(
+  _categoryId: string,
+  _currency: string,
+) {
   // TODO: Implement tracking budget version
   return 0;
 }

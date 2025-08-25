@@ -13,12 +13,13 @@ import { getScheduledAmount } from 'loot-core/shared/schedules';
 import { isPreviewId } from 'loot-core/shared/transactions';
 import { type AccountEntity } from 'loot-core/types/models';
 
+import { AccountBalance } from './AccountBalance';
+
 import { PrivacyFilter } from '@desktop-client/components/PrivacyFilter';
 import {
   CellValue,
   CellValueText,
 } from '@desktop-client/components/spreadsheet/CellValue';
-import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { useCachedSchedules } from '@desktop-client/hooks/useCachedSchedules';
 import { useFormat } from '@desktop-client/hooks/useFormat';
 import { useMultiCurrencyBalance } from '@desktop-client/hooks/useMultiCurrencyBalance';
@@ -87,7 +88,8 @@ function MultiCurrencyBalanceDisplay({
   const isAllAccounts = !accountId;
 
   // Use multi-currency API for "All accounts", regular CellValue for individual accounts
-  const { balance: multiCurrencyBalance, loading } = useMultiCurrencyBalance('all');
+  const { balance: multiCurrencyBalance, loading } =
+    useMultiCurrencyBalance('all');
 
   if (isAllAccounts && !loading) {
     // For "All accounts", use our multi-currency converted balance
@@ -278,8 +280,16 @@ function MoreBalances({ balanceQuery, currency }: MoreBalancesProps) {
 
   return (
     <>
-      <DetailedBalance name={t('Cleared total:')} balance={cleared ?? 0} currency={currency} />
-      <DetailedBalance name={t('Uncleared total:')} balance={uncleared ?? 0} currency={currency} />
+      <DetailedBalance
+        name={t('Cleared total:')}
+        balance={cleared ?? 0}
+        currency={currency}
+      />
+      <DetailedBalance
+        name={t('Uncleared total:')}
+        balance={uncleared ?? 0}
+        currency={currency}
+      />
     </>
   );
 }
@@ -349,12 +359,22 @@ export function Balances({
         />
       </Button>
 
-      {showExtraBalances && <MoreBalances balanceQuery={balanceQuery} currency={account?.currency} />}
+      {showExtraBalances && (
+        <MoreBalances
+          balanceQuery={balanceQuery}
+          currency={account?.currency}
+        />
+      )}
 
       {selectedItems.size > 0 && (
         <SelectedBalance selectedItems={selectedItems} account={account} />
       )}
-      {isFiltered && <FilteredBalance filteredAmount={filteredAmount} currency={account?.currency} />}
+      {isFiltered && (
+        <FilteredBalance
+          filteredAmount={filteredAmount}
+          currency={account?.currency}
+        />
+      )}
     </View>
   );
 }

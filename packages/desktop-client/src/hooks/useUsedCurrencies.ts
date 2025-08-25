@@ -41,6 +41,10 @@ export function useUsedCurrencies(month: string): {
       });
   }, [month]);
 
-  console.log('useUsedCurrencies: Returning state:', { currencies, isLoading, error });
+  console.log('useUsedCurrencies: Returning state:', {
+    currencies,
+    isLoading,
+    error,
+  });
   return { currencies, isLoading, error };
 }

@@ -20,7 +20,7 @@ type CurrencyInputProps = {
   className?: string;
   showCurrencySelector?: boolean;
   autoFocus?: boolean;
-}
+};
 
 export function CurrencyInput({
   value,
@@ -207,7 +207,7 @@ type MultiCurrencyAllocationProps = {
   allowedCurrencies?: string[];
   totalBudgeted?: MonetaryUnit; // In base currency
   disabled?: boolean;
-}
+};
 
 export function MultiCurrencyAllocation({
   allocations,

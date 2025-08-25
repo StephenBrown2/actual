@@ -17,13 +17,13 @@ export type MultiCurrencyDisplayOptions = {
   showCurrencyCode?: boolean;
   sortBaseCurrencyFirst?: boolean;
   combineDisplay?: boolean; // Show like "$20, 10€: $28"
-}
+};
 
 export type MultiCurrencyAmount = {
   currency: string;
   amount: number;
   isBaseCurrency?: boolean;
-}
+};
 
 export function useMultiCurrencyFormat() {
   const { isMultiCurrencyEnabled } = useMultiCurrency();
