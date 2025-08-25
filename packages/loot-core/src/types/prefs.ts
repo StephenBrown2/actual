@@ -19,6 +19,9 @@ export type SyncedPrefs = Partial<
     | 'currencySymbolPosition'
     | 'currencySpaceBetweenAmountAndSymbol'
     | 'defaultCurrencyCode'
+    | 'baseCurrency' // Multi-currency: base currency for budget calculations
+    | 'displayCurrencySymbol' // Multi-currency: whether to show currency symbols
+    | 'enableMultiCurrency' // Multi-currency: feature flag
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     | `show-balances-${string}`

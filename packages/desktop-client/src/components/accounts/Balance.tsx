@@ -18,8 +18,10 @@ import {
   CellValue,
   CellValueText,
 } from '@desktop-client/components/spreadsheet/CellValue';
+import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { useCachedSchedules } from '@desktop-client/hooks/useCachedSchedules';
 import { useFormat } from '@desktop-client/hooks/useFormat';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useSelectedItems } from '@desktop-client/hooks/useSelected';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
 import { type Binding } from '@desktop-client/spreadsheet';
@@ -28,14 +30,22 @@ type DetailedBalanceProps = {
   name: string;
   balance: number;
   isExactBalance?: boolean;
+  currency?: string;
 };
 
 function DetailedBalance({
   name,
   balance,
   isExactBalance = true,
+  currency,
 }: DetailedBalanceProps) {
   const format = useFormat();
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+
+  const formattedBalance = currency
+    ? formatFromIntegerAmount(balance, currency)
+    : format(balance, 'financial');
+
   return (
     <Text
       style={{
@@ -49,7 +59,7 @@ function DetailedBalance({
       <PrivacyFilter>
         <Text style={{ fontWeight: 600 }}>
           {!isExactBalance && '~ '}
-          {format(balance, 'financial')}
+          {formattedBalance}
         </Text>
       </PrivacyFilter>
     </Text>
@@ -125,15 +135,17 @@ function SelectedBalance({ selectedItems, account }: SelectedBalanceProps) {
       name={t('Selected balance:')}
       balance={balance}
       isExactBalance={isExactBalance}
+      currency={account?.currency}
     />
   );
 }
 
 type FilteredBalanceProps = {
   filteredAmount?: number | null;
+  currency?: string;
 };
 
-function FilteredBalance({ filteredAmount }: FilteredBalanceProps) {
+function FilteredBalance({ filteredAmount, currency }: FilteredBalanceProps) {
   const { t } = useTranslation();
 
   return (
@@ -141,15 +153,17 @@ function FilteredBalance({ filteredAmount }: FilteredBalanceProps) {
       name={t('Filtered balance:')}
       balance={filteredAmount ?? 0}
       isExactBalance={true}
+      currency={currency}
     />
   );
 }
 
 type MoreBalancesProps = {
   balanceQuery: { name: `balance-query-${string}`; query: Query };
+  currency?: string;
 };
 
-function MoreBalances({ balanceQuery }: MoreBalancesProps) {
+function MoreBalances({ balanceQuery, currency }: MoreBalancesProps) {
   const { t } = useTranslation();
 
   const cleared = useSheetValue<'balance', `balance-query-${string}-cleared`>({
@@ -167,8 +181,8 @@ function MoreBalances({ balanceQuery }: MoreBalancesProps) {
 
   return (
     <>
-      <DetailedBalance name={t('Cleared total:')} balance={cleared ?? 0} />
-      <DetailedBalance name={t('Uncleared total:')} balance={uncleared ?? 0} />
+      <DetailedBalance name={t('Cleared total:')} balance={cleared ?? 0} currency={currency} />
+      <DetailedBalance name={t('Uncleared total:')} balance={uncleared ?? 0} currency={currency} />
     </>
   );
 }
@@ -223,17 +237,20 @@ export function Balances({
             >
           }
           type="financial"
+          currency={account?.currency}
         >
-          {props => (
+          {({ value, currency, ...props }) => (
             <CellValueText
               {...props}
+              value={value}
+              currency={currency}
               style={{
                 fontSize: 22,
                 fontWeight: 400,
                 color:
-                  props.value < 0
+                  value < 0
                     ? theme.errorText
-                    : props.value > 0
+                    : value > 0
                       ? theme.noticeTextLight
                       : theme.pageTextSubdued,
               }}
@@ -256,12 +273,12 @@ export function Balances({
         />
       </Button>
 
-      {showExtraBalances && <MoreBalances balanceQuery={balanceQuery} />}
+      {showExtraBalances && <MoreBalances balanceQuery={balanceQuery} currency={account?.currency} />}
 
       {selectedItems.size > 0 && (
         <SelectedBalance selectedItems={selectedItems} account={account} />
       )}
-      {isFiltered && <FilteredBalance filteredAmount={filteredAmount} />}
+      {isFiltered && <FilteredBalance filteredAmount={filteredAmount} currency={account?.currency} />}
     </View>
   );
 }

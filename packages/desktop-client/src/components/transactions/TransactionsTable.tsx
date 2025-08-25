@@ -114,6 +114,7 @@ import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
 import { useDisplayPayee } from '@desktop-client/hooks/useDisplayPayee';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
 import { useMergedRefs } from '@desktop-client/hooks/useMergedRefs';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { usePrevious } from '@desktop-client/hooks/usePrevious';
 import { useProperFocus } from '@desktop-client/hooks/useProperFocus';
 import {
@@ -920,12 +921,19 @@ const Transaction = memo(function Transaction({
 
   const dispatch = useDispatch();
   const dispatchSelected = useSelectedDispatch();
+  const { formatFromIntegerAmount, isMultiCurrencyEnabled, parseToIntegerAmount } = useMultiCurrencyFormat();
   const triggerRef = useRef(null);
 
   const [prevShowZero, setPrevShowZero] = useState(showZeroInDeposit);
   const [prevTransaction, setPrevTransaction] = useState(originalTransaction);
+
+  // Get account info for currency formatting
+  const accountFromTx = accounts && originalTransaction.account && getAccountsById(accounts)[originalTransaction.account];
+  const transactionCurrency = (accountFromTx && typeof accountFromTx === 'object') ? accountFromTx.currency : undefined;
+  console.log('Transaction currency debug:', { accountId: originalTransaction.account, accountFromTx, transactionCurrency }); // DEBUG
+
   const [transaction, setTransaction] = useState(() =>
-    serializeTransaction(originalTransaction, showZeroInDeposit),
+    serializeTransaction(originalTransaction, showZeroInDeposit, transactionCurrency),
   );
   const isPreview = isPreviewId(transaction.id);
 
@@ -934,7 +942,7 @@ const Transaction = memo(function Transaction({
     showZeroInDeposit !== prevShowZero
   ) {
     setTransaction(
-      serializeTransaction(originalTransaction, showZeroInDeposit),
+      serializeTransaction(originalTransaction, showZeroInDeposit, transactionCurrency),
     );
     setPrevTransaction(originalTransaction);
     setPrevShowZero(showZeroInDeposit);
@@ -1042,13 +1050,19 @@ const Transaction = memo(function Transaction({
     ) {
       setTransaction(newTransaction);
     } else {
+      // Find the account for currency information
+      const account = accounts.find(acc => acc.id === (transaction.account || originalTransaction.account));
+      const currency = account?.currency;
+
       const deserialized = deserializeTransaction(
         newTransaction,
         originalTransaction,
+        parseToIntegerAmount,
+        currency,
       );
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
-      setTransaction(serializeTransaction(deserialized, showZeroInDeposit));
+      setTransaction(serializeTransaction(deserialized, showZeroInDeposit, currency));
 
       const deserializedName = ['credit', 'debit'].includes(name)
         ? 'amount'
@@ -1094,6 +1108,9 @@ const Transaction = memo(function Transaction({
       : transferAccountsByTransaction[id];
   const isBudgetTransfer = transferAcct && transferAcct.offbudget === 0;
   const isOffBudget = account && account.offbudget === 1;
+
+  // Format debit/credit with account-specific currency if multi-currency is enabled
+  // Note: These are already formatted by serializeTransaction, so we don't need to re-format them here
 
   const valueStyle = added ? { fontWeight: 600 } : null;
   const backgroundFocus = focusedField === 'select';
@@ -1590,7 +1607,7 @@ const Transaction = memo(function Transaction({
         name="debit"
         exposed={focusedField === 'debit'}
         focused={focusedField === 'debit'}
-        value={debit === '' && credit === '' ? amountToCurrency(0) : debit}
+        value={debit === '' && credit === '' ? (account?.currency ? formatFromIntegerAmount(0, account.currency) : amountToCurrency(0)) : debit}
         valueStyle={valueStyle}
         textAlign="right"
         title={debit}
@@ -1601,7 +1618,7 @@ const Transaction = memo(function Transaction({
           ...amountStyle,
         }}
         inputProps={{
-          value: debit === '' && credit === '' ? amountToCurrency(0) : debit,
+          value: debit === '' && credit === '' ? (account?.currency ? formatFromIntegerAmount(0, account.currency) : amountToCurrency(0)) : debit,
           onUpdate: onUpdate.bind(null, 'debit'),
           'data-1p-ignore': true,
         }}
@@ -1644,7 +1661,9 @@ const Transaction = memo(function Transaction({
           value={
             runningBalance == null || isChild || isTemporaryId(id)
               ? ''
-              : integerToCurrency(runningBalance)
+              : account?.currency
+                ? formatFromIntegerAmount(runningBalance, account.currency)
+                : integerToCurrency(runningBalance)
           }
           valueStyle={{
             color: runningBalance < 0 ? theme.errorText : theme.noticeTextLight,
@@ -1690,6 +1709,7 @@ type TransactionErrorProps = {
   onDistributeRemainder: () => void;
   style?: CSSProperties;
   canDistributeRemainder: boolean;
+  currency?: string;
 };
 
 function TransactionError({
@@ -1699,7 +1719,10 @@ function TransactionError({
   onDistributeRemainder,
   style,
   canDistributeRemainder,
+  currency,
 }: TransactionErrorProps) {
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+
   switch (error.type) {
     case 'SplitTransactionError':
       if (error.version === 1) {
@@ -1716,9 +1739,15 @@ function TransactionError({
             <Text style={{ whiteSpace: 'nowrap' }}>
               <Trans>Amount left:</Trans>{' '}
               <Text style={{ fontWeight: 500 }}>
-                {integerToCurrency(
-                  isDeposit ? error.difference : -error.difference,
-                )}
+                {currency
+                  ? formatFromIntegerAmount(
+                      isDeposit ? error.difference : -error.difference,
+                      currency
+                    )
+                  : integerToCurrency(
+                      isDeposit ? error.difference : -error.difference,
+                    )
+                }
               </Text>
             </Text>
             <View style={{ flex: 1 }} />
@@ -1817,6 +1846,10 @@ function NewTransaction({
   const error = transactions[0].error;
   const isDeposit = transactions[0].amount > 0;
 
+  // Get account for the transaction
+  const accountId = transactions[0].account;
+  const account = accounts && accountId && getAccountsById(accounts)[accountId];
+
   const childTransactions = transactions.filter(
     t => t.parent_id === transactions[0].id,
   );
@@ -1904,6 +1937,7 @@ function NewTransaction({
               onDistributeRemainder(transactions[0].id)
             }
             canDistributeRemainder={emptyChildTransactions.length > 0}
+            currency={account?.currency}
           />
         ) : (
           <Button
@@ -2113,6 +2147,10 @@ function TransactionTableInner({
       (trans.is_parent ? trans.id : trans.parent_id) || ''
     ]?.filter(t => t.amount === 0);
 
+    // Get account for the transaction
+    const accountId = trans.account;
+    const account = accounts && accountId && getAccountsById(accounts)[accountId];
+
     return (
       <Transaction
         allTransactions={props.transactions}
@@ -2163,6 +2201,7 @@ function TransactionTableInner({
                 props.onDistributeRemainder(trans.id)
               }
               canDistributeRemainder={emptyChildTransactions.length > 0}
+              currency={account?.currency}
             />
           )
         }

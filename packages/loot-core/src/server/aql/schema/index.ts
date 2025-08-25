@@ -54,6 +54,11 @@ export const schema = {
     tombstone: f('boolean'),
     schedule: f('id', { ref: 'schedules' }),
     raw_synced_data: f('string'),
+    // Multi-currency fields
+    original_currency: f('string'),
+    fx_rate_used: f('float'),
+    fx_source: f('string'), // 'api', 'manual', 'fixed'
+    fx_as_of: f('string'), // ISO date when rate was fetched
     // subtransactions is a special field added if the table has the
     // `splits: grouped` option
   },
@@ -77,6 +82,7 @@ export const schema = {
     account_sync_source: f('string'),
     last_reconciled: f('string'),
     last_sync: f('string'),
+    currency: f('string', { default: 'USD' }),
   },
   categories: {
     id: f('id'),
@@ -190,6 +196,22 @@ export const schema = {
     y: f('integer', { required: true }),
     meta: f('json'),
     tombstone: f('boolean'),
+  },
+  exchange_rates: {
+    id: f('id'),
+    from_currency: f('string', { required: true }),
+    to_currency: f('string', { required: true }),
+    rate: f('float', { required: true }),
+    date: f('string', { required: true }),
+    timestamp: f('string', { required: true }),
+    source: f('string', { required: true }),
+  },
+  currency_budgets: {
+    id: f('id'),
+    month: f('integer', { required: true }),
+    category: f('string', { ref: 'categories', required: true }),
+    currency: f('string', { required: true }),
+    amount: f('integer', { required: true }),
   },
 };
 

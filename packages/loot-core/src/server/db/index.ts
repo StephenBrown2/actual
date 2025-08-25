@@ -235,7 +235,9 @@ export async function insertWithUUID(table, row) {
 }
 
 export async function insert(table, row) {
-  const fields = Object.keys(row).filter(k => k !== 'id');
+  const fields = Object.keys(row).filter(
+    k => k !== 'id' && row[k] !== undefined,
+  );
 
   if (row.id == null) {
     throw new Error('insert: id is required');
