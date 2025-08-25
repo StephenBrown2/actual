@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useRef,
   useState,
+  useLayoutEffect,
 } from 'react';
 
 import { Popover } from '@actual-app/components/popover';
@@ -35,9 +36,41 @@ export function ToBudget({
   isCollapsed = false,
 }: ToBudgetProps) {
   const [menuStep, _setMenuStep] = useState<string>('actions');
+  const [containerWidth, setContainerWidth] = useState<number>(440); // Default fallback
   const triggerRef = useRef(null);
-
+  const containerRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLSpanElement>(null);
+
+  // Measure container width to pass to AutoSizedBlock
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const resizeObserver = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const { width } = entry.contentRect;
+        // Use the full container width - let AutoSizedBlock handle padding subtraction
+        const containerWidth = Math.max(200, width); // Minimum 200px
+        console.log('ToBudget ResizeObserver - containerWidth:', containerWidth);
+        setContainerWidth(containerWidth);
+      }
+    });
+
+    resizeObserver.observe(container);
+
+    // Initial measurement
+    const rect = container.getBoundingClientRect();
+    if (rect.width > 0) {
+      const containerWidth = Math.max(200, rect.width);
+      console.log('ToBudget initial measurement - containerWidth:', containerWidth);
+      setContainerWidth(containerWidth);
+    }
+
+    return () => {
+      resizeObserver.unobserve(container);
+      resizeObserver.disconnect();
+    };
+  }, []);
   const setMenuStep = useCallback(
     (menu: string) => {
       if (menu) ref.current?.focus();
@@ -66,18 +99,28 @@ export function ToBudget({
 
   return (
     <>
-      <View ref={triggerRef}>
-        <ToBudgetAmount
-          onClick={() => {
-            resetPosition();
-            setMenuOpen(true);
-          }}
-          prevMonthName={prevMonthName}
-          style={style}
-          amountStyle={amountStyle}
-          isTotalsListTooltipDisabled={!isCollapsed || menuOpen}
-          onContextMenu={handleContextMenu}
-        />
+      <View
+        ref={containerRef}
+        style={{
+          width: '100%',
+          minWidth: 0, // Allow shrinking but prevent content from forcing expansion
+          overflow: 'hidden', // Prevent content from overflowing and affecting container size
+          ...style,
+        }}
+      >
+        <View ref={triggerRef}>
+          <ToBudgetAmount
+            onClick={() => {
+              resetPosition();
+              setMenuOpen(true);
+            }}
+            prevMonthName={prevMonthName}
+            style={amountStyle}
+            isTotalsListTooltipDisabled={!isCollapsed || menuOpen}
+            onContextMenu={handleContextMenu}
+            maxWidth={containerWidth}
+          />
+        </View>
       </View>
 
       <Popover
