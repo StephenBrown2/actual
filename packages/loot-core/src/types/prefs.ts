@@ -22,6 +22,8 @@ export type SyncedPrefs = Partial<
     | 'baseCurrency' // Multi-currency: base currency for budget calculations
     | 'displayCurrencySymbol' // Multi-currency: whether to show currency symbols
     | 'enableMultiCurrency' // Multi-currency: feature flag
+    | 'exchangeRateApiKey' // Multi-currency: API key for ExchangeRate-API.com
+    | 'coinGeckoApiKey' // Multi-currency: API key for CoinGecko API
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     | `show-balances-${string}`
