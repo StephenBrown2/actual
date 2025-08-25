@@ -21,7 +21,7 @@ import {
   type OnDropCallback,
 } from '@desktop-client/components/sort';
 import { CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
-import { Row , Field } from '@desktop-client/components/table';
+import { Row, Field } from '@desktop-client/components/table';
 import { useCategoryIncomeTotal } from '@desktop-client/hooks/useCategoryIncomeTotal';
 import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
 import { useDragRef } from '@desktop-client/hooks/useDragRef';
