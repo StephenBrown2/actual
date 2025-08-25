@@ -166,7 +166,7 @@ export async function createCurrencySpecificBudgetField(
         budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets';
 
       const rows = db.runQuery<{ amount: number }>(
-        `SELECT amount FROM ${table} 
+        `SELECT amount FROM ${table}
          WHERE month = ? AND category = ? AND currency = ?`,
         [monthInt, categoryId, currency],
         true,
@@ -296,7 +296,8 @@ function handleAccountChange(months, oldValue, newValue) {
   }
 }
 
-async function updateCurrencyAmounts(
+// Update currency amounts for a category in a given month
+export async function updateCurrencyAmounts(
   categoryId: string,
   sheetName: string,
   month: string,
@@ -472,6 +473,15 @@ export function triggerBudgetChanges(oldValues, newValues) {
           }
         } else if (table === 'accounts') {
           handleAccountChange(createdMonths, oldValue, newValue);
+
+          // Additional envelope-specific account handling
+          if (budgetType === 'envelope') {
+            envelopeBudget.handleAccountChange(
+              createdMonths,
+              oldValue,
+              newValue,
+            );
+          }
         }
       });
     });

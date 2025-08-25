@@ -938,12 +938,6 @@ handlers['api/account-update'] = withMutation(async function ({ id, fields }) {
   checkFileOpen();
   const result = db.updateAccount({ id, ...accountModel.fromExternal(fields) });
 
-  // Invalidate the on-budget currencies cache since account properties may have changed
-  const { invalidateOnBudgetCurrenciesCache } = await import(
-    './budget/envelope'
-  );
-  invalidateOnBudgetCurrenciesCache();
-
   return result;
 });
 
