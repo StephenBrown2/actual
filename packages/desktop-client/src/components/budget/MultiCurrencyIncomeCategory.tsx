@@ -106,15 +106,15 @@ export function MultiCurrencyIncomeCategory({
           opacity: category.hidden ? 0.5 : undefined,
         }}
       >
-        <DropHighlight pos={dropPos} offset={{ top: 1 }} />
+        {dropPos && <DropHighlight pos={dropPos} offset={{ top: 1 }} />}
         <SidebarCategory
           innerRef={handleDragRef}
           category={category}
           isLast={isLast}
           editing={
-            editingCell &&
+            !!(editingCell &&
             editingCell.cell === 'name' &&
-            editingCell.id === category.id
+            editingCell.id === category.id)
           }
           onEditName={onEditName}
           onSave={onSave}
@@ -123,7 +123,7 @@ export function MultiCurrencyIncomeCategory({
         <RenderMonths
           component={MonthComponent}
           editingMonth={
-            editingCell && editingCell.id === category.id && editingCell.cell
+            editingCell && editingCell.id === category.id && editingCell.cell ? editingCell.cell : undefined
           }
           args={{
             category: category,
@@ -156,7 +156,7 @@ export function MultiCurrencyIncomeCategory({
         editingCell={editingCell}
         MonthComponent={MonthComponent}
         onEditName={onEditName}
-        onEditMonth={onEditMonth}
+        onEditMonth={onEditMonth!}
         onSave={onSave}
         onDelete={onDelete}
         onDragChange={onDragChange}
@@ -170,11 +170,11 @@ export function MultiCurrencyIncomeCategory({
           category={category}
           currency={currency}
           index={index}
-          isLast={index === currencies.length - 1 && isLast} // Last currency row is the true last
+          isLast={index === currencies.length - 1 && !!isLast} // Last currency row is the true last
           editingCell={editingCell}
           MonthComponent={MonthComponent}
           onEditName={onEditName}
-          onEditMonth={onEditMonth}
+          onEditMonth={onEditMonth!}
           onSave={onSave}
           onDelete={onDelete}
           onDragChange={onDragChange}
@@ -320,7 +320,7 @@ function CurrencySpecificRow({
         opacity: category.hidden ? 0.5 : undefined,
       }}
     >
-      <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />
+      {currencyDropPos && <DropHighlight pos={currencyDropPos} offset={{ top: 1 }} />}
       <SidebarCategory
         innerRef={handleCurrencyDragRef}
         category={category}
@@ -421,15 +421,15 @@ function TotalRow({
         opacity: category.hidden ? 0.5 : undefined,
       }}
     >
-      <DropHighlight pos={totalDropPos} offset={{ top: 1 }} />
+      {totalDropPos && <DropHighlight pos={totalDropPos} offset={{ top: 1 }} />}
       <SidebarCategory
         innerRef={handleTotalDragRef}
         category={category}
         isLast={isLast}
         editing={
-          editingCell &&
+          !!(editingCell &&
           editingCell.cell === 'name' &&
-          editingCell.id === category.id
+          editingCell.id === category.id)
         }
         onEditName={onEditName}
         onSave={onSave}
@@ -439,7 +439,7 @@ function TotalRow({
       <RenderMonths
         component={TotalMonthComponent}
         editingMonth={
-          editingCell && editingCell.id === category.id && editingCell.cell
+          editingCell && editingCell.id === category.id && editingCell.cell ? editingCell.cell : undefined
         }
         args={{
           category: category,

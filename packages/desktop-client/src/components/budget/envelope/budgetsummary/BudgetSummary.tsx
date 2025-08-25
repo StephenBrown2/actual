@@ -16,8 +16,8 @@ import { css } from '@emotion/css';
 import * as monthUtils from 'loot-core/shared/months';
 
 import { BudgetMonthMenu } from './BudgetMonthMenu';
+import { MultiCurrencyTotalsList } from './MultiCurrencyTotalsList';
 import { ToBudget } from './ToBudget';
-import { TotalsList } from './TotalsList';
 
 import { useEnvelopeBudget } from '@desktop-client/components/budget/envelope/EnvelopeBudgetContext';
 import { NotesButton } from '@desktop-client/components/NotesButton';
@@ -267,7 +267,7 @@ export const BudgetSummary = memo(({ month }: BudgetSummaryProps) => {
           </View>
         ) : (
           <>
-            <TotalsList
+            <MultiCurrencyTotalsList
               prevMonthName={prevMonthName}
               style={{
                 padding: '5px 0',

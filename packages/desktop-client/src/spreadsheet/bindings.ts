@@ -22,7 +22,7 @@ const trackingParametrizedField = parametrizedField<'tracking-budget'>();
 
 // Helper function to create currency-specific amount field bindings
 export function currencySpecificAmountBinding(currency: string, categoryId: string) {
-  return `sum-amount-by-currency-${currency}-${categoryId}` as any;
+  return `sum-amount-by-currency-${currency}-${categoryId}`;
 }
 
 export function accountBalance(accountId: AccountEntity['id']) {
@@ -161,6 +161,7 @@ export const envelopeBudget = {
   forNextMonth: 'buffered-selected',
   totalBudgeted: 'total-budgeted',
   toBudget: 'to-budget',
+  toBudgetByCurrency: 'to-budget-by-currency',
 
   fromLastMonth: 'from-last-month',
   manualBuffered: 'buffered',
@@ -177,7 +178,6 @@ export const envelopeBudget = {
 
   catBudgeted: envelopeParametrizedField('budget'),
   catSumAmount: envelopeParametrizedField('sum-amount'),
-  catSumAmountByCurrency: (categoryId: string) => `sum-amount-by-currency-${categoryId}` as any,
   catBalance: envelopeParametrizedField('leftover'),
   catCarryover: envelopeParametrizedField('carryover'),
   catGoal: envelopeParametrizedField('goal'),
@@ -202,7 +202,6 @@ export const trackingBudget = {
 
   catBudgeted: trackingParametrizedField('budget'),
   catSumAmount: trackingParametrizedField('sum-amount'),
-  catSumAmountByCurrency: (categoryId: string) => `sum-amount-by-currency-${categoryId}` as any,
   catBalance: trackingParametrizedField('leftover'),
   catCarryover: trackingParametrizedField('carryover'),
   catGoal: trackingParametrizedField('goal'),

@@ -90,20 +90,20 @@ export function CurrencySettings() {
     .filter(currency => {
       // Hide "None" option when multi-currency is enabled
       // since all accounts should have specific currencies
-      if (enableMultiCurrency === 'true' && currency.code === '') {
+      if (enableMultiCurrency === 'true' && currency.isoCode === '') {
         return false;
       }
       return true;
     })
     .map(currency => {
       const translatedName =
-        currencyTranslations.get(currency.code) ?? currency.name;
-      if (currency.code === '') {
-        return [currency.code, translatedName];
+        currencyTranslations.get(currency.isoCode) ?? currency.currencyName;
+      if (currency.isoCode === '') {
+        return [currency.isoCode, translatedName];
       }
       return [
-        currency.code,
-        `${currency.code} - ${translatedName} (${currency.symbol})`,
+        currency.isoCode,
+        `${currency.isoCode} - ${translatedName} (${currency.currencySymbol})`,
       ];
     });
 
@@ -122,16 +122,16 @@ export function CurrencySettings() {
   const effectiveSelectedCurrencyCode = useMemo(() => {
     if (enableMultiCurrency === 'true' && selectedCurrencyCode === '') {
       // Auto-switch to USD when multi-currency is enabled and None was selected
-      const usdAvailable = currencies.some(c => c.code === 'USD');
+      const usdAvailable = currencies.some(c => c.isoCode === 'USD');
       if (usdAvailable) {
         setDefaultCurrencyCodePref('USD');
         return 'USD';
       }
       // Fallback to first non-empty currency if USD not available
-      const firstCurrency = currencies.find(c => c.code !== '');
+      const firstCurrency = currencies.find(c => c.isoCode !== '');
       if (firstCurrency) {
-        setDefaultCurrencyCodePref(firstCurrency.code);
-        return firstCurrency.code;
+        setDefaultCurrencyCodePref(firstCurrency.isoCode);
+        return firstCurrency.isoCode;
       }
     }
     return selectedCurrencyCode;

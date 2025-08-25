@@ -311,6 +311,14 @@ export function triggerBudgetChanges(oldValues, newValues) {
             handleTransactionChange(oldValue, changed);
           }
           handleTransactionChange(newValue, changed);
+
+          // Additional envelope-specific transaction handling
+          if (budgetType === 'envelope') {
+            if (oldValue) {
+              envelopeBudget.handleTransactionChange(createdMonths, oldValue, changed);
+            }
+            envelopeBudget.handleTransactionChange(createdMonths, newValue, changed);
+          }
         } else if (table === 'category_mapping') {
           handleCategoryMappingChange(createdMonths, oldValue, newValue);
         } else if (table === 'categories') {

@@ -59,7 +59,7 @@ export class MonetaryUnit {
     const amount = this.toNumber();
     const decimalPlaces = format?.hideFraction
       ? 0
-      : this.currency.decimalPlaces;
+      : this.currency.decimalDigits;
 
     // Create formatter with specified locale or default
     const locale = format?.locale || 'en-US';
@@ -71,8 +71,8 @@ export class MonetaryUnit {
     let formattedAmount = formatter.format(amount);
 
     // Apply currency symbol if requested
-    if (format?.showSymbol && this.currency.symbol) {
-      const symbol = this.currency.symbol;
+    if (format?.showSymbol && this.currency.currencySymbol) {
+      const symbol = this.currency.currencySymbol;
       const isNegative = amount < 0;
 
       if (format?.postSymbol) {
@@ -90,8 +90,8 @@ export class MonetaryUnit {
     }
 
     // Apply currency code if requested
-    if (format?.showCurrencyCode && this.currency.code) {
-      formattedAmount = `${formattedAmount} ${this.currency.code}`;
+    if (format?.showCurrencyCode && this.currency.isoCode) {
+      formattedAmount = `${formattedAmount} ${this.currency.isoCode}`;
     }
 
     return formattedAmount;
@@ -107,33 +107,33 @@ export class MonetaryUnit {
         : targetCurrency;
     const currentAmount = this.toNumber();
     const convertedAmount = currentAmount * exchangeRate;
-    return new MonetaryUnit(convertedAmount, target.code);
+    return new MonetaryUnit(convertedAmount, target.isoCode);
   }
 
   public add(other: MonetaryUnit): MonetaryUnit {
-    if (this.currency.code !== other.currency.code) {
+    if (this.currency.isoCode !== other.currency.isoCode) {
       throw new Error(
-        `Cannot add different currencies: ${this.currency.code} and ${other.currency.code}`,
+        `Cannot add different currencies: ${this.currency.isoCode} and ${other.currency.isoCode}`,
       );
     }
     const result = this.amount + other.amount;
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.code);
+    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
   }
 
   public subtract(other: MonetaryUnit): MonetaryUnit {
-    if (this.currency.code !== other.currency.code) {
+    if (this.currency.isoCode !== other.currency.isoCode) {
       throw new Error(
-        `Cannot subtract different currencies: ${this.currency.code} and ${other.currency.code}`,
+        `Cannot subtract different currencies: ${this.currency.isoCode} and ${other.currency.isoCode}`,
       );
     }
     const result = this.amount - other.amount;
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.code);
+    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
   }
 
   public multiply(factor: number): MonetaryUnit {
     const result =
       (this.amount * BigInt(Math.round(factor * 10000))) / BigInt(10000);
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.code);
+    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
   }
 
   public divide(divisor: number): MonetaryUnit {
@@ -142,12 +142,12 @@ export class MonetaryUnit {
     }
     const result =
       (this.amount * BigInt(10000)) / BigInt(Math.round(divisor * 10000));
-    return new MonetaryUnit(this.fromInternalValue(result), this.currency.code);
+    return new MonetaryUnit(this.fromInternalValue(result), this.currency.isoCode);
   }
 
   public equals(other: MonetaryUnit): boolean {
     return (
-      this.currency.code === other.currency.code && this.amount === other.amount
+      this.currency.isoCode === other.currency.isoCode && this.amount === other.amount
     );
   }
 
@@ -166,20 +166,20 @@ export class MonetaryUnit {
   public abs(): MonetaryUnit {
     return new MonetaryUnit(
       this.fromInternalValue(this.amount < 0n ? -this.amount : this.amount),
-      this.currency.code,
+      this.currency.isoCode,
     );
   }
 
   public negate(): MonetaryUnit {
     return new MonetaryUnit(
       this.fromInternalValue(-this.amount),
-      this.currency.code,
+      this.currency.isoCode,
     );
   }
 
   // Convert to integer amount compatible with existing Actual Budget system
   public toIntegerAmount(targetDecimalPlaces?: number): number {
-    const decimalPlaces = targetDecimalPlaces ?? this.currency.decimalPlaces;
+    const decimalPlaces = targetDecimalPlaces ?? this.currency.decimalDigits;
     const amount = this.toNumber();
     return Math.round(amount * Math.pow(10, decimalPlaces));
   }
@@ -191,7 +191,7 @@ export class MonetaryUnit {
     sourceDecimalPlaces?: number,
   ): MonetaryUnit {
     const currency = getCurrency(currencyCode);
-    const decimalPlaces = sourceDecimalPlaces ?? currency.decimalPlaces;
+    const decimalPlaces = sourceDecimalPlaces ?? currency.decimalDigits;
     const amount = integerAmount / Math.pow(10, decimalPlaces);
     return new MonetaryUnit(amount, currencyCode);
   }

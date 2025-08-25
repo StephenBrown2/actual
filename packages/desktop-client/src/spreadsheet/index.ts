@@ -39,6 +39,7 @@ export type Spreadsheets = {
     'buffered-auto': number;
     'buffered-selected': number;
     'to-budget': number | null;
+    'to-budget-by-currency': string;
     'total-budgeted': number;
     'total-income': number;
     'total-spent': number;
@@ -48,6 +49,7 @@ export type Spreadsheets = {
     'group-leftover': number;
     budget: number;
     'sum-amount': number;
+    [key: `sum-amount-by-currency-${string}`]: string;
     leftover: number;
     carryover: number;
     goal: number;

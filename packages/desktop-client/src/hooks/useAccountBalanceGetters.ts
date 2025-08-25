@@ -1,4 +1,6 @@
-import { useMultiCurrencyBalance } from '@desktop-client/hooks/useMultiCurrencyBalance';
+import { useMultiCurrencyBalance } from './useMultiCurrencyBalance';
+
+import type { Binding } from '@desktop-client/spreadsheet';
 
 // Wrapper functions that return balance values instead of bindings for mobile AccountsPage
 export function useAccountBalanceGetters() {
@@ -8,25 +10,25 @@ export function useAccountBalanceGetters() {
   const { balance: closedBalance } = useMultiCurrencyBalance('closed');
 
   return {
-    getAllAccountsBalance: () => ({
+    getAllAccountsBalance: (): Binding<'account', 'accounts-balance'> => ({
       name: 'accounts-balance' as const,
       value: allAccountBalance,
-      query: null,
+      query: undefined,
     }),
-    getOnBudgetBalance: () => ({
+    getOnBudgetBalance: (): Binding<'account', 'onbudget-accounts-balance'> => ({
       name: 'onbudget-accounts-balance' as const,
       value: onBudgetBalance,
-      query: null,
+      query: undefined,
     }),
-    getOffBudgetBalance: () => ({
+    getOffBudgetBalance: (): Binding<'account', 'offbudget-accounts-balance'> => ({
       name: 'offbudget-accounts-balance' as const,
       value: offBudgetBalance,
-      query: null,
+      query: undefined,
     }),
-    getClosedAccountsBalance: () => ({
+    getClosedAccountsBalance: (): Binding<'account', 'closed-accounts-balance'> => ({
       name: 'closed-accounts-balance' as const,
       value: closedBalance,
-      query: null,
+      query: undefined,
     }),
   };
 }

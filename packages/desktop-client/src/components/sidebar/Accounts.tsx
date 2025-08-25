@@ -68,10 +68,10 @@ function MultiCurrencyAccount({
     >
       <AlignedText
         style={
-          titleAccount && {
+          titleAccount ? {
             borderBottom: `1.5px solid rgba(255,255,255,0.4)`,
             paddingBottom: '3px',
-          }
+          } : undefined
         }
         left={name}
         right={

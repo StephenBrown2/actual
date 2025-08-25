@@ -8,14 +8,14 @@ import {
 describe('MonetaryUnit', () => {
   test('should create monetary unit with default currency', () => {
     const amount = new MonetaryUnit(100);
-    expect(amount.currency.code).toBe('');
+    expect(amount.currency.isoCode).toBe('');
     expect(amount.toNumber()).toBe(100);
   });
 
   test('should create monetary unit with specific currency', () => {
     const amount = new MonetaryUnit(100, 'USD');
-    expect(amount.currency.code).toBe('USD');
-    expect(amount.currency.symbol).toBe('$');
+    expect(amount.currency.isoCode).toBe('USD');
+    expect(amount.currency.currencySymbol).toBe('$');
     expect(amount.toNumber()).toBe(100);
   });
 
@@ -61,7 +61,7 @@ describe('MonetaryUnit', () => {
 
     const sum = amount1.add(amount2);
     expect(sum.toNumber()).toBe(150);
-    expect(sum.currency.code).toBe('USD');
+    expect(sum.currency.isoCode).toBe('USD');
 
     const difference = amount1.subtract(amount2);
     expect(difference.toNumber()).toBe(50);
@@ -92,7 +92,7 @@ describe('MonetaryUnit', () => {
   test('should create from integer amount', () => {
     const amount = MonetaryUnit.fromIntegerAmount(12345, 'USD');
     expect(amount.toNumber()).toBe(123.45);
-    expect(amount.currency.code).toBe('USD');
+    expect(amount.currency.isoCode).toBe('USD');
   });
 
   test('should handle currency conversion', () => {
@@ -100,17 +100,17 @@ describe('MonetaryUnit', () => {
     const eurAmount = usdAmount.convertTo('EUR', 0.85);
 
     expect(eurAmount.toNumber()).toBe(85);
-    expect(eurAmount.currency.code).toBe('EUR');
+    expect(eurAmount.currency.isoCode).toBe('EUR');
   });
 });
 
 describe('Currency utilities', () => {
   test('should get currency by code', () => {
     const usd = getCurrency('USD');
-    expect(usd.code).toBe('USD');
-    expect(usd.name).toBe('US Dollar');
-    expect(usd.symbol).toBe('$');
-    expect(usd.decimalPlaces).toBe(2);
+    expect(usd.isoCode).toBe('USD');
+    expect(usd.currencyName).toBe('US Dollar');
+    expect(usd.currencySymbol).toBe('$');
+    expect(usd.decimalDigits).toBe(2);
   });
 
   test('should get currency list', () => {
@@ -126,6 +126,6 @@ describe('Currency utilities', () => {
   test('should create monetary unit via helper function', () => {
     const amount = integerToMonetaryUnit(12345, 'USD');
     expect(amount.toNumber()).toBe(12345);
-    expect(amount.currency.code).toBe('USD');
+    expect(amount.currency.isoCode).toBe('USD');
   });
 });

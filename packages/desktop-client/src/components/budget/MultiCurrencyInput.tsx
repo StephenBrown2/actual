@@ -64,7 +64,7 @@ export function CurrencyInput({
     const allCurrencies = Object.values(allCurrenciesObj);
     if (allowedCurrencies) {
       return allCurrencies.filter(curr =>
-        allowedCurrencies.includes(curr.code),
+        allowedCurrencies.includes(curr.isoCode),
       );
     }
     return allCurrencies;
@@ -108,7 +108,7 @@ export function CurrencyInput({
       // Convert existing value to new currency if needed
       if (
         value instanceof MonetaryUnit &&
-        value.currency.code !== newCurrency
+        value.currency.isoCode !== newCurrency
       ) {
         // For now, just change currency without conversion
         // In a real implementation, this would use exchange rates
@@ -121,7 +121,7 @@ export function CurrencyInput({
 
   const currencySymbol = useMemo(() => {
     try {
-      return getCurrency(currentCurrency).symbol;
+      return getCurrency(currentCurrency).currencySymbol;
     } catch {
       return currentCurrency;
     }
@@ -186,8 +186,8 @@ export function CurrencyInput({
           }}
         >
           {availableCurrencies.map(curr => (
-            <option key={curr.code} value={curr.code}>
-              {curr.code}
+            <option key={curr.isoCode} value={curr.isoCode}>
+              {curr.isoCode}
             </option>
           ))}
         </select>
