@@ -348,11 +348,7 @@ async function createAccount({
     currency: currency || null,
   });
 
-  // Invalidate the on-budget currencies cache since we added a new account
-  const { invalidateOnBudgetCurrenciesCache } = await import(
-    '../budget/envelope'
-  );
-  invalidateOnBudgetCurrenciesCache();
+  // No cache to invalidate; multi-currency derives on demand
 
   await db.insertPayee({
     name: '',
@@ -440,11 +436,7 @@ async function closeAccount({
     if (numTransactions === 0) {
       await db.deleteAccount({ id });
 
-      // Invalidate the on-budget currencies cache since deleting an account changes available currencies
-      const { invalidateOnBudgetCurrenciesCache } = await import(
-        '../budget/envelope'
-      );
-      invalidateOnBudgetCurrenciesCache();
+      // No cache to invalidate; multi-currency derives on demand
     } else if (forced) {
       const rows = await db.runQuery<
         Pick<db.DbViewTransaction, 'id' | 'transfer_id'>
@@ -485,11 +477,7 @@ async function closeAccount({
         db.deleteAccount({ id });
         db.deleteTransferPayee({ id: transferPayee.id });
 
-        // Invalidate the on-budget currencies cache since deleting an account changes available currencies
-        const { invalidateOnBudgetCurrenciesCache } = await import(
-          '../budget/envelope'
-        );
-        invalidateOnBudgetCurrenciesCache();
+        // No cache to invalidate; multi-currency derives on demand
       });
     } else {
       if (balance !== 0 && transferAccountId == null) {
@@ -502,11 +490,7 @@ async function closeAccount({
 
       await db.update('accounts', { id, closed: 1 });
 
-      // Invalidate the on-budget currencies cache since closing an account changes which accounts are on-budget
-      const { invalidateOnBudgetCurrenciesCache } = await import(
-        '../budget/envelope'
-      );
-      invalidateOnBudgetCurrenciesCache();
+      // No cache to invalidate; multi-currency derives on demand
 
       // If there is a balance we need to transfer it to the specified
       // account (and possibly categorize it)
@@ -539,11 +523,7 @@ async function closeAccount({
 async function reopenAccount({ id }: { id: AccountEntity['id'] }) {
   await db.update('accounts', { id, closed: 0 });
 
-  // Invalidate the on-budget currencies cache since reopening an account changes which accounts are on-budget
-  const { invalidateOnBudgetCurrenciesCache } = await import(
-    '../budget/envelope'
-  );
-  invalidateOnBudgetCurrenciesCache();
+  // No cache to invalidate; multi-currency derives on demand
 }
 
 async function moveAccount({

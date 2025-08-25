@@ -6,37 +6,20 @@ import * as db from '../db';
 import * as sheet from '../sheet';
 import { resolveName } from '../spreadsheet/util';
 
-import { createCategory as createCategoryFromBase } from './base';
+import {
+  createCategory as createCategoryFromBase,
+  updateCurrencyAmounts,
+} from './base';
 import { number, sumAmounts, flatten2, unflatten2 } from './util';
 
-// Cache for on-budget account currencies to avoid repeated database queries
-let onBudgetCurrenciesCache: string[] | null = null;
-
-// Function to invalidate the on-budget currencies cache
-export function invalidateOnBudgetCurrenciesCache(): void {
-  console.log('DEBUG: Invalidating on-budget currencies cache');
-  onBudgetCurrenciesCache = null;
-}
-
-// Helper function to get all currencies from on-budget accounts
+// Helper function to get all currencies from on-budget accounts (async)
 export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
-  if (onBudgetCurrenciesCache) {
-    console.log(
-      'DEBUG: Using cached on-budget currencies:',
-      onBudgetCurrenciesCache,
-    );
-    return onBudgetCurrenciesCache;
-  }
-
-  console.log('DEBUG: Fetching on-budget account currencies from database...');
   const { getDefaultCurrency } = await import('../currency/prefs');
   const defaultCurrency = await getDefaultCurrency();
 
   const accounts = (await db.all(
     'SELECT DISTINCT currency FROM accounts WHERE offbudget = 0 AND tombstone = 0 AND closed = 0',
   )) as Array<{ currency: string | null }>;
-
-  console.log('DEBUG: Found on-budget accounts with currencies:', accounts);
 
   const currencies = new Set<string>();
   accounts.forEach(account => {
@@ -45,44 +28,69 @@ export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
     currencies.add(currency);
   });
 
-  onBudgetCurrenciesCache = Array.from(currencies).sort((a, b) => {
+  return Array.from(currencies).sort((a, b) => {
     if (a === defaultCurrency && b !== defaultCurrency) return -1;
     if (a !== defaultCurrency && b === defaultCurrency) return 1;
     return a.localeCompare(b);
   });
-  console.log(
-    'DEBUG: Final on-budget currencies cache:',
-    onBudgetCurrenciesCache,
+}
+
+// Helper function to get all currencies from on-budget accounts (sync)
+function getOnBudgetAccountCurrenciesSync(): string[] {
+  // Get default currency synchronously from preferences
+  const defaultCurrencyRows = db.runQuery<{ value: string }>(
+    'SELECT value FROM preferences WHERE id = ?',
+    ['defaultCurrencyCode'],
+    true,
   );
-  return onBudgetCurrenciesCache;
+  const defaultCurrency =
+    (defaultCurrencyRows[0] && defaultCurrencyRows[0].value) || 'USD';
+
+  const accounts = db.runQuery<{ currency: string | null }>(
+    'SELECT DISTINCT currency FROM accounts WHERE offbudget = 0 AND tombstone = 0 AND closed = 0',
+    [],
+    true,
+  );
+
+  const currencies = new Set<string>();
+  accounts.forEach(account => {
+    const currency = account.currency || defaultCurrency;
+    currencies.add(currency);
+  });
+
+  return Array.from(currencies).sort((a, b) => {
+    if (a === defaultCurrency && b !== defaultCurrency) return -1;
+    if (a !== defaultCurrency && b === defaultCurrency) return 1;
+    return a.localeCompare(b);
+  });
 }
 
 // Function to ensure all on-budget currencies are included in result
-function ensureAllCurrencies(
+
+// Function to clean up currencies that are no longer in use
+// This removes currencies from the amounts object if they are not in the set of
+// currently on-budget account currencies, and ensures all valid currencies exist.
+function cleanupUnusedCurrencies(
   currencyAmounts: Record<string, number>,
 ): Record<string, number> {
-  // If cache is not populated, try to populate it synchronously
-  if (!onBudgetCurrenciesCache) {
-    // For now, just return what we have - the cache will be populated on next call
-    console.log(
-      'DEBUG: On-budget currencies cache not yet populated, using existing amounts',
-    );
-    return currencyAmounts;
-  }
+  const result: Record<string, number> = {};
+  const onBudgetCurrencies = getOnBudgetAccountCurrenciesSync();
+  const validCurrencies = new Set(onBudgetCurrencies);
 
-  const result = { ...currencyAmounts };
-  onBudgetCurrenciesCache.forEach(currency => {
+  // Only keep currencies that are still valid and have non-zero values
+  Object.entries(currencyAmounts).forEach(([currency, amount]) => {
+    if (validCurrencies.has(currency) && amount !== 0) {
+      result[currency] = amount;
+    }
+  });
+
+  // Add any missing valid currencies with 0 values
+  onBudgetCurrencies.forEach(currency => {
     if (!(currency in result)) {
       result[currency] = 0;
     }
   });
 
-  console.log(
-    'DEBUG: ensureAllCurrencies - input:',
-    currencyAmounts,
-    'output:',
-    result,
-  );
   return result;
 }
 
@@ -335,11 +343,6 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
 }
 
 export function createBudget(meta, categories, months) {
-  // Initialize on-budget currencies cache
-  getOnBudgetAccountCurrencies().catch(e => {
-    console.warn('Failed to initialize on-budget currencies cache:', e);
-  });
-
   // The spreadsheet is now strict - so we need to fill in some
   // default values for the month before the first month. Only do this
   // if it doesn't already exist
@@ -565,6 +568,191 @@ export function handleCategoryGroupChange(months, oldValue, newValue) {
   }
 }
 
+export function handleAccountChange(months, oldValue, newValue) {
+  // Check if this account change affects budget calculations
+  // Only trigger updates for changes that actually impact the budget
+  const shouldUpdate =
+    // New account being added that is on-budget
+    (!oldValue && newValue.offbudget === 0 && newValue.closed === 0) ||
+    // Existing account's budget status changed
+    (oldValue && oldValue.offbudget !== newValue.offbudget) ||
+    // Existing account was closed/opened
+    (oldValue && oldValue.closed !== newValue.closed) ||
+    // Existing account's currency changed
+    (oldValue && oldValue.currency !== newValue.currency) ||
+    // Account being deleted/tombstoned
+    (oldValue && oldValue.tombstone !== newValue.tombstone);
+
+  if (shouldUpdate) {
+    console.log('DEBUG: Account change affects budget', {
+      oldValue,
+      newValue,
+    });
+
+    // For new accounts being added, we only need to update Available Funds
+    // since that's the only field that depends on the currency list
+    if (!oldValue) {
+      console.log('DEBUG: New account added, updating only Available Funds');
+
+      // Get all categories for the update
+      const allCategories = db.runQuery(
+        'SELECT * FROM categories WHERE tombstone = 0',
+        [],
+        true,
+      ) as Array<{
+        id: string;
+        is_income: boolean;
+        tombstone: number;
+        name?: string;
+      }>;
+
+      // Update only Available Funds and To Budget for all months
+      months.forEach(month => {
+        const sheetName = monthUtils.sheetForMonth(month);
+        updateAvailableFundsByCurrency(sheetName, allCategories);
+        updateToBudgetByCurrency(sheetName, allCategories);
+
+        // Trigger recalculation of main fields
+        sheet.get().recompute(resolveName(sheetName, 'available-funds'));
+        sheet.get().recompute(resolveName(sheetName, 'to-budget'));
+      });
+
+      return;
+    }
+
+    // For account deletion, we need to do a full update to clean up unused currencies
+    if (oldValue && newValue.tombstone === 1) {
+      console.log(
+        'DEBUG: Account deleted, doing full update to clean up currencies',
+      );
+
+      // Get all categories for the update
+      const allCategories = db.runQuery(
+        'SELECT * FROM categories WHERE tombstone = 0',
+        [],
+        true,
+      ) as Array<{
+        id: string;
+        is_income: boolean;
+        tombstone: number;
+        name?: string;
+      }>;
+
+      // Do full update for all months to clean up unused currencies
+      months.forEach(async month => {
+        const sheetName = monthUtils.sheetForMonth(month);
+
+        // Get all categories that had transactions in this deleted account
+        const affectedCategories = db.runQuery<{ category: string }>(
+          'SELECT DISTINCT category FROM transactions WHERE account = ? AND category IS NOT NULL',
+          [newValue.id],
+          true,
+        );
+
+        // Update currency amounts for all affected categories
+        const updatePromises = affectedCategories.map(row =>
+          updateCurrencyAmounts(row.category, sheetName, month).catch(error => {
+            console.error(
+              `Failed to update currency amounts for category ${row.category} after account deletion:`,
+              error,
+            );
+          }),
+        );
+
+        // Wait for currency updates to complete before updating derived fields
+        await Promise.all(updatePromises);
+
+        // Update all the envelope-specific multi-currency fields
+        // This will clean up any currencies that are no longer in use
+        updateTotalBudgetedByCurrency(sheetName, allCategories);
+        updateLastMonthOverspentByCurrency(sheetName, allCategories);
+        updateBufferedSelectedByCurrency(sheetName, allCategories);
+        updateAvailableFundsByCurrency(sheetName, allCategories);
+        updateToBudgetByCurrency(sheetName, allCategories);
+
+        // Also trigger recalculation of the main budget fields
+        sheet.get().recompute(resolveName(sheetName, 'available-funds'));
+        sheet.get().recompute(resolveName(sheetName, 'to-budget'));
+        sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
+        sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
+        sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
+      });
+
+      return;
+    }
+
+    // For existing account changes, do full update
+    console.log('DEBUG: Existing account changed, doing full update');
+
+    // Get all categories for the update
+    const allCategories = db.runQuery(
+      'SELECT * FROM categories WHERE tombstone = 0',
+      [],
+      true,
+    ) as Array<{
+      id: string;
+      is_income: boolean;
+      tombstone: number;
+      name?: string;
+    }>;
+
+    // Update multi-currency fields for all affected months
+    // Account changes can affect all months, so we update all created months
+    months.forEach(async month => {
+      const sheetName = monthUtils.sheetForMonth(month);
+
+      // If the account's budget status or currency changed, we need to update
+      // currency amounts for all categories that have transactions in this account
+      if (
+        oldValue.offbudget !== newValue.offbudget ||
+        oldValue.currency !== newValue.currency ||
+        oldValue.closed !== newValue.closed
+      ) {
+        // Get all categories that have transactions in this account
+        const affectedCategories = db.runQuery<{ category: string }>(
+          'SELECT DISTINCT category FROM transactions WHERE account = ? AND category IS NOT NULL',
+          [newValue.id],
+          true,
+        );
+
+        // Update currency amounts for all affected categories
+        const updatePromises = affectedCategories.map(row =>
+          updateCurrencyAmounts(row.category, sheetName, month).catch(error => {
+            console.error(
+              `Failed to update currency amounts for category ${row.category} after account change:`,
+              error,
+            );
+          }),
+        );
+
+        // Wait for currency updates to complete before updating derived fields
+        await Promise.all(updatePromises);
+      }
+
+      // Update all the envelope-specific multi-currency fields
+      // These must be updated in the correct order since some depend on others
+      updateTotalBudgetedByCurrency(sheetName, allCategories);
+      updateLastMonthOverspentByCurrency(sheetName, allCategories);
+      updateBufferedSelectedByCurrency(sheetName, allCategories);
+      updateAvailableFundsByCurrency(sheetName, allCategories);
+      updateToBudgetByCurrency(sheetName, allCategories);
+
+      // Also trigger recalculation of the main budget fields that the UI depends on
+      // This ensures the UI reflects the updated values immediately
+      sheet.get().recompute(resolveName(sheetName, 'available-funds'));
+      sheet.get().recompute(resolveName(sheetName, 'to-budget'));
+      sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
+      sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
+      sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
+    });
+  } else {
+    console.log(
+      'DEBUG: Account change does not affect budget, skipping update',
+      { oldValue, newValue },
+    );
+  }
+}
+
 export function handleTransactionChange(months, transaction, changedFields) {
   // Check if this transaction affects the budget calculations
   // This includes transactions with categories, deleted transactions (tombstone),
@@ -581,13 +769,83 @@ export function handleTransactionChange(months, transaction, changedFields) {
       'SELECT * FROM categories WHERE tombstone = 0',
       [],
       true,
-    );
+    ) as Array<{
+      id: string;
+      is_income: boolean;
+      tombstone: number;
+      name?: string;
+    }>;
 
     // Update multi-currency fields for the affected month
     const month = monthUtils.monthFromDate(db.fromDateRepr(transaction.date));
     const sheetName = monthUtils.sheetForMonth(month);
-    updateToBudgetByCurrency(sheetName, allCategories);
-    updateAvailableFundsByCurrency(sheetName, allCategories);
+
+    // First, ensure currency amounts are updated for all affected categories
+    // This is crucial because the multi-currency calculations depend on these fields
+    const categoriesToUpdate = new Set<string>();
+
+    // Always update the transaction's category if it exists
+    if (transaction.category) {
+      categoriesToUpdate.add(transaction.category);
+    }
+
+    // For income transactions, we need to update all income categories
+    // because available funds calculation depends on all income
+    const incomeCategories = allCategories.filter(
+      cat => cat.is_income && !cat.tombstone,
+    );
+    incomeCategories.forEach(cat => categoriesToUpdate.add(cat.id));
+
+    // Update currency amounts for all affected categories before calculating derived values
+    // We need to make this synchronous to ensure proper ordering
+    const updatePromises = Array.from(categoriesToUpdate).map(categoryId =>
+      updateCurrencyAmounts(categoryId, sheetName, month).catch(error => {
+        console.error(
+          `Failed to update currency amounts for category ${categoryId}:`,
+          error,
+        );
+      }),
+    );
+
+    // Wait for all currency amounts to be updated before updating derived fields
+    Promise.all(updatePromises)
+      .then(() => {
+        // Now update all the envelope-specific multi-currency fields
+        // These must be updated in the correct order since some depend on others
+        updateTotalBudgetedByCurrency(sheetName, allCategories);
+        updateLastMonthOverspentByCurrency(sheetName, allCategories);
+        updateBufferedSelectedByCurrency(sheetName, allCategories);
+        updateAvailableFundsByCurrency(sheetName, allCategories);
+        updateToBudgetByCurrency(sheetName, allCategories);
+
+        // Also trigger recalculation of the main budget fields that the UI depends on
+        // This ensures the UI reflects the updated values immediately
+        sheet.get().recompute(resolveName(sheetName, 'available-funds'));
+        sheet.get().recompute(resolveName(sheetName, 'to-budget'));
+        sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
+        sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
+        sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
+      })
+      .catch(error => {
+        console.error(
+          'Failed to update envelope multi-currency fields:',
+          error,
+        );
+        // Still try to update the fields even if some currency updates failed
+        updateTotalBudgetedByCurrency(sheetName, allCategories);
+        updateLastMonthOverspentByCurrency(sheetName, allCategories);
+        updateBufferedSelectedByCurrency(sheetName, allCategories);
+        updateAvailableFundsByCurrency(sheetName, allCategories);
+        updateToBudgetByCurrency(sheetName, allCategories);
+
+        // Still trigger recalculation even if there were errors
+        sheet.get().recompute(resolveName(sheetName, 'available-funds'));
+        sheet.get().recompute(resolveName(sheetName, 'to-budget'));
+        sheet.get().recompute(resolveName(sheetName, 'total-budgeted'));
+        sheet.get().recompute(resolveName(sheetName, 'last-month-overspent'));
+        sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
+      });
+
     // Note: budget amounts and overspent amounts change less frequently with transactions
     // so we might optimize by not calling them every time
   }
@@ -596,15 +854,7 @@ export function handleTransactionChange(months, transaction, changedFields) {
 // Function to update the to-budget-by-currency field for a given month
 // Formula: Available funds - Overspent - Budgeted - For next month = To Budget
 export function updateToBudgetByCurrency(sheetName, _categories) {
-  // Ensure cache is populated (async, non-blocking)
-  if (!onBudgetCurrenciesCache) {
-    console.log(
-      'DEBUG: Cache not populated, triggering population in updateToBudgetByCurrency',
-    );
-    getOnBudgetAccountCurrencies().catch(e => {
-      console.warn('Failed to populate on-budget currencies cache:', e);
-    });
-  }
+  // Compute based on current data; no cache required
 
   // Get available funds by currency
   const availableFundsFieldName = resolveName(
@@ -667,8 +917,8 @@ export function updateToBudgetByCurrency(sheetName, _categories) {
     }
   });
 
-  // Ensure all on-budget currencies are included (with 0 values if not present)
-  const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+  // Clean up unused currencies and ensure all valid currencies are included
+  const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
 
   // Set the to-budget-by-currency field
   sheet
@@ -696,12 +946,7 @@ function parseMultiCurrencyValue(value: unknown): Record<string, number> {
 
 // Function to update available-funds-by-currency field
 export function updateAvailableFundsByCurrency(sheetName, categories) {
-  // Ensure cache is populated (async, non-blocking)
-  if (!onBudgetCurrenciesCache) {
-    getOnBudgetAccountCurrencies().catch(e => {
-      console.warn('Failed to populate on-budget currencies cache:', e);
-    });
-  }
+  // Compute based on current data; no cache required
 
   // TODO: Get actual default currency from user preferences
   // For now, assume USD as fallback - this should be configurable
@@ -806,8 +1051,8 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
 
   console.log('DEBUG: Final available funds by currency:', currencyAmounts);
 
-  // Ensure all on-budget currencies are included (with 0 values if not present)
-  const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+  // Clean up unused currencies and ensure all valid currencies are included
+  const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
   console.log(
     'DEBUG: Final available funds with all currencies:',
     finalCurrencyAmounts,
@@ -827,12 +1072,7 @@ export function updateLastMonthOverspentByCurrency(
   categories,
   prevSheetName?,
 ) {
-  // Ensure cache is populated (async, non-blocking)
-  if (!onBudgetCurrenciesCache) {
-    getOnBudgetAccountCurrencies().catch(e => {
-      console.warn('Failed to populate on-budget currencies cache:', e);
-    });
-  }
+  // Compute based on current data; no cache required
 
   // TODO: Get actual default currency from user preferences
   const defaultCurrency = 'USD';
@@ -850,7 +1090,7 @@ export function updateLastMonthOverspentByCurrency(
       actualPrevSheetName = monthUtils.sheetForMonth(prevMonth);
     } else {
       // If we can't extract the month, skip this calculation
-      const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+      const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
       sheet
         .get()
         .set(
@@ -898,8 +1138,8 @@ export function updateLastMonthOverspentByCurrency(
       }
     });
 
-  // Ensure all on-budget currencies are included (with 0 values if not present)
-  const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+  // Remove unused currencies from the amounts (keep only currencies with accounts or non-zero amounts)
+  const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
 
   sheet
     .get()
@@ -911,12 +1151,7 @@ export function updateLastMonthOverspentByCurrency(
 
 // Function to update total-budgeted-by-currency field
 export function updateTotalBudgetedByCurrency(sheetName, categories) {
-  // Ensure cache is populated (async, non-blocking)
-  if (!onBudgetCurrenciesCache) {
-    getOnBudgetAccountCurrencies().catch(e => {
-      console.warn('Failed to populate on-budget currencies cache:', e);
-    });
-  }
+  // Compute based on current data; no cache required
 
   // TODO: Get actual default currency from user preferences
   const defaultCurrency = 'USD';
@@ -950,8 +1185,8 @@ export function updateTotalBudgetedByCurrency(sheetName, categories) {
       }
     });
 
-  // Ensure all on-budget currencies are included (with 0 values if not present)
-  const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+  // Remove unused currencies from the amounts (keep only currencies with accounts or non-zero amounts)
+  const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
 
   sheet
     .get()
@@ -963,12 +1198,7 @@ export function updateTotalBudgetedByCurrency(sheetName, categories) {
 
 // Function to update buffered-selected-by-currency field
 export function updateBufferedSelectedByCurrency(sheetName, _categories) {
-  // Ensure cache is populated (async, non-blocking)
-  if (!onBudgetCurrenciesCache) {
-    getOnBudgetAccountCurrencies().catch(e => {
-      console.warn('Failed to populate on-budget currencies cache:', e);
-    });
-  }
+  // Compute based on current data; no cache required
 
   // TODO: Get actual default currency from user preferences
   const defaultCurrency = 'USD';
@@ -1010,8 +1240,8 @@ export function updateBufferedSelectedByCurrency(sheetName, _categories) {
     currencyAmounts[defaultCurrency] = decimalAmount;
   }
 
-  // Ensure all on-budget currencies are included (with 0 values if not present)
-  const finalCurrencyAmounts = ensureAllCurrencies(currencyAmounts);
+  // Remove unused currencies from the amounts (keep only currencies with accounts or non-zero amounts)
+  const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
 
   sheet
     .get()
