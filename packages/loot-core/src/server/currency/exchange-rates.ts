@@ -2,6 +2,8 @@ import { cryptoCurrencies } from '../../shared/currency';
 import { ExchangeRateEntity } from '../../types/models/currency';
 import * as db from '../db';
 
+import { getExchangeRateApiKey, getCoinGeckoApiKey } from './prefs';
+
 export interface ExchangeRateProvider {
   name: string;
   fetchRates(
@@ -24,23 +26,88 @@ export interface ExchangeRateData {
   source: string;
 }
 
-// Free tier of exchangerate-api.com (1500 requests/month)
+// ExchangeRate-API v6 response interfaces
+interface ExchangeRateApiV6Response {
+  result: 'success' | 'error';
+  documentation?: string;
+  terms_of_use?: string;
+  time_last_update_unix?: number;
+  time_last_update_utc?: string;
+  time_next_update_unix?: number;
+  time_next_update_utc?: string;
+  base_code?: string;
+  conversion_rates?: Record<string, number>;
+  'error-type'?: string;
+}
+
+// ExchangeRate-API v6 historical response interfaces
+interface ExchangeRateApiV6HistoricalResponse {
+  result: 'success' | 'error';
+  documentation?: string;
+  terms_of_use?: string;
+  year?: number;
+  month?: number;
+  day?: number;
+  base_code?: string;
+  conversion_rates?: Record<string, number>;
+  'error-type'?: string;
+}
+
+// CoinGecko API response interfaces
+interface CoinGeckoCoin {
+  id: string;
+  symbol: string;
+  name: string;
+  platforms?: Record<string, string>;
+}
+
+interface CoinGeckoPriceResponse {
+  [coinId: string]: {
+    [currency: string]: number;
+  };
+}
+
+// ExchangeRate-API.com provider - requires API key (v4 API deprecated)
+// Uses v6 API with API key, supports historical rates
+// API key is required for all requests
 class ExchangeRateApiProvider implements ExchangeRateProvider {
   name = 'exchangerate-api';
-  supportsHistory = false;
+  supportsHistory = true; // Supports history with API key
 
-  private baseUrl = 'https://api.exchangerate-api.com/v4/latest';
+  private baseUrl = 'https://v6.exchangerate-api.com/v6';
+  private apiKey?: string;
+
+  /**
+   * @param apiKey API key for ExchangeRate-API.com (required)
+   */
+  constructor(apiKey?: string) {
+    this.apiKey = apiKey;
+  }
 
   async fetchRates(
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
-    try {
-      const response = await fetch(`${this.baseUrl}/${baseCurrency}`);
-      const data = await response.json();
+    if (!this.apiKey) {
+      console.warn(
+        'ExchangeRate-API requires an API key. Please configure exchangeRateApiKey preference.',
+      );
+      return [];
+    }
 
-      if (!data.rates) {
-        throw new Error('Invalid response from exchange rate API');
+    try {
+      // Use v6 API with API key
+      const url = `${this.baseUrl}/${this.apiKey}/latest/${baseCurrency}`;
+      const response = await fetch(url);
+      const data = (await response.json()) as ExchangeRateApiV6Response;
+
+      // Handle API errors
+      if (data.result === 'error') {
+        throw new Error(`ExchangeRate-API error: ${data['error-type']}`);
+      }
+
+      if (!data.conversion_rates) {
+        throw new Error('Invalid response from ExchangeRate-API v6');
       }
 
       const today = new Date().toISOString().split('T')[0];
@@ -55,11 +122,11 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
             date: today,
             source: this.name,
           });
-        } else if (data.rates[targetCurrency]) {
+        } else if (data.conversion_rates[targetCurrency]) {
           results.push({
             from_currency: baseCurrency,
             to_currency: targetCurrency,
-            rate: data.rates[targetCurrency],
+            rate: data.conversion_rates[targetCurrency],
             date: today,
             source: this.name,
           });
@@ -68,18 +135,66 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
 
       return results;
     } catch (error) {
-      console.error('Failed to fetch rates from exchangerate-api:', error);
+      console.error('Failed to fetch rates from ExchangeRate-API:', error);
       return [];
+    }
+  }
+
+  async fetchHistoricalRate(
+    from: string,
+    to: string,
+    date: string,
+  ): Promise<number | null> {
+    if (!this.apiKey) {
+      console.warn('Historical rates require an API key for ExchangeRate-API');
+      return null;
+    }
+
+    try {
+      // Parse date (expected format: YYYY-MM-DD)
+      const [year, month, day] = date.split('-');
+
+      // v6 API expects month/day without leading zeros
+      const monthNum = parseInt(month, 10);
+      const dayNum = parseInt(day, 10);
+
+      const url = `${this.baseUrl}/${this.apiKey}/history/${from}/${year}/${monthNum}/${dayNum}`;
+      const response = await fetch(url);
+      const data =
+        (await response.json()) as ExchangeRateApiV6HistoricalResponse;
+
+      // Handle API errors
+      if (data.result === 'error') {
+        if (data['error-type'] === 'no-data-available') {
+          console.warn(`No historical data available for ${date}`);
+          return null;
+        }
+        throw new Error(`ExchangeRate-API error: ${data['error-type']}`);
+      }
+
+      if (!data.conversion_rates || !data.conversion_rates[to]) {
+        console.warn(`No rate available for ${from} -> ${to} on ${date}`);
+        return null;
+      }
+
+      return data.conversion_rates[to];
+    } catch (error) {
+      console.error(
+        `Failed to fetch historical rate ${from} -> ${to} for ${date}:`,
+        error,
+      );
+      return null;
     }
   }
 }
 
-// CoinGecko API for crypto rates (free tier)
+// CoinGecko API for crypto rates - requires API key
 class CoinGeckoProvider implements ExchangeRateProvider {
   name = 'coingecko';
   supportsHistory = true;
 
   private baseUrl = 'https://api.coingecko.com/api/v3';
+  private apiKey?: string;
 
   // Map currency codes to CoinGecko IDs
   private cryptoIdMap: Record<string, string> = {
@@ -92,10 +207,70 @@ class CoinGeckoProvider implements ExchangeRateProvider {
     DOT: 'polkadot',
   };
 
+  /**
+   * @param apiKey API key for CoinGecko API (required for Demo plan)
+   */
+  constructor(apiKey?: string) {
+    this.apiKey = apiKey;
+  }
+
+  private getHeaders(): HeadersInit {
+    const headers: HeadersInit = {
+      accept: 'application/json',
+    };
+
+    if (this.apiKey) {
+      headers['x-cg-demo-api-key'] = this.apiKey;
+    }
+
+    return headers;
+  }
+
+  /**
+   * Optionally update the crypto ID mapping by fetching the full coins list from CoinGecko
+   * This can be called to support additional cryptocurrencies beyond the hardcoded ones
+   */
+  async updateCryptoIdMapping(): Promise<void> {
+    if (!this.apiKey) {
+      console.warn('CoinGecko API key required to fetch coins list');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${this.baseUrl}/coins/list`, {
+        headers: this.getHeaders(),
+      });
+      const coins = (await response.json()) as CoinGeckoCoin[];
+
+      // Update mapping for known crypto currencies
+      for (const coin of coins) {
+        const upperSymbol = coin.symbol.toUpperCase();
+        if (cryptoCurrencies.some(c => c.isoCode === upperSymbol)) {
+          this.cryptoIdMap[upperSymbol] = coin.id;
+        }
+      }
+
+      console.log(
+        'Updated CoinGecko crypto ID mapping with',
+        coins.length,
+        'coins',
+      );
+    } catch (error) {
+      console.error('Failed to fetch CoinGecko coins list:', error);
+    }
+  }
+
   async fetchRates(
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
+    if (!this.apiKey) {
+      console.warn(
+        'CoinGecko API requires an API key. Please configure coinGeckoApiKey preference.',
+      );
+      return [];
+    }
+
     const cryptoTargets = targetCurrencies.filter(curr =>
       cryptoCurrencies.some(c => c.isoCode === curr),
     );
@@ -113,8 +288,11 @@ class CoinGeckoProvider implements ExchangeRateProvider {
       const vsCurrency = baseCurrency.toLowerCase();
       const response = await fetch(
         `${this.baseUrl}/simple/price?ids=${ids}&vs_currencies=${vsCurrency}`,
+        {
+          headers: this.getHeaders(),
+        },
       );
-      const data = await response.json();
+      const data = (await response.json()) as CoinGeckoPriceResponse;
 
       const today = new Date().toISOString().split('T')[0];
       const results: ExchangeRateData[] = [];
@@ -273,18 +451,53 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
 }
 
 class ExchangeRateService {
-  private providers: ExchangeRateProvider[] = [
-    new ExchangeRateApiProvider(), // requires API key
-    new CoinGeckoProvider(), // requires API key
-    new MempoolSpaceProvider(),
-  ];
-
+  private providers: ExchangeRateProvider[] = [];
   private periodicUpdatesStarted = false;
+
+  async initializeProviders(): Promise<void> {
+    try {
+      const exchangeRateApiKey = await getExchangeRateApiKey();
+      const coinGeckoApiKey = await getCoinGeckoApiKey();
+
+      this.providers = [
+        new ExchangeRateApiProvider(exchangeRateApiKey), // Requires API key (v4 API deprecated)
+        new CoinGeckoProvider(coinGeckoApiKey), // Requires API key for crypto rates
+        new MempoolSpaceProvider(), // Alternative for Bitcoin (no key required)
+      ];
+
+      if (!exchangeRateApiKey) {
+        console.warn(
+          'No ExchangeRate-API key configured. Traditional currency exchange rates will not be available. ' +
+            'Please set the exchangeRateApiKey preference to enable fiat currency exchange rates.',
+        );
+      }
+
+      if (!coinGeckoApiKey) {
+        console.warn(
+          'No CoinGecko API key configured. Cryptocurrency exchange rates from CoinGecko will not be available. ' +
+            'Please set the coinGeckoApiKey preference to enable crypto currency exchange rates.',
+        );
+      }
+    } catch (error) {
+      console.error('Failed to initialize exchange rate providers:', error);
+      // Fallback to default providers without API keys
+      this.providers = [
+        new ExchangeRateApiProvider(), // Will warn about missing API key
+        new CoinGeckoProvider(), // Will warn about missing API key
+        new MempoolSpaceProvider(),
+      ];
+    }
+  }
 
   async fetchAndCacheRates(
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<void> {
+    // Ensure providers are initialized
+    if (this.providers.length === 0) {
+      await this.initializeProviders();
+    }
+
     const timestamp = new Date().toISOString();
 
     for (const provider of this.providers) {
