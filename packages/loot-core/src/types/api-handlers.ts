@@ -211,4 +211,13 @@ export interface ApiHandlers {
   'api/get-server-version': () => Promise<
     { error?: string } | { version: string }
   >;
+
+  // Multi-currency handlers
+  'api/multi-currency-get-used-currencies-in-month': (arg: {
+    month: string;
+  }) => Promise<string[]>;
+  'api/multi-currency-get-category-income-total': (arg: {
+    month: string;
+    categoryId: string;
+  }) => Promise<{ amount: number; baseCurrency: string }>;
 }

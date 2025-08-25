@@ -35,6 +35,26 @@ describe('MonetaryUnit', () => {
     expect(amount.toString({ hideFraction: true })).toBe('1,235');
   });
 
+  test('should format negative currency correctly', () => {
+    const negativeAmount = new MonetaryUnit(-1234.56, 'USD');
+
+    // Basic formatting
+    expect(negativeAmount.toString()).toBe('-1,234.56');
+
+    // With symbol - negative sign should be before the symbol
+    expect(negativeAmount.toString({ showSymbol: true })).toBe('-$1,234.56');
+
+    // With currency code
+    expect(negativeAmount.toString({ showCurrencyCode: true })).toBe('-1,234.56 USD');
+
+    // Test with other currencies
+    const negativeBtc = new MonetaryUnit(-0.01234567, 'BTC');
+    expect(negativeBtc.toString({ showSymbol: true })).toBe('-₿0.01234567');
+
+    // Test with post symbol
+    expect(negativeAmount.toString({ showSymbol: true, postSymbol: true })).toBe('-1,234.56 $');
+  });
+
   test('should perform arithmetic operations', () => {
     const amount1 = new MonetaryUnit(100, 'USD');
     const amount2 = new MonetaryUnit(50, 'USD');

@@ -1,14 +1,18 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useState, useMemo, useContext } from 'react';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+
+import * as monthUtils from 'loot-core/shared/months';
 
 import { ExpenseCategory } from './ExpenseCategory';
 import { ExpenseGroup } from './ExpenseGroup';
 import { IncomeCategory } from './IncomeCategory';
 import { IncomeGroup } from './IncomeGroup';
 import { IncomeHeader } from './IncomeHeader';
+import { MonthsContext } from './MonthsContext';
+import { MultiCurrencyIncomeCategory } from './MultiCurrencyIncomeCategory';
 import { SidebarCategory } from './SidebarCategory';
 import { SidebarGroup } from './SidebarGroup';
 import { separateGroups } from './util';
@@ -16,6 +20,7 @@ import { separateGroups } from './util';
 import { DropHighlightPosContext } from '@desktop-client/components/sort';
 import { Row } from '@desktop-client/components/table';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 
 export const BudgetCategories = memo(
   ({
@@ -34,6 +39,16 @@ export const BudgetCategories = memo(
     onReorderCategory,
     onReorderGroup,
   }) => {
+    const { months } = useContext(MonthsContext);
+    const currentMonth = months?.[0] || monthUtils.currentMonth();
+    const { isMultiCurrencyEnabled } = useMultiCurrency();
+
+    console.log('BudgetCategories - Context debug:', {
+      months,
+      currentMonth,
+      isMultiCurrencyEnabled,
+      monthsLength: months?.length
+    });
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
@@ -301,7 +316,24 @@ export const BudgetCategories = memo(
               );
               break;
             case 'income-category':
-              content = (
+              console.log('BudgetCategories - income-category detected, isMultiCurrencyEnabled:', isMultiCurrencyEnabled);
+              content = isMultiCurrencyEnabled ? (
+                <MultiCurrencyIncomeCategory
+                  category={item.value}
+                  editingCell={editingCell}
+                  isLast={idx === items.length - 1}
+                  MonthComponent={dataComponents.IncomeCategoryComponent}
+                  currentMonth={currentMonth}
+                  onEditName={onEditName}
+                  onEditMonth={onEditMonth}
+                  onSave={_onSaveCategory}
+                  onDelete={onDeleteCategory}
+                  onDragChange={onDragChange}
+                  onReorder={onReorderCategory}
+                  onBudgetAction={onBudgetAction}
+                  onShowActivity={onShowActivity}
+                />
+              ) : (
                 <IncomeCategory
                   cat={item.value}
                   editingCell={editingCell}

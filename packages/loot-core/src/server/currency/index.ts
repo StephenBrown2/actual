@@ -19,10 +19,8 @@ export {
 
 // Initialize exchange rate updates when the module is loaded
 export async function initializeCurrencyServices(): Promise<void> {
-  // Start periodic rate updates in the background
-  try {
-    await exchangeRateService.startPeriodicUpdate();
-  } catch (error) {
-    console.error('Failed to start currency rate updates:', error);
-  }
+  // Only start periodic rate updates once a budget is loaded
+  // For now, we skip the startup initialization and let it start
+  // when getCurrencyExchangeRate is first called
+  console.log('Currency services available, periodic updates will start when budget is loaded');
 }

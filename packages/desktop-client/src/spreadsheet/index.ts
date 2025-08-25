@@ -26,19 +26,19 @@ export type Spreadsheets = {
     balanceCleared: number;
     balanceUncleared: number;
   };
-  'envelope-budget': {
+    'envelope-budget': {
     // Common fields
     'uncategorized-amount': number;
     'uncategorized-balance': number;
 
     // Envelope budget fields
     'available-funds': number;
-    'last-month-overspent': number;
     buffered: number;
+    'from-last-month': number;
+    'last-month-overspent': number;
     'buffered-auto': number;
     'buffered-selected': number;
     'to-budget': number | null;
-    'from-last-month': number;
     'total-budgeted': number;
     'total-income': number;
     'total-spent': number;

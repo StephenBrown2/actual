@@ -32,6 +32,7 @@ type SidebarCategoryProps = {
   style?: CSSProperties;
   borderColor?: string;
   isLast?: boolean;
+  currencyLabel?: string; // Add currency label for multi-currency rows
   onEditName: (id: CategoryEntity['id']) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
@@ -45,9 +46,11 @@ export function SidebarCategory({
   dragPreview,
   dragging,
   editing,
-  goalsShown = false,
+  goalsShown,
   style,
+  borderColor,
   isLast,
+  currencyLabel,
   onEditName,
   onSave,
   onDelete,
@@ -76,7 +79,14 @@ export function SidebarCategory({
       ref={triggerRef}
       onContextMenu={handleContextMenu}
     >
-      <TextOneLine data-testid="category-name">{category.name}</TextOneLine>
+      <TextOneLine data-testid="category-name">
+        {category.name}
+        {currencyLabel && (
+          <span style={{ color: theme.tableHeaderText, fontWeight: 'normal' }}>
+            {' '}({currencyLabel})
+          </span>
+        )}
+      </TextOneLine>
       <View style={{ flexShrink: 0, marginLeft: 5 }}>
         <Button
           variant="bare"

@@ -5,6 +5,7 @@ import React, {
   memo,
   useRef,
   useState,
+  useEffect,
 } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -44,8 +45,11 @@ import {
   type SheetCellProps,
 } from '@desktop-client/components/table';
 import { useCategoryScheduleGoalTemplateIndicator } from '@desktop-client/hooks/useCategoryScheduleGoalTemplateIndicator';
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { useSpreadsheet } from '@desktop-client/hooks/useSpreadsheet';
 import { useUndo } from '@desktop-client/hooks/useUndo';
 import { type Binding, type SheetFields } from '@desktop-client/spreadsheet';
 import { trackingBudget } from '@desktop-client/spreadsheet/bindings';
@@ -80,6 +84,96 @@ const cellStyle: CSSProperties = {
   color: theme.pageTextLight,
   fontWeight: 600,
 };
+
+// Component to handle multi-currency income display for tracking budget
+type MultiCurrencyTrackingIncomeDisplayProps = {
+  categoryId: string;
+  carryover: Binding<'tracking-budget', 'carryover'>;
+  goal: Binding<'tracking-budget', 'goal'>;
+  budgeted: Binding<'tracking-budget', 'budget'>;
+  longGoal: Binding<'tracking-budget', 'long-goal'>;
+};
+
+function MultiCurrencyTrackingIncomeDisplay({
+  categoryId,
+  carryover,
+  goal,
+  budgeted,
+  longGoal,
+}: MultiCurrencyTrackingIncomeDisplayProps) {
+  const { isMultiCurrencyEnabled } = useMultiCurrency();
+  const { formatMultiCurrency } = useMultiCurrencyFormat();
+  const spreadsheet = useSpreadsheet();
+
+  // Get both regular sum-amount and the multi-currency version
+  const regularSumAmount = useTrackingSheetValue(trackingBudget.catSumAmount(categoryId));
+
+  // Use a state to track the multi-currency value
+  const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<string | null>(null);
+
+  useEffect(() => {
+    const multiCurrencyFieldName = `sum-amount-by-currency-${categoryId}`;
+
+    // Bind to the dynamic field manually using the spreadsheet
+    const unbind = spreadsheet.bind(
+      'tracking-budget',
+      { name: multiCurrencyFieldName } as any, // Type assertion to bypass strict typing
+      (result) => {
+        setMultiCurrencySumAmount(result.value as string);
+      }
+    );
+
+    return unbind;
+  }, [spreadsheet, categoryId]);
+
+  if (isMultiCurrencyEnabled && multiCurrencySumAmount) {
+    try {
+      // Parse the JSON string containing currency amounts
+      const currencyAmounts = JSON.parse(String(multiCurrencySumAmount));
+
+      // Convert to the format expected by formatMultiCurrency
+      const amounts = Object.entries(currencyAmounts).map(([currency, amount]) => ({
+        currency,
+        amount: amount as number,
+        isBaseCurrency: false, // This would need to be determined based on base currency
+      }));
+
+      if (amounts.length > 1) {
+        // For multi-currency, show a custom display
+        const formattedAmount = formatMultiCurrency(amounts, { combineDisplay: true });
+        return (
+          <Text style={{ textAlign: 'right' }}>
+            {formattedAmount}
+          </Text>
+        );
+      }
+    } catch (error) {
+      // Fall back to regular display if JSON parsing fails
+      console.warn('Failed to parse multi-currency amount:', error);
+    }
+  }
+
+  // Fall back to regular single-currency display
+  return (
+    <TrackingCellValue
+      binding={trackingBudget.catSumAmount(categoryId)}
+      type="financial"
+    >
+      {props => (
+        <CellValueText
+          {...props}
+          className={css({
+            cursor: 'pointer',
+            ':hover': {
+              textDecoration: 'underline',
+            },
+            ...makeAmountGrey(props.value),
+          })}
+        />
+      )}
+    </TrackingCellValue>
+  );
+}
 
 export const BudgetTotalsMonth = memo(function BudgetTotalsMonth() {
   return (
@@ -428,23 +522,33 @@ export const CategoryMonth = memo(function CategoryMonth({
               </Button>
             </View>
           )}
-          <TrackingCellValue
-            binding={trackingBudget.catSumAmount(category.id)}
-            type="financial"
-          >
-            {props => (
-              <CellValueText
-                {...props}
-                className={css({
-                  cursor: 'pointer',
-                  ':hover': {
-                    textDecoration: 'underline',
-                  },
-                  ...makeAmountGrey(props.value),
-                })}
-              />
-            )}
-          </TrackingCellValue>
+          {category.is_income ? (
+            <MultiCurrencyTrackingIncomeDisplay
+              categoryId={category.id}
+              carryover={trackingBudget.catCarryover(category.id)}
+              goal={trackingBudget.catGoal(category.id)}
+              budgeted={trackingBudget.catBudgeted(category.id)}
+              longGoal={trackingBudget.catLongGoal(category.id)}
+            />
+          ) : (
+            <TrackingCellValue
+              binding={trackingBudget.catSumAmount(category.id)}
+              type="financial"
+            >
+              {props => (
+                <CellValueText
+                  {...props}
+                  className={css({
+                    cursor: 'pointer',
+                    ':hover': {
+                      textDecoration: 'underline',
+                    },
+                    ...makeAmountGrey(props.value),
+                  })}
+                />
+              )}
+            </TrackingCellValue>
+          )}
         </View>
       </Field>
 
