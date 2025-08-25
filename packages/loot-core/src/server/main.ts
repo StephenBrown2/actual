@@ -216,6 +216,14 @@ export async function initApp(isDev, socketName) {
 
   connection.init(socketName, app.handlers);
 
+  // Initialize currency services for exchange rate updates
+  try {
+    const { initializeCurrencyServices } = await import('./currency');
+    await initializeCurrencyServices();
+  } catch (error) {
+    console.error('Failed to initialize currency services:', error);
+  }
+
   // Allow running DB queries locally
   global.$query = aqlQuery;
   global.$q = q;

@@ -279,6 +279,8 @@ class ExchangeRateService {
     new MempoolSpaceProvider(),
   ];
 
+  private periodicUpdatesStarted = false;
+
   async fetchAndCacheRates(
     baseCurrency: string,
     targetCurrencies: string[],
@@ -328,6 +330,16 @@ class ExchangeRateService {
   ): Promise<number | null> {
     if (fromCurrency === toCurrency) {
       return 1.0;
+    }
+
+    // Start periodic updates if not already started
+    if (!this.periodicUpdatesStarted) {
+      this.periodicUpdatesStarted = true;
+      // Start updates in the background without waiting
+      this.startPeriodicUpdate().catch(error => {
+        console.error('Failed to start periodic rate updates:', error);
+        this.periodicUpdatesStarted = false; // Reset flag on failure
+      });
     }
 
     const targetDate = date || new Date().toISOString().split('T')[0];
@@ -420,25 +432,33 @@ class ExchangeRateService {
   }
 
   async startPeriodicUpdate(): Promise<void> {
-    // Get base currency from preferences
-    const baseCurrency = await db.first<{ value: string }>(
-      'SELECT value FROM preferences WHERE id = ?',
-      ['baseCurrency'],
-    );
+    try {
+      // Get base currency from preferences
+      const baseCurrency = await db.first<{ value: string }>(
+        'SELECT value FROM preferences WHERE id = ?',
+        ['baseCurrency'],
+      );
 
-    if (!baseCurrency) {
-      return;
+      if (!baseCurrency) {
+        // If no base currency set, wait and try again later
+        setTimeout(() => this.startPeriodicUpdate(), 60000); // Wait 1 minute
+        return;
+      }
+
+      const targetCurrencies = await this.getUsedCurrencies();
+
+      if (targetCurrencies.length > 0) {
+        await this.fetchAndCacheRates(baseCurrency.value, targetCurrencies);
+      }
+
+      // Schedule next update
+      const nextUpdateDelay = this.getNextUpdateDelay();
+      setTimeout(() => this.startPeriodicUpdate(), nextUpdateDelay);
+    } catch (error) {
+      console.error('Error in periodic update:', error);
+      // Wait longer before retrying on error
+      setTimeout(() => this.startPeriodicUpdate(), 300000); // Wait 5 minutes
     }
-
-    const targetCurrencies = await this.getUsedCurrencies();
-
-    if (targetCurrencies.length > 0) {
-      await this.fetchAndCacheRates(baseCurrency.value, targetCurrencies);
-    }
-
-    // Schedule next update
-    const nextUpdateDelay = this.getNextUpdateDelay();
-    setTimeout(() => this.startPeriodicUpdate(), nextUpdateDelay);
   }
 
   private getNextUpdateDelay(): number {

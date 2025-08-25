@@ -1,22 +1,28 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useContext, useState, useMemo } from 'react';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
+import * as monthUtils from 'loot-core/src/shared/months';
 import {
   type CategoryEntity,
   type CategoryGroupEntity,
 } from 'loot-core/types/models';
 
+import { useBudgetComponents } from '.';
 import { ExpenseCategory } from './ExpenseCategory';
 import { ExpenseGroup } from './ExpenseGroup';
 import { IncomeCategory } from './IncomeCategory';
 import { IncomeGroup } from './IncomeGroup';
 import { IncomeHeader } from './IncomeHeader';
+import { MonthsContext } from './MonthsContext';
+import { MultiCurrencyIncomeCategory } from './MultiCurrencyIncomeCategory';
 import { SidebarCategory } from './SidebarCategory';
 import { SidebarGroup } from './SidebarGroup';
 import { separateGroups } from './util';
+
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 
 import {
   DropHighlightPosContext,
@@ -76,6 +82,10 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     onReorderCategory,
     onReorderGroup,
   }) => {
+    const { months } = useContext(MonthsContext);
+    const { isMultiCurrencyEnabled } = useMultiCurrency();
+    const { IncomeCategoryComponent } = useBudgetComponents();
+    const currentMonth = monthUtils.currentMonth();
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
@@ -353,7 +363,23 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
               );
               break;
             case 'income-category':
-              content = (
+              content = isMultiCurrencyEnabled ? (
+                <MultiCurrencyIncomeCategory
+                  category={item.value}
+                  editingCell={editingCell}
+                  isLast={idx === items.length - 1}
+                  MonthComponent={IncomeCategoryComponent}
+                  currentMonth={currentMonth}
+                  onEditName={onEditName}
+                  onEditMonth={onEditMonth}
+                  onSave={_onSaveCategory}
+                  onDelete={onDeleteCategory}
+                  onDragChange={onDragChange}
+                  onReorder={onReorderCategory}
+                  onBudgetAction={onBudgetAction}
+                  onShowActivity={onShowActivity}
+                />
+              ) : (
                 <IncomeCategory
                   cat={item.value}
                   editingCell={editingCell}

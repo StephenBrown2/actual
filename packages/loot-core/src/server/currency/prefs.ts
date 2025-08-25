@@ -28,6 +28,16 @@ export async function isMultiCurrencyEnabled(): Promise<boolean> {
 }
 
 /**
+ * Gets the default currency code set by the user.
+ * Falls back to USD if not set.
+ */
+export async function getDefaultCurrency(): Promise<string> {
+  const prefs = await getSyncedPrefs();
+  const defaultCurrency = prefs.defaultCurrencyCode;
+  return defaultCurrency || 'USD';
+}
+
+/**
  * Gets the base currency for multi-currency calculations.
  * Falls back to USD if not set.
  */

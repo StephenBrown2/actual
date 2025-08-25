@@ -3,8 +3,10 @@ import React, {
   type CSSProperties,
   memo,
   useRef,
+  useState,
+  useEffect,
 } from 'react';
-import { useTranslation, Trans } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgCheveronDown } from '@actual-app/components/icons/v1';
@@ -42,9 +44,12 @@ import {
 import { useCategoryScheduleGoalTemplateIndicator } from '@desktop-client/hooks/useCategoryScheduleGoalTemplateIndicator';
 import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
 import { useFormat } from '@desktop-client/hooks/useFormat';
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
 import { useSheetName } from '@desktop-client/hooks/useSheetName';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { useSpreadsheet } from '@desktop-client/hooks/useSpreadsheet';
 import { useUndo } from '@desktop-client/hooks/useUndo';
 import { type Binding, type SheetFields } from '@desktop-client/spreadsheet';
 import { envelopeBudget } from '@desktop-client/spreadsheet/bindings';
@@ -85,6 +90,86 @@ const cellStyle: CSSProperties = {
   color: theme.tableHeaderText,
   fontWeight: 600,
 };
+
+// Component to handle multi-currency income display
+type MultiCurrencyIncomeDisplayProps = {
+  categoryId: string;
+  carryover: Binding<'envelope-budget', 'carryover'>;
+  goal: Binding<'envelope-budget', 'goal'>;
+  budgeted: Binding<'envelope-budget', 'budget'>;
+  longGoal: Binding<'envelope-budget', 'long-goal'>;
+};
+
+function MultiCurrencyIncomeDisplay({
+  categoryId,
+  carryover,
+  goal,
+  budgeted,
+  longGoal,
+}: MultiCurrencyIncomeDisplayProps) {
+  const { isMultiCurrencyEnabled } = useMultiCurrency();
+  const { formatMultiCurrency } = useMultiCurrencyFormat();
+  const spreadsheet = useSpreadsheet();
+
+  // Get both regular sum-amount and the multi-currency version
+  const regularSumAmount = useEnvelopeSheetValue(envelopeBudget.catSumAmount(categoryId));
+
+  // Use a state to track the multi-currency value
+  const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<string | null>(null);
+
+  useEffect(() => {
+    const multiCurrencyFieldName = `sum-amount-by-currency-${categoryId}`;
+
+    // Bind to the dynamic field manually using the spreadsheet
+    const unbind = spreadsheet.bind(
+      'envelope-budget',
+      { name: multiCurrencyFieldName } as any, // Type assertion to bypass strict typing
+      (result) => {
+        setMultiCurrencySumAmount(result.value as string);
+      }
+    );
+
+    return unbind;
+  }, [spreadsheet, categoryId]);
+
+  if (isMultiCurrencyEnabled && multiCurrencySumAmount) {
+    try {
+      // Parse the JSON string containing currency amounts
+      const currencyAmounts = JSON.parse(String(multiCurrencySumAmount));
+
+      // Convert to the format expected by formatMultiCurrency
+      const amounts = Object.entries(currencyAmounts).map(([currency, amount]) => ({
+        currency,
+        amount: amount as number,
+        isBaseCurrency: false, // This would need to be determined based on base currency
+      }));
+
+      if (amounts.length > 1) {
+        // For multi-currency, show a custom display
+        const formattedAmount = formatMultiCurrency(amounts, { combineDisplay: true });
+        return (
+          <Text style={{ textAlign: 'right' }}>
+            {formattedAmount}
+          </Text>
+        );
+      }
+    } catch (error) {
+      // Fall back to regular display if JSON parsing fails
+      console.warn('Failed to parse multi-currency amount:', error);
+    }
+  }
+
+  // Fall back to regular single-currency display
+  return (
+    <BalanceWithCarryover
+      carryover={carryover}
+      balance={envelopeBudget.catSumAmount(categoryId)}
+      goal={goal}
+      budgeted={budgeted}
+      longGoal={longGoal}
+    />
+  );
+}
 
 export const BudgetTotalsMonth = memo(function BudgetTotalsMonth() {
   return (
@@ -589,9 +674,9 @@ export function IncomeCategoryMonth({
             }}
             style={{ paddingRight: styles.monthRightPadding }}
           >
-            <BalanceWithCarryover
+            <MultiCurrencyIncomeDisplay
+              categoryId={category.id}
               carryover={envelopeBudget.catCarryover(category.id)}
-              balance={envelopeBudget.catSumAmount(category.id)}
               goal={envelopeBudget.catGoal(category.id)}
               budgeted={envelopeBudget.catBudgeted(category.id)}
               longGoal={envelopeBudget.catLongGoal(category.id)}

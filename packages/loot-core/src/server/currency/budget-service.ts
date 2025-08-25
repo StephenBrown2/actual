@@ -103,7 +103,7 @@ export class MultiCurrencyBudgetService {
          t.original_currency,
          SUM(t.amount) as total_amount
        FROM transactions t
-       JOIN accounts a ON a.id = t.account
+       JOIN accounts a ON a.id = t.acct
        WHERE t.date >= ? AND t.date <= ?
          AND t.category = ?
          AND t.tombstone = 0
@@ -216,7 +216,7 @@ export class MultiCurrencyBudgetService {
     const categoriesWithSpending = await db.runQuery<{ category: string }>(
       `SELECT DISTINCT t.category
        FROM transactions t
-       JOIN accounts a ON a.id = t.account
+       JOIN accounts a ON a.id = t.acct
        WHERE t.date >= ? AND t.date <= ?
          AND t.category IS NOT NULL
          AND t.tombstone = 0
@@ -295,15 +295,11 @@ export class MultiCurrencyBudgetService {
     const monthInt = dbMonth(month);
     const { start, end } = monthUtils.bounds(month);
 
-    const budgetCurrencies = await db.runQuery<{ currency: string }>(
-      'SELECT DISTINCT currency FROM currency_budgets WHERE month = ?',
-      [monthInt],
-      true,
-    );
-
+    // Only get currencies that have actual transactions (spent amounts)
+    // This will hide currency rows that have no transactions
     const spentCurrencies = await db.runQuery<{ currency: string }>(
       `SELECT DISTINCT COALESCE(t.original_currency, a.currency, 'USD') as currency
-       FROM transactions t
+       FROM v_transactions t
        JOIN accounts a ON a.id = t.account
        WHERE t.date >= ? AND t.date <= ?
          AND t.tombstone = 0
@@ -313,11 +309,62 @@ export class MultiCurrencyBudgetService {
     );
 
     const currencies = new Set([
-      ...budgetCurrencies.map(c => c.currency),
       ...spentCurrencies.map(c => c.currency),
     ]);
 
     return Array.from(currencies);
+  }
+
+  /**
+   * Gets the total income amounts for a category in a specific month, converted to base currency
+   */
+  async getCategoryIncomeTotal(
+    month: string,
+    categoryId: string,
+  ): Promise<{ amount: number; baseCurrency: string }> {
+    const spentByCurrency = await this.getSpentForCategory(month, categoryId);
+    const baseCurrency = await currencyConverter.getBaseCurrency();
+
+    let totalInBase = 0;
+
+    // Convert all currency amounts to base currency
+    for (const spent of spentByCurrency) {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        spent.amount,
+        spent.currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBase += conversion.convertedAmount;
+      } else {
+        // If conversion fails, add the amount as-is (assuming same currency)
+        totalInBase += spent.amount;
+      }
+    }
+
+    return {
+      amount: totalInBase,
+      baseCurrency,
+    };
+  }
+
+  /**
+   * Ensures that currency-specific spreadsheet fields exist for the given currencies and categories.
+   * This should be called when multi-currency income categories are displayed to ensure
+   * the spreadsheet fields are available for computation.
+   */
+  async ensureCurrencySpecificFields(
+    month: string,
+    categoryIds: string[],
+    currencies: string[]
+  ): Promise<void> {
+    const { ensureCurrencySpecificFields } = await import('../budget/base');
+    const sheetName = monthUtils.sheetForMonth(month);
+    const { start, end } = monthUtils.bounds(month);
+
+    for (const categoryId of categoryIds) {
+      ensureCurrencySpecificFields(currencies, categoryId, sheetName, start, end);
+    }
   }
 }
 

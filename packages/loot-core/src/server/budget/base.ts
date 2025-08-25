@@ -38,7 +38,7 @@ export function getBudgetRange(start: string, end: string) {
   return { start, end, range: monthUtils.rangeInclusive(start, end) };
 }
 
-export function createCategory(cat, sheetName, prevSheetName, start, end) {
+export async function createCategory(cat, sheetName, prevSheetName, start, end) {
   sheet.get().createDynamic(sheetName, 'sum-amount-' + cat.id, {
     initialValue: 0,
     run: () => {
@@ -57,10 +57,104 @@ export function createCategory(cat, sheetName, prevSheetName, start, end) {
     },
   });
 
+  // Create sum-amount-by-currency field by updating it manually
+  // Since the spreadsheet system doesn't support dynamic string fields,
+  // we'll compute this value and set it directly
+  const computeCurrencyAmounts = async () => {
+    // Get the user's default currency
+    const { getDefaultCurrency } = await import('../currency/prefs');
+    const defaultCurrency = await getDefaultCurrency();
+
+    const rows = db.runQuery<{
+      currency: string | null;
+      amount: number;
+    }>(
+      `SELECT
+         COALESCE(t.original_currency, a.currency, '${defaultCurrency}') as currency,
+         SUM(t.amount) as amount
+       FROM v_transactions_internal_alive t
+         LEFT JOIN accounts a ON a.id = t.account
+       WHERE t.date >= ${start} AND t.date <= ${end}
+         AND category = '${cat.id}' AND a.offbudget = 0
+       GROUP BY COALESCE(t.original_currency, a.currency, '${defaultCurrency}')`,
+      [],
+      true,
+    );
+
+    // Convert to JSON object { currency: amount }
+    const currencyAmounts: Record<string, number> = {};
+    rows.forEach(row => {
+      if (row.currency && row.amount !== 0) {
+        currencyAmounts[row.currency] = row.amount;
+      }
+    });
+
+    return JSON.stringify(currencyAmounts);
+  };
+
+  // Set initial value and create a way to update it
+  const initialCurrencyValue = await computeCurrencyAmounts();
+  sheet.get().create(`${sheetName}!sum-amount-by-currency-${cat.id}`, initialCurrencyValue);
+
   if (getBudgetType() === 'envelope') {
     envelopeBudget.createCategory(cat, sheetName, prevSheetName);
   } else {
     report.createCategory(cat, sheetName, prevSheetName);
+  }
+}
+
+// New function to create currency-specific amount fields
+export function createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end) {
+  const fieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
+
+  sheet.get().createDynamic(sheetName, fieldName, {
+    initialValue: 0,
+    run: () => {
+      const rows = db.runQuery<{ amount: number }>(
+        `SELECT SUM(amount) as amount FROM v_transactions_internal_alive t
+           LEFT JOIN accounts a ON a.id = t.account
+         WHERE t.date >= ${start} AND t.date <= ${end}
+           AND category = '${categoryId}' AND a.offbudget = 0
+           AND COALESCE(t.original_currency, a.currency, 'USD') = '${currency}'`,
+        [],
+        true,
+      );
+      const row = rows[0];
+      const amount = row ? row.amount : 0;
+      return amount || 0;
+    },
+  });
+}
+
+// Function to ensure currency-specific fields exist for a category
+export function ensureCurrencySpecificFields(currencies, categoryId, sheetName, start, end) {
+  console.log('ensureCurrencySpecificFields called with:', { currencies, categoryId, sheetName, start, end });
+  currencies.forEach(currency => {
+    const fieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
+    const fullName = `${sheetName}!${fieldName}`;
+    console.log('Checking field:', fullName);
+    // Check if field already exists
+    const hasField = sheet.get().hasCell(fullName);
+    console.log('Field exists:', hasField);
+    if (!hasField) {
+      console.log('Creating currency-specific field:', fullName);
+      createCurrencySpecificAmountField(currency, categoryId, sheetName, start, end);
+    }
+  });
+}
+
+// Function to update all existing currency-specific fields for a category
+function updateCurrencySpecificFields(categoryId, sheetName) {
+  // Find all currency-specific fields for this category by checking the spreadsheet nodes
+  const allNodes = sheet.get().getNodes();
+  const currencyFieldPattern = new RegExp(`^${sheetName}!sum-amount-by-currency-(.+)-${categoryId}$`);
+
+  for (const [nodeName] of allNodes) {
+    const match = nodeName.match(currencyFieldPattern);
+    if (match) {
+      // Recompute this currency-specific field
+      sheet.get().recompute(nodeName);
+    }
   }
 }
 
@@ -87,6 +181,43 @@ function handleAccountChange(months, oldValue, newValue) {
   }
 }
 
+async function updateCurrencyAmounts(categoryId: string, sheetName: string, month: string) {
+  const { start, end } = monthUtils.bounds(month);
+
+  // Get the user's default currency
+  const { getDefaultCurrency } = await import('../currency/prefs');
+  const defaultCurrency = await getDefaultCurrency();
+
+  // Query transactions grouped by currency for this category and month
+  const rows = db.runQuery<{
+    currency: string | null;
+    amount: number;
+  }>(
+    `SELECT
+       COALESCE(t.original_currency, a.currency, '${defaultCurrency}') as currency,
+       SUM(t.amount) as amount
+     FROM v_transactions_internal_alive t
+       LEFT JOIN accounts a ON a.id = t.account
+     WHERE t.date >= ${start} AND t.date <= ${end}
+       AND category = '${categoryId}' AND a.offbudget = 0
+     GROUP BY COALESCE(t.original_currency, a.currency, '${defaultCurrency}')`,
+    [],
+    true,
+  );
+
+  // Convert to JSON object { currency: amount }
+  const currencyAmounts: Record<string, number> = {};
+  rows.forEach(row => {
+    if (row.currency && row.amount !== 0) {
+      currencyAmounts[row.currency] = row.amount;
+    }
+  });
+
+  // Update the spreadsheet value
+  const cellName = `sum-amount-by-currency-${categoryId}`;
+  sheet.get().set(resolveName(sheetName, cellName), JSON.stringify(currencyAmounts));
+}
+
 function handleTransactionChange(transaction, changedFields) {
   if (
     (changedFields.has('date') ||
@@ -104,6 +235,14 @@ function handleTransactionChange(transaction, changedFields) {
     sheet
       .get()
       .recompute(resolveName(sheetName, 'sum-amount-' + transaction.category));
+
+    // Also update the currency amounts for multi-currency support
+    updateCurrencyAmounts(transaction.category, sheetName, month).catch(error => {
+      console.error('Failed to update currency amounts:', error);
+    });
+
+    // Update individual currency-specific fields if they exist
+    updateCurrencySpecificFields(transaction.category, sheetName);
   }
 }
 
@@ -241,16 +380,16 @@ export async function createBudget(months) {
     envelopeBudget.createBudget(meta, categories, months);
   }
 
-  months.forEach(month => {
+  for (const month of months) {
     if (!meta.createdMonths.has(month)) {
       const prevMonth = monthUtils.prevMonth(month);
       const { start, end } = monthUtils.bounds(month);
       const sheetName = monthUtils.sheetForMonth(month);
       const prevSheetName = monthUtils.sheetForMonth(prevMonth);
 
-      categories.forEach(cat => {
-        createCategory(cat, sheetName, prevSheetName, start, end);
-      });
+      for (const cat of categories) {
+        await createCategory(cat, sheetName, prevSheetName, start, end);
+      }
       groups.forEach(group => {
         if (budgetType === 'envelope') {
           envelopeBudget.createCategoryGroup(group, sheetName);
@@ -272,7 +411,7 @@ export async function createBudget(months) {
 
       meta.createdMonths.add(month);
     }
-  });
+  }
 
   sheet.get().setMeta(meta);
   sheet.endTransaction();

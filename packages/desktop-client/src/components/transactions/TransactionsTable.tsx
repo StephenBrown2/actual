@@ -936,7 +936,7 @@ const Transaction = memo(function Transaction({
   const [prevTransaction, setPrevTransaction] = useState(originalTransaction);
 
   // Get account info for currency formatting
-  const accountFromTx = accounts && originalTransaction.account && getAccountsById(accounts)[originalTransaction.account];
+  const accountFromTx = accounts && originalTransaction.account ? getAccountsById(accounts)[originalTransaction.account] : undefined;
   const transactionCurrency = (accountFromTx && typeof accountFromTx === 'object') ? accountFromTx.currency : undefined;
   console.log('Transaction currency debug:', { accountId: originalTransaction.account, accountFromTx, transactionCurrency }); // DEBUG
 
@@ -1110,7 +1110,7 @@ const Transaction = memo(function Transaction({
   // Join in some data
   const payee =
     (payees && payeeId && getPayeesById(payees)[payeeId]) || undefined;
-  const account = accounts && accountId && getAccountsById(accounts)[accountId];
+  const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
   const isChild = transaction.is_child;
   const transferAcct =
@@ -1869,7 +1869,7 @@ function NewTransaction({
 
   // Get account for the transaction
   const accountId = transactions[0].account;
-  const account = accounts && accountId && getAccountsById(accounts)[accountId];
+  const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
   const childTransactions = transactions.filter(
     t => t.parent_id === transactions[0].id,
@@ -2179,7 +2179,7 @@ function TransactionTableInner({
 
     // Get account for the transaction
     const accountId = trans.account;
-    const account = accounts && accountId && getAccountsById(accounts)[accountId];
+    const account = accounts && accountId ? getAccountsById(accounts)[accountId] : undefined;
 
     return (
       <Transaction

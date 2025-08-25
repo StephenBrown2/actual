@@ -2,6 +2,7 @@ import { MonetaryUnit, getCurrency } from '../../shared/currency';
 import * as db from '../db';
 
 import { exchangeRateService } from './exchange-rates';
+import { getDefaultCurrency } from './prefs';
 
 export interface CurrencyConversion {
   fromAmount: MonetaryUnit;
@@ -73,7 +74,7 @@ export class CurrencyConverter {
       'SELECT value FROM preferences WHERE id = ?',
       ['baseCurrency'],
     );
-    return pref?.value || 'USD';
+    return pref?.value || await getDefaultCurrency();
   }
 
   async convertTransactionAmount(

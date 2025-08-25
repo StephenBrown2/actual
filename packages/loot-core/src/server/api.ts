@@ -969,6 +969,44 @@ handlers['api/get-server-version'] = async function () {
   return handlers['get-server-version']();
 };
 
+// Multi-currency handlers
+handlers['api/multi-currency-get-used-currencies-in-month'] = async function ({
+  month,
+}) {
+  console.log('API: multi-currency-get-used-currencies-in-month called with month:', month);
+  checkFileOpen();
+  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
+  const result = multiCurrencyBudgetService.getUsedCurrenciesInMonth(month);
+  console.log('API: getUsedCurrenciesInMonth result:', result);
+  return result;
+};
+
+handlers['api/multi-currency-get-category-income-total'] = async function ({
+  month,
+  categoryId,
+}) {
+  console.log('API: multi-currency-get-category-income-total called with:', { month, categoryId });
+  checkFileOpen();
+  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
+  const result = await multiCurrencyBudgetService.getCategoryIncomeTotal(month, categoryId);
+  console.log('API: getCategoryIncomeTotal result:', result);
+  return result;
+};
+
+handlers['api/multi-currency-ensure-fields'] = async function ({
+  month,
+  categoryIds,
+  currencies,
+}) {
+  console.log('API: multi-currency-ensure-fields called with:', { month, categoryIds, currencies });
+  checkFileOpen();
+  const { multiCurrencyBudgetService } = await import('./currency/budget-service');
+  console.log('About to call ensureCurrencySpecificFields');
+  const result = await multiCurrencyBudgetService.ensureCurrencySpecificFields(month, categoryIds, currencies);
+  console.log('ensureCurrencySpecificFields completed:', result);
+  return { success: true };
+};
+
 export function installAPI(serverHandlers: ServerHandlers) {
   const merged = Object.assign({}, serverHandlers, handlers);
   handlers = merged as Handlers;

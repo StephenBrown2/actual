@@ -73,10 +73,19 @@ export class MonetaryUnit {
     // Apply currency symbol if requested
     if (format?.showSymbol && this.currency.symbol) {
       const symbol = this.currency.symbol;
+      const isNegative = amount < 0;
+
       if (format?.postSymbol) {
         formattedAmount = `${formattedAmount} ${symbol}`;
       } else {
-        formattedAmount = `${symbol}${formattedAmount}`;
+        // For negative amounts, place the negative sign before the currency symbol
+        if (isNegative) {
+          // Remove the negative sign from the formatted amount
+          const positiveAmount = formattedAmount.replace('-', '');
+          formattedAmount = `-${symbol}${positiveAmount}`;
+        } else {
+          formattedAmount = `${symbol}${formattedAmount}`;
+        }
       }
     }
 
