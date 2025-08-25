@@ -36,4 +36,9 @@ export interface TransactionEntity {
   } | null;
   raw_synced_data?: string | undefined;
   _ruleErrors?: string[];
+  // Multi-currency fields
+  original_currency?: string;
+  fx_rate_used?: number;
+  fx_source?: 'api' | 'manual' | 'fixed';
+  fx_as_of?: string; // ISO date when rate was fetched
 }

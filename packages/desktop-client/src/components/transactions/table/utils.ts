@@ -1,10 +1,13 @@
 import { parseISO, isValid as isDateValid } from 'date-fns';
 
 import { evalArithmetic } from 'loot-core/shared/arithmetic';
+import { getCurrency } from 'loot-core/shared/currency';
 import { currentDay } from 'loot-core/shared/months';
 import {
   amountToInteger,
   type CurrencyAmount,
+  getNumberFormat,
+  type IntegerAmount,
   integerToCurrencyWithDecimal,
 } from 'loot-core/shared/util';
 import {
@@ -32,6 +35,7 @@ export type TransactionUpdateFunction = <T extends keyof SerializedTransaction>(
 export function serializeTransaction(
   transaction: TransactionEntity,
   showZeroInDeposit?: boolean,
+  currency?: string,
 ): SerializedTransaction {
   const { amount, date: originalDate } = transaction;
 
@@ -53,36 +57,86 @@ export function serializeTransaction(
     // stops the UI from crashing, but this is a serious problem with
     // the data. This allows the user to go through and see empty
     // dates and manually fix them.
-    console.error(`Date ‘${date}’ is not valid.`);
+    console.error(`Date '${date}' is not valid.`);
     // TODO: the fact that the date type is not nullable but we are setting it to null needs to be changed
     date = null as unknown as string;
+  }
+
+  // Use currency-specific decimal places if available
+  let decimalPlaces = 2; // default
+  let formatter = getNumberFormat().formatter; // default formatter
+
+  if (currency) {
+    try {
+      const currencyInfo = getCurrency(currency);
+      if (currencyInfo && typeof currencyInfo.decimalPlaces === 'number') {
+        decimalPlaces = currencyInfo.decimalPlaces;
+        // Create a formatter with the correct decimal places for this currency
+        formatter = getNumberFormat({ decimalPlaces }).formatter;
+      }
+    } catch {
+      // Fall back to default if currency lookup fails
+    }
   }
 
   // Convert with decimals here so the value doesn't lose decimals and formatter will show or hide them.
   return {
     ...transaction,
     date,
-    debit: debit != null ? integerToCurrencyWithDecimal(debit) : '',
-    credit: credit != null ? integerToCurrencyWithDecimal(credit) : '',
+    debit: debit != null ? integerToCurrencyWithDecimal(debit, formatter, decimalPlaces) : '',
+    credit: credit != null ? integerToCurrencyWithDecimal(credit, formatter, decimalPlaces) : '',
   };
 }
-
-export function deserializeTransaction(
   transaction: SerializedTransaction,
   originalTransaction: TransactionEntity,
+  parseToIntegerAmount?: (value: string, currency: string) => IntegerAmount | null,
+  currency?: string,
 ) {
   const { debit, credit, date: originalDate, ...realTransaction } = transaction;
 
   let amount: number | null;
   if (debit !== '') {
-    const parsed = evalArithmetic(debit, null);
-    amount = parsed != null ? -parsed : null;
+    if (parseToIntegerAmount && currency) {
+      // Use currency-aware parsing to avoid issues with currencyToAmount heuristics
+      const integerAmount = parseToIntegerAmount(debit, currency);
+      amount = integerAmount !== null ? -integerAmount : null;
+    } else {
+      const parsed = evalArithmetic(debit, null);
+      amount = parsed != null ? -parsed : null;
+    }
   } else {
-    amount = evalArithmetic(credit, null);
+    if (parseToIntegerAmount && currency && credit !== '') {
+      // Use currency-aware parsing to avoid issues with currencyToAmount heuristics
+      const integerAmount = parseToIntegerAmount(credit, currency);
+      amount = integerAmount !== null ? integerAmount : null;
+    } else {
+      amount = evalArithmetic(credit, null);
+    }
   }
 
-  amount =
-    amount != null ? amountToInteger(amount) : originalTransaction.amount;
+  // Use currency-specific conversion if available, otherwise default conversion
+  if (amount != null) {
+    if (parseToIntegerAmount && currency && (debit !== '' || credit !== '')) {
+      // Amount is already in integer form from parseToIntegerAmount, no further conversion needed
+      // Just ensure it's a valid integer
+      amount = Math.round(amount);
+    } else {
+      // Convert decimal amount to integer using currency-specific decimal places
+      let decimalPlaces = 2; // default
+      if (currency) {
+        try {
+          const currencyInfo = getCurrency(currency);
+          decimalPlaces = currencyInfo.decimalPlaces;
+        } catch {
+          // Fall back to default if currency lookup fails
+        }
+      }
+      amount = amountToInteger(amount, decimalPlaces);
+    }
+  } else {
+    amount = originalTransaction.amount;
+  }
+
   let date = originalDate;
   if (date == null) {
     date = originalTransaction.date || currentDay();

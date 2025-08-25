@@ -76,6 +76,9 @@ export function CurrencySettings() {
   );
   const [, setNumberFormatPref] = useSyncedPref('numberFormat');
   const [, setHideFractionPref] = useSyncedPref('hideFraction');
+  const [enableMultiCurrency, setEnableMultiCurrencyPref] = useSyncedPref(
+    'enableMultiCurrency',
+  );
 
   const selectButtonClassName = css({
     '&[data-hovered]': {
@@ -83,17 +86,26 @@ export function CurrencySettings() {
     },
   });
 
-  const currencyOptions: [string, string][] = currencies.map(currency => {
-    const translatedName =
-      currencyTranslations.get(currency.code) ?? currency.name;
-    if (currency.code === '') {
-      return [currency.code, translatedName];
-    }
-    return [
-      currency.code,
-      `${currency.code} - ${translatedName} (${currency.symbol})`,
-    ];
-  });
+  const currencyOptions: [string, string][] = currencies
+    .filter(currency => {
+      // Hide "None" option when multi-currency is enabled
+      // since all accounts should have specific currencies
+      if (enableMultiCurrency === 'true' && currency.code === '') {
+        return false;
+      }
+      return true;
+    })
+    .map(currency => {
+      const translatedName =
+        currencyTranslations.get(currency.code) ?? currency.name;
+      if (currency.code === '') {
+        return [currency.code, translatedName];
+      }
+      return [
+        currency.code,
+        `${currency.code} - ${translatedName} (${currency.symbol})`,
+      ];
+    });
 
   const handleCurrencyChange = (code: string) => {
     setDefaultCurrencyCodePref(code);
@@ -105,6 +117,30 @@ export function CurrencySettings() {
       setSymbolPositionPref(cur.symbolFirst ? 'before' : 'after');
     }
   };
+
+  // Auto-select USD if "None" is selected when multi-currency is enabled
+  const effectiveSelectedCurrencyCode = useMemo(() => {
+    if (enableMultiCurrency === 'true' && selectedCurrencyCode === '') {
+      // Auto-switch to USD when multi-currency is enabled and None was selected
+      const usdAvailable = currencies.some(c => c.code === 'USD');
+      if (usdAvailable) {
+        setDefaultCurrencyCodePref('USD');
+        return 'USD';
+      }
+      // Fallback to first non-empty currency if USD not available
+      const firstCurrency = currencies.find(c => c.code !== '');
+      if (firstCurrency) {
+        setDefaultCurrencyCodePref(firstCurrency.code);
+        return firstCurrency.code;
+      }
+    }
+    return selectedCurrencyCode;
+  }, [
+    selectedCurrencyCode,
+    enableMultiCurrency,
+    currencies,
+    setDefaultCurrencyCodePref,
+  ]);
 
   const symbolPositionOptions = useMemo(() => {
     const selectedCurrency = getCurrency(selectedCurrencyCode);
@@ -137,7 +173,7 @@ export function CurrencySettings() {
           <View style={{ display: 'flex', flexDirection: 'row', gap: '1.5em' }}>
             <Column title={t('Default Currency')}>
               <Select
-                value={selectedCurrencyCode}
+                value={effectiveSelectedCurrencyCode}
                 onChange={handleCurrencyChange}
                 options={currencyOptions}
                 className={selectButtonClassName}
@@ -148,7 +184,8 @@ export function CurrencySettings() {
             <Column
               title={t('Symbol Position')}
               style={{
-                visibility: selectedCurrencyCode === '' ? 'hidden' : 'visible',
+                visibility:
+                  effectiveSelectedCurrencyCode === '' ? 'hidden' : 'visible',
               }}
             >
               <Select
@@ -157,33 +194,66 @@ export function CurrencySettings() {
                 options={symbolPositionOptions.map(f => [f.value, f.label])}
                 className={selectButtonClassName}
                 style={{ width: '100%' }}
-                disabled={selectedCurrencyCode === ''}
+                disabled={effectiveSelectedCurrencyCode === ''}
               />
             </Column>
           </View>
 
-          {selectedCurrencyCode !== '' && (
+          {effectiveSelectedCurrencyCode !== '' && (
             <View
               style={{
                 display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
+                flexDirection: 'column',
+                gap: '1em',
               }}
             >
-              <Checkbox
-                id="settings-spaceEnabled"
-                checked={spaceEnabled === 'true'}
-                onChange={e =>
-                  setSpaceEnabledPref(e.target.checked ? 'true' : 'false')
-                }
-              />
-              <label
-                htmlFor="settings-spaceEnabled"
-                style={{ marginLeft: '0.5em' }}
+              <View
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'flex-start',
+                }}
               >
-                <Trans>Add space between amount and symbol</Trans>
-              </label>
+                <Checkbox
+                  id="settings-spaceEnabled"
+                  checked={spaceEnabled === 'true'}
+                  onChange={e =>
+                    setSpaceEnabledPref(e.target.checked ? 'true' : 'false')
+                  }
+                />
+                <label
+                  htmlFor="settings-spaceEnabled"
+                  style={{ marginLeft: '0.5em' }}
+                >
+                  <Trans>Add space between amount and symbol</Trans>
+                </label>
+              </View>
+
+              <View
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'flex-start',
+                }}
+              >
+                <Checkbox
+                  id="settings-enableMultiCurrency"
+                  checked={enableMultiCurrency === 'true'}
+                  onChange={e =>
+                    setEnableMultiCurrencyPref(
+                      e.target.checked ? 'true' : 'false',
+                    )
+                  }
+                />
+                <label
+                  htmlFor="settings-enableMultiCurrency"
+                  style={{ marginLeft: '0.5em' }}
+                >
+                  <Trans>Enable multi-currency support (Experimental)</Trans>
+                </label>
+              </View>
             </View>
           )}
         </View>
@@ -194,7 +264,9 @@ export function CurrencySettings() {
           <strong>Currency settings</strong> affect how amounts are displayed
           throughout the application. Changing the currency will affect the
           number format, symbol position, and whether fractions are shown. These
-          can be adjusted after the currency is set.
+          can be adjusted after the currency is set. Multi-currency support
+          allows you to have accounts and transactions in different currencies
+          with automatic exchange rate handling.
         </Trans>
       </Text>
     </Setting>

@@ -37,6 +37,7 @@ import {
   type OnDropCallback,
 } from '@desktop-client/components/sort';
 import { CellValue } from '@desktop-client/components/spreadsheet/CellValue';
+import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
 import { useDragRef } from '@desktop-client/hooks/useDragRef';
 import { useIsTestEnv } from '@desktop-client/hooks/useIsTestEnv';
@@ -235,7 +236,7 @@ export function Account<FieldName extends SheetFields<'account'>>({
                   name
                 )
               }
-              right={<CellValue binding={query} type="financial" />}
+              right={<AccountBalance binding={query} currency={account?.currency} />}
             />
           </Link>
           {account && (
