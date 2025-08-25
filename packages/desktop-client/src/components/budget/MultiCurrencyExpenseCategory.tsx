@@ -164,13 +164,13 @@ export function MultiCurrencyExpenseCategory({
         dragState={dragState}
         MonthComponent={MonthComponent}
         onEditName={onEditName}
-        onEditMonth={onEditMonth!}
+        _onEditMonth={onEditMonth!}
         onSave={onSave}
         onDelete={onDelete}
         onDragChange={onDragChange}
         onReorder={onReorder}
         onShowActivity={onShowActivity}
-        onBudgetAction={onBudgetAction}
+        _onBudgetAction={onBudgetAction}
       />
       {currencies.map((currency, index) => (
         <CurrencySpecificRowWrapper
@@ -364,14 +364,19 @@ function CurrencySpecificRow({
 
         {budgetType === 'envelope' ? (
           <CurrencySpecificEnvelopeExpenseCategoryMonth
-            category={category}
+            category={categoryForCurrency} // Use the currency-specific category with unique ID
+            originalCategory={category} // Pass the original category for spreadsheet bindings
             month={currentMonth}
             currency={currency}
-            editing={
-              editingCell && editingCell.id === category.id && editingCell.cell ? true : false
-            } // Allow editing currency rows
+            editing={Boolean(
+              editingCell && 
+              editingCell.id === categoryForCurrency.id && 
+              editingCell.cell === 'budget'
+            )} // Allow editing currency rows
             onEdit={(id, month) => {
               if (id && month) {
+                // For currency-specific rows, call the parent's onEditMonth
+                // The parent should set editingCell to { id, cell: 'budget' }
                 onEditMonth(id, month);
               }
             }}
@@ -407,13 +412,13 @@ function TotalRow({
   dragState,
   MonthComponent,
   onEditName,
-  onEditMonth,
+  _onEditMonth,
   onSave,
   onDelete,
   onDragChange,
   onReorder,
   onShowActivity,
-  onBudgetAction,
+  _onBudgetAction,
 }: {
   category: CategoryEntity;
   categoryGroup?: CategoryGroupEntity;
@@ -425,13 +430,13 @@ function TotalRow({
   } | null;
   MonthComponent: ComponentProps<typeof RenderMonths>['component'];
   onEditName: (id: CategoryEntity['id']) => void;
-  onEditMonth: (id: CategoryEntity['id'], month: string) => void;
+  _onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
   onReorder: OnDropCallback;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: (month: string, action: string, arg: unknown) => void;
+  _onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
   let dragging = dragState && dragState.item === category;
 
@@ -490,10 +495,10 @@ function TotalRow({
           editingMonth={undefined} // Never allow editing the Total row
           args={{
             category,
-            onEdit: onEditMonth,
+            onEdit: () => {}, // No-op function to prevent editing
             isLast,
             onShowActivity,
-            onBudgetAction,
+            onBudgetAction: () => {}, // No-op function to prevent budget actions
           }}
         />
       </View>
