@@ -19,6 +19,7 @@ import {
   isMultiCurrency,
   getAllCurrenciesFromValue,
 } from '@desktop-client/components/budget/envelope/multi-currency-budget-utils';
+import { AutoSizedBlock } from '@desktop-client/components/common/AutoSizedBlock';
 import { PrivacyFilter } from '@desktop-client/components/PrivacyFilter';
 import { useFormat } from '@desktop-client/hooks/useFormat';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
@@ -33,6 +34,7 @@ type ToBudgetAmountProps = {
   onClick: () => void;
   onContextMenu?: MouseEventHandler;
   isTotalsListTooltipDisabled?: boolean;
+  maxWidth?: number;
 };
 
 export function ToBudgetAmount({
@@ -42,6 +44,7 @@ export function ToBudgetAmount({
   onClick,
   isTotalsListTooltipDisabled = false,
   onContextMenu,
+  maxWidth,
 }: ToBudgetAmountProps) {
   const { t } = useTranslation();
   const { isMultiCurrencyEnabled } = useMultiCurrency();
@@ -127,10 +130,11 @@ export function ToBudgetAmount({
               textAlign: 'center',
             }}
           >
-            <Block
+            <AutoSizedBlock
+              key={displayValue}
               onClick={onClick}
               onContextMenu={onContextMenu}
-              data-cellname={sheetName}
+              data-cellname={sheetName.fullSheetName}
               className={css([
                 styles.veryLargeText,
                 {
@@ -148,9 +152,13 @@ export function ToBudgetAmount({
                 },
                 amountStyle,
               ])}
+              maxFontSize={styles.veryLargeText.fontSize || 30}
+              minFontSize={10}
+              horizontalPadding={5}
+              maxWidth={maxWidth}
             >
               {displayValue}
-            </Block>
+            </AutoSizedBlock>
           </PrivacyFilter>
         </Tooltip>
       </View>
