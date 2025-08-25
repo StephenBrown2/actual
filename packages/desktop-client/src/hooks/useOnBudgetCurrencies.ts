@@ -10,7 +10,7 @@ export function useOnBudgetCurrencies(): {
   isLoading: boolean;
   error: string;
 } {
-  console.log('useOnBudgetCurrencies hook called');
+  // console.log('useOnBudgetCurrencies hook called');
 
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -43,10 +43,10 @@ export function useOnBudgetCurrencies(): {
       });
   }, []);
 
-  console.log('useOnBudgetCurrencies: Returning state:', {
-    currencies,
-    isLoading,
-    error,
-  });
+  // console.log('useOnBudgetCurrencies: Returning state:', {
+  //   currencies,
+  //   isLoading,
+  //   error,
+  // });
   return { currencies, isLoading, error };
 }

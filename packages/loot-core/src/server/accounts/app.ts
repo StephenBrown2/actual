@@ -8,7 +8,6 @@ import { logger } from '../../platform/server/log';
 import { isNonProductionEnvironment } from '../../shared/environment';
 import { dayFromDate } from '../../shared/months';
 import * as monthUtils from '../../shared/months';
-import { amountToInteger } from '../../shared/util';
 import {
   AccountEntity,
   CategoryEntity,
@@ -333,6 +332,15 @@ async function createAccount({
   closed?: boolean | undefined;
   currency?: string | undefined;
 }) {
+  console.log('ACCOUNTS DEBUG: createAccount called with:', {
+    name,
+    balance,
+    balanceType: typeof balance,
+    offBudget,
+    closed,
+    currency,
+  });
+  
   const id: AccountEntity['id'] = await db.insertAccount({
     name,
     offbudget: offBudget ? 1 : 0,
@@ -340,22 +348,53 @@ async function createAccount({
     currency: currency || null,
   });
 
+  // Invalidate the on-budget currencies cache since we added a new account
+  const { invalidateOnBudgetCurrenciesCache } = await import('../budget/envelope');
+  invalidateOnBudgetCurrenciesCache();
+
   await db.insertPayee({
     name: '',
     transfer_acct: id,
   });
 
   if (balance != null && balance !== 0) {
+    console.log('ACCOUNTS DEBUG: Creating starting balance transaction:', {
+      balance,
+      balanceType: typeof balance,
+      currency,
+      condition: 'balance != null && balance !== 0',
+      balanceNotNull: balance != null,
+      balanceNotZero: balance !== 0,
+    });
+    
+    // Balance is already in integer format from frontend conversion
+    // No need to convert again as frontend handles currency-specific conversion
+    console.log('ACCOUNTS DEBUG: Using balance as integer amount (already converted by frontend):', {
+      balance,
+      currency,
+    });
+
     const payee = await getStartingBalancePayee();
 
     await db.insertTransaction({
       account: id,
-      amount: amountToInteger(balance),
+      amount: balance,
       category: offBudget ? null : payee.category,
       payee: payee.id,
       date: monthUtils.currentDay(),
       cleared: true,
       starting_balance_flag: true,
+    });
+  } else {
+    console.log('ACCOUNTS DEBUG: NOT creating starting balance transaction:', {
+      balance,
+      balanceType: typeof balance,
+      currency,
+      condition: 'balance == null || balance === 0',
+      balanceIsNull: balance == null,
+      balanceIsZero: balance === 0,
+      balanceStrictZero: balance === 0,
+      balanceLooseZero: balance === 0,
     });
   }
 
@@ -395,6 +434,10 @@ async function closeAccount({
     // If there are no transactions, we can simply delete the account
     if (numTransactions === 0) {
       await db.deleteAccount({ id });
+
+      // Invalidate the on-budget currencies cache since deleting an account changes available currencies
+      const { invalidateOnBudgetCurrenciesCache } = await import('../budget/envelope');
+      invalidateOnBudgetCurrenciesCache();
     } else if (forced) {
       const rows = await db.runQuery<
         Pick<db.DbViewTransaction, 'id' | 'transfer_id'>
@@ -434,6 +477,10 @@ async function closeAccount({
 
         db.deleteAccount({ id });
         db.deleteTransferPayee({ id: transferPayee.id });
+
+        // Invalidate the on-budget currencies cache since deleting an account changes available currencies
+        const { invalidateOnBudgetCurrenciesCache } = await import('../budget/envelope');
+        invalidateOnBudgetCurrenciesCache();
       });
     } else {
       if (balance !== 0 && transferAccountId == null) {
@@ -445,6 +492,10 @@ async function closeAccount({
       }
 
       await db.update('accounts', { id, closed: 1 });
+
+      // Invalidate the on-budget currencies cache since closing an account changes which accounts are on-budget
+      const { invalidateOnBudgetCurrenciesCache } = await import('../budget/envelope');
+      invalidateOnBudgetCurrenciesCache();
 
       // If there is a balance we need to transfer it to the specified
       // account (and possibly categorize it)
@@ -476,6 +527,10 @@ async function closeAccount({
 
 async function reopenAccount({ id }: { id: AccountEntity['id'] }) {
   await db.update('accounts', { id, closed: 0 });
+
+  // Invalidate the on-budget currencies cache since reopening an account changes which accounts are on-budget
+  const { invalidateOnBudgetCurrenciesCache } = await import('../budget/envelope');
+  invalidateOnBudgetCurrenciesCache();
 }
 
 async function moveAccount({

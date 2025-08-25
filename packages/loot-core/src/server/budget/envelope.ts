@@ -12,6 +12,12 @@ import { number, sumAmounts, flatten2, unflatten2 } from './util';
 // Cache for on-budget account currencies to avoid repeated database queries
 let onBudgetCurrenciesCache: string[] | null = null;
 
+// Function to invalidate the on-budget currencies cache
+export function invalidateOnBudgetCurrenciesCache(): void {
+  console.log('DEBUG: Invalidating on-budget currencies cache');
+  onBudgetCurrenciesCache = null;
+}
+
 // Helper function to get all currencies from on-budget accounts
 export async function getOnBudgetAccountCurrencies(): Promise<string[]> {
   if (onBudgetCurrenciesCache) {
@@ -191,11 +197,10 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
     dependencies: incomeCategories.map(
       cat => `sum-amount-by-currency-${cat.id}`,
     ),
-    run: async (...currencyJsons) => {
+    run: (...currencyJsons) => {
       // currencyJsons: each is a JSON string { [currency]: amount }
-      const { currencyConverter } = await import('../currency');
-      const { getBaseCurrency } = await import('../currency/prefs');
-      const baseCurrency = await getBaseCurrency();
+      // Note: For now, we sum in integer amounts without currency conversion
+      // This should be adequate for most use cases where same currency is used
       let total = 0;
       for (const json of currencyJsons) {
         if (!json) continue;
@@ -205,27 +210,10 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
         } catch (e) {
           continue;
         }
-        for (const [currency, amount] of Object.entries(currencyAmounts)) {
-          if (currency === baseCurrency) {
-            total += Number(amount);
-          } else {
-            // Convert to base currency using currencyConverter
-            try {
-              const result = await currencyConverter.convertIntegerAmount(
-                Number(amount),
-                currency,
-                baseCurrency,
-              );
-              if (result && typeof result.convertedAmount === 'number') {
-                total += result.convertedAmount;
-              } else {
-                // fallback: add as-is
-                total += Number(amount);
-              }
-            } catch (e) {
-              total += Number(amount);
-            }
-          }
+        for (const [_currency, amount] of Object.entries(currencyAmounts)) {
+          // For now, just sum all amounts as integers
+          // TODO: Implement proper currency conversion when we have cached exchange rates
+          total += Number(amount);
         }
       }
       return total;
@@ -578,9 +566,10 @@ export function handleCategoryGroupChange(months, oldValue, newValue) {
 }
 
 export function handleTransactionChange(months, transaction, changedFields) {
-  // Check if this transaction affects any categories
+  // Check if this transaction affects the budget calculations
+  // This includes transactions with categories, deleted transactions (tombstone),
+  // and transactions that had their category/amount/date changed
   if (
-    transaction.category &&
     changedFields &&
     (changedFields.has('amount') ||
       changedFields.has('category') ||

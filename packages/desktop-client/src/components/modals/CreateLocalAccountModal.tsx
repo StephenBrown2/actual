@@ -40,7 +40,7 @@ export function CreateLocalAccountModal() {
   const dispatch = useDispatch();
   const accounts = useAccounts();
   const { isMultiCurrencyEnabled } = useMultiCurrency();
-  const { getAvailableCurrencies } = useMultiCurrencyFormat();
+  const { getAvailableCurrencies, parseToIntegerAmount } = useMultiCurrencyFormat();
   const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
 
   const [name, setName] = useState('');
@@ -101,9 +101,15 @@ export function CreateLocalAccountModal() {
 
     if (!nameError && !balanceError) {
       dispatch(closeModal());
+      
+      // Convert balance to integer amount using the correct decimal places for the currency
+      const balanceIntegerAmount = isMultiCurrencyEnabled 
+        ? parseToIntegerAmount(balance, currency) || 0
+        : toRelaxedNumber(balance);
+      
       const createAccountPayload: Parameters<typeof createAccount>[0] = {
         name,
-        balance: toRelaxedNumber(balance),
+        balance: balanceIntegerAmount,
         offBudget: offbudget,
       };
 

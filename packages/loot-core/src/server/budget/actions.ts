@@ -230,7 +230,7 @@ export async function convertBaseCurrencyBudgets(
 }
 
 // API handler for ensuring currency-specific fields from frontend
-export function ensureCurrencySpecificFieldsForCategory({
+export async function ensureCurrencySpecificFieldsForCategory({
   month,
   categoryId,
   currency,
@@ -238,11 +238,11 @@ export function ensureCurrencySpecificFieldsForCategory({
   month: string;
   categoryId: string;
   currency: string;
-}): void {
+}): Promise<void> {
   const sheetName = monthUtils.sheetForMonth(month);
   const { start, end } = monthUtils.bounds(month);
   
-  ensureCurrencySpecificFields(
+  await ensureCurrencySpecificFields(
     [currency], // Convert single currency to array
     categoryId,
     sheetName,

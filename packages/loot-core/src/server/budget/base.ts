@@ -179,7 +179,7 @@ export async function createCurrencySpecificBudgetField(
 }
 
 // Function to ensure currency-specific fields exist for a category
-export function ensureCurrencySpecificFields(
+export async function ensureCurrencySpecificFields(
   currencies,
   categoryId,
   sheetName,
@@ -214,7 +214,7 @@ export function ensureCurrencySpecificFields(
   const monthMatch = sheetName.match(/(\d{4}-\d{2})/);
   const month = monthMatch ? monthMatch[1] : null;
 
-  currencies.forEach(currency => {
+  for (const currency of currencies) {
     // Create currency-specific amount field (for transactions)
     const amountFieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
     const amountFullName = `${sheetName}!${amountFieldName}`;
@@ -223,7 +223,7 @@ export function ensureCurrencySpecificFields(
     console.log('Amount field exists:', hasAmountField);
     if (!hasAmountField) {
       console.log('Creating currency-specific amount field:', amountFullName);
-      createCurrencySpecificAmountField(
+      await createCurrencySpecificAmountField(
         currency,
         categoryId,
         sheetName,
@@ -241,7 +241,7 @@ export function ensureCurrencySpecificFields(
       console.log('Budget field exists:', hasBudgetField);
       if (!hasBudgetField) {
         console.log('Creating currency-specific budget field:', budgetFullName);
-        createCurrencySpecificBudgetField(
+        await createCurrencySpecificBudgetField(
           currency,
           categoryId,
           sheetName,
@@ -249,7 +249,7 @@ export function ensureCurrencySpecificFields(
         );
       }
     }
-  });
+  }
 }
 
 // Function to update all existing currency-specific fields for a category

@@ -15,27 +15,27 @@ export function useCurrencySpecificAmount(
     name: fieldName as any, // TypeScript doesn't know about dynamic field names
   });
 
-  console.log('useCurrencySpecificAmount - Reading field:', {
-    categoryId,
-    currency,
-    budgetType: 'envelope',
-    field: 'catSumAmountByCurrency',
-    jsonValue,
-    jsonValueType: typeof jsonValue,
-  });
+  // console.log('useCurrencySpecificAmount - Reading field:', {
+  //   categoryId,
+  //   currency,
+  //   budgetType: 'envelope',
+  //   field: 'catSumAmountByCurrency',
+  //   jsonValue,
+  //   jsonValueType: typeof jsonValue,
+  // });
 
   // Parse the JSON and extract the amount for the specific currency
   if (jsonValue && typeof jsonValue === 'string') {
     try {
       const parsed = JSON.parse(jsonValue);
-      console.log('useCurrencySpecificAmount - Parsed JSON:', parsed);
+      // console.log('useCurrencySpecificAmount - Parsed JSON:', parsed);
 
       if (parsed && typeof parsed === 'object') {
         const amount = parsed[currency];
-        console.log('useCurrencySpecificAmount - Currency amount:', {
-          currency,
-          amount,
-        });
+        // console.log('useCurrencySpecificAmount - Currency amount:', {
+        //   currency,
+        //   amount,
+        // });
         return amount || 0;
       }
     } catch (e) {
@@ -43,7 +43,7 @@ export function useCurrencySpecificAmount(
     }
   }
 
-  console.log('useCurrencySpecificAmount - Returning default 0');
+  // console.log('useCurrencySpecificAmount - Returning default 0');
   return 0;
 }
 

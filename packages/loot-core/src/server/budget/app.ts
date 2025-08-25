@@ -143,7 +143,7 @@ app.method(
 );
 app.method(
   'budget/ensure-currency-specific-fields',
-  actions.ensureCurrencySpecificFieldsForCategory,
+  mutator(actions.ensureCurrencySpecificFieldsForCategory),
 );
 app.method('get-categories', getCategories);
 app.method('get-budget-bounds', getBudgetBounds);
