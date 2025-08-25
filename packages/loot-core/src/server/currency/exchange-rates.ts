@@ -149,10 +149,134 @@ class CoinGeckoProvider implements ExchangeRateProvider {
   }
 }
 
+// Mempool.space API for Bitcoin rates (free, no auth required)
+class MempoolSpaceProvider implements ExchangeRateProvider {
+  name = 'mempool.space';
+  supportsHistory = true;
+
+  private baseUrl = 'https://mempool.space/api/v1';
+
+  async fetchRates(
+    baseCurrency: string,
+    targetCurrencies: string[],
+  ): Promise<ExchangeRateData[]> {
+    // Only handle Bitcoin rates
+    const bitcoinTargets = targetCurrencies.filter(curr => curr === 'BTC');
+    const bitcoinBase = baseCurrency === 'BTC';
+
+    if (bitcoinTargets.length === 0 && !bitcoinBase) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${this.baseUrl}/prices`);
+      const data = await response.json();
+
+      const today = new Date().toISOString().split('T')[0];
+      const results: ExchangeRateData[] = [];
+
+      if (bitcoinBase) {
+        // BTC as base currency - convert to target currencies
+        for (const targetCurrency of targetCurrencies) {
+          if (targetCurrency === 'BTC') {
+            continue; // Skip BTC to BTC
+          }
+
+          const btcPrice = data[targetCurrency.toUpperCase()];
+          if (btcPrice) {
+            results.push({
+              from_currency: 'BTC',
+              to_currency: targetCurrency,
+              rate: btcPrice,
+              date: today,
+              source: this.name,
+            });
+          }
+        }
+      } else {
+        // BTC as target currency - convert from base currency
+        for (const targetCurrency of bitcoinTargets) {
+          const btcPrice = data[baseCurrency.toUpperCase()];
+          if (btcPrice) {
+            // Rate to convert FROM base currency TO BTC
+            results.push({
+              from_currency: baseCurrency,
+              to_currency: 'BTC',
+              rate: 1 / btcPrice,
+              date: today,
+              source: this.name,
+            });
+          }
+        }
+      }
+
+      return results;
+    } catch (error) {
+      console.error('Failed to fetch Bitcoin rates from mempool.space:', error);
+      return [];
+    }
+  }
+
+  async fetchHistoricalRate(
+    from: string,
+    to: string,
+    date: string,
+  ): Promise<number | null> {
+    // Only handle Bitcoin rates
+    if (from !== 'BTC' && to !== 'BTC') {
+      return null;
+    }
+
+    try {
+      const targetDate = new Date(date);
+      // Set to noon on the given date
+      targetDate.setHours(12, 0, 0, 0);
+      const timestamp = Math.floor(targetDate.getTime() / 1000);
+
+      let currency: string;
+      let isFromBtc = false;
+
+      if (from === 'BTC') {
+        currency = to;
+        isFromBtc = true;
+      } else {
+        currency = from;
+        isFromBtc = false;
+      }
+
+      const response = await fetch(
+        `${this.baseUrl}/historical-price?currency=${currency.toUpperCase()}&timestamp=${timestamp}`,
+      );
+      const data = await response.json();
+
+      if (data.prices && data.prices.length > 0) {
+        const price = data.prices[0].USD; // Assuming USD price is returned
+
+        if (isFromBtc) {
+          // BTC to target currency
+          return price;
+        } else {
+          // Target currency to BTC
+          return 1 / price;
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error(
+        'Failed to fetch historical Bitcoin rate from mempool.space:',
+        error,
+      );
+      return null;
+    }
+  }
+}
+
 class ExchangeRateService {
   private providers: ExchangeRateProvider[] = [
     new ExchangeRateApiProvider(),
     new CoinGeckoProvider(),
+    new MempoolSpaceProvider(),
   ];
 
   async fetchAndCacheRates(
