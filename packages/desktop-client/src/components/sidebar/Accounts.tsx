@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
@@ -40,7 +39,7 @@ function MultiCurrencyAccount({
   name: string;
   to: string;
   balanceType: 'all' | 'onbudget' | 'offbudget' | 'closed';
-  style?: React.CSSProperties;
+  style?: CSSProperties;
   titleAccount?: boolean;
 }) {
   const { balance, loading } = useMultiCurrencyBalance(balanceType);
