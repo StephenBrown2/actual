@@ -1,8 +1,6 @@
 // @ts-strict-ignore
 import type React from 'react';
-import { useState, useRef } from 'react';
 
-import { Popover } from '@actual-app/components/popover';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
@@ -11,42 +9,28 @@ import { css } from '@emotion/css';
 import * as monthUtils from 'loot-core/shared/months';
 import { type CategoryEntity } from 'loot-core/types/models';
 
-import { BalanceWithCarryover } from '@desktop-client/components/budget/BalanceWithCarryover';
 import { makeAmountGrey } from '@desktop-client/components/budget/util';
-import {
-  CellValue,
-  CellValueText,
-} from '@desktop-client/components/spreadsheet/CellValue';
+import { CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
 import { Field } from '@desktop-client/components/table';
 import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
-import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
-import { type SheetFields } from '@desktop-client/spreadsheet';
-import { trackingBudget } from '@desktop-client/spreadsheet/bindings';
-
-// Create a local TrackingCellValue component similar to the one in TrackingBudgetComponents
-const TrackingCellValue = <FieldName extends SheetFields<'tracking-budget'>>(
-  props: React.ComponentProps<typeof CellValue<'tracking-budget', FieldName>>,
-) => {
-  return <CellValue {...props} />;
-};
 
 type CurrencySpecificTrackingIncomeCategoryMonthProps = {
   category: CategoryEntity;
-  isLast: boolean;
+  _isLast: boolean;
   month: string;
   currency: string;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: (month: string, action: string, arg?: unknown) => void;
+  _onBudgetAction: (month: string, action: string, arg?: unknown) => void;
 };
 
 export function CurrencySpecificTrackingIncomeCategoryMonth({
   category,
-  isLast,
+  _isLast,
   month,
   currency,
   onShowActivity,
-  onBudgetAction,
+  _onBudgetAction,
 }: CurrencySpecificTrackingIncomeCategoryMonthProps) {
   // Get currency-specific amount instead of total amount
   const currencySpecificAmount = useCurrencySpecificAmount(

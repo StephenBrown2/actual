@@ -13,8 +13,6 @@ import { getScheduledAmount } from 'loot-core/shared/schedules';
 import { isPreviewId } from 'loot-core/shared/transactions';
 import { type AccountEntity } from 'loot-core/types/models';
 
-import { AccountBalance } from './AccountBalance';
-
 import { PrivacyFilter } from '@desktop-client/components/PrivacyFilter';
 import {
   CellValue,

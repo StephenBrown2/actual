@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { send } from 'loot-core/platform/client/fetch';
 
@@ -48,7 +48,7 @@ export function useCategoryIncomeTotal(
         );
         setTotal(result);
       })
-      .catch((err: any) => {
+      .catch((err: Error) => {
         console.error('useCategoryIncomeTotal: API call failed:', err);
         setError(err.message || 'Failed to fetch category income total');
         setTotal(null);

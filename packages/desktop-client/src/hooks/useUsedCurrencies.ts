@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { send } from 'loot-core/platform/client/fetch';
 
@@ -31,7 +31,7 @@ export function useUsedCurrencies(month: string): {
         console.log('useUsedCurrencies: API call successful, result:', result);
         setCurrencies(result || []);
       })
-      .catch((err: any) => {
+      .catch((err: Error) => {
         console.error('useUsedCurrencies: API call failed:', err);
         setError(err.message || 'Failed to fetch currencies');
         setCurrencies([]);

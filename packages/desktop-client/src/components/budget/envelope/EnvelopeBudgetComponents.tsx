@@ -116,11 +116,6 @@ function MultiCurrencyIncomeDisplay({
   const { formatMultiCurrency } = useMultiCurrencyFormat();
   const spreadsheet = useSpreadsheet();
 
-  // Get both regular sum-amount and the multi-currency version
-  const regularSumAmount = useEnvelopeSheetValue(
-    envelopeBudget.catSumAmount(categoryId),
-  );
-
   // Use a state to track the multi-currency value
   const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<
     string | null
@@ -132,7 +127,7 @@ function MultiCurrencyIncomeDisplay({
     // Bind to the dynamic field manually using the spreadsheet
     const unbind = spreadsheet.bind(
       'envelope-budget',
-      { name: multiCurrencyFieldName } as any, // Type assertion to bypass strict typing
+      { name: multiCurrencyFieldName } as { name: string }, // Type assertion for dynamic field binding
       result => {
         setMultiCurrencySumAmount(result.value as string);
       },

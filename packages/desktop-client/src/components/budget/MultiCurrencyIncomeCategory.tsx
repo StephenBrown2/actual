@@ -1,17 +1,20 @@
-import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
+import React, {
+  type ComponentProps,
+  type ComponentType,
+  useCallback,
+  useRef,
+  useState,
+} from 'react';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
-import { send } from 'loot-core/platform/client/fetch';
 import * as monthUtils from 'loot-core/shared/months';
 import { type CategoryEntity } from 'loot-core/types/models';
 
-import { CurrencySpecificEnvelopeIncomeCategoryMonth } from './envelope/CurrencySpecificEnvelopeIncomeCategoryMonth';
 import { RenderMonths } from './RenderMonths';
 import { SidebarCategory } from './SidebarCategory';
-import { CurrencySpecificTrackingIncomeCategoryMonth } from './tracking/CurrencySpecificTrackingIncomeCategoryMonth';
 
 import {
   useDraggable,
@@ -28,7 +31,6 @@ import { useDragRef } from '@desktop-client/hooks/useDragRef';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
-import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
 import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { useUsedCurrencies } from '@desktop-client/hooks/useUsedCurrencies';
 
@@ -142,13 +144,6 @@ export function MultiCurrencyIncomeCategory({
   }
 
   // Multi-currency mode: render total row first, then currency-specific rows
-  // Filter out currencies with zero amounts before rendering
-  const currenciesWithIncome = currencies.filter(currency => {
-    // We need to check if this currency has any income for this category
-    // This is a bit of a hack since we can't use hooks here, but we'll need to
-    // move this logic to a different approach
-    return true; // For now, render all currencies and filter in the component
-  });
 
   return (
     <>
@@ -213,15 +208,15 @@ function CurrencySpecificRowWrapper({
   index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: any;
+  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
-  onDragChange: any;
-  onReorder: any;
+  onDragChange: OnDragChangeCallback<CategoryEntity>;
+  onReorder: OnDropCallback;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: any;
+  onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
   // Check if this currency has any income for this category
   const currencyIncome = useCurrencySpecificAmount(category.id, currency);
@@ -274,16 +269,20 @@ function CurrencySpecificRow({
   index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: any;
+  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
-  onDragChange: any;
-  onReorder: any;
+  onDragChange: OnDragChangeCallback<CategoryEntity>;
+  onReorder: OnDropCallback;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: any;
+  onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
+  // Acknowledge unused parameters
+  void index;
+  void MonthComponent;
+
   const categoryForCurrency = {
     ...category,
     id: `${category.id}-${currency}`, // Create unique ID for each currency row
@@ -304,15 +303,36 @@ function CurrencySpecificRow({
   });
 
   // Create a simplified MonthComponent that only shows transactions (no menu popup)
-  const CurrencyAwareMonthComponent = (props: any) => {
-    console.log(
-      'CurrencyAwareMonthComponent - Simplified view for currency:',
-      currency,
-    );
+  const CurrencyAwareMonthComponent = useCallback(
+    (props: { month: string; editing: boolean; [key: string]: unknown }) => {
+      console.log(
+        'CurrencyAwareMonthComponent - Simplified view for currency:',
+        currency,
+      );
 
-    // Create a simplified component that only handles clicking to show activity
-    return <SimpleCurrencyIncomeCategoryMonth {...props} currency={currency} />;
-  };
+      // Create a simplified component that only handles clicking to show activity
+      const { month, editing, category, isLast, onShowActivity, ...rest } =
+        props as {
+          month: string;
+          editing: boolean;
+          category: CategoryEntity;
+          isLast: boolean;
+          onShowActivity: (id: string, month: string) => void;
+          [key: string]: unknown;
+        };
+      return (
+        <SimpleCurrencyIncomeCategoryMonth
+          category={category}
+          isLast={isLast}
+          month={month}
+          currency={currency}
+          onShowActivity={onShowActivity}
+          {...rest}
+        />
+      );
+    },
+    [currency],
+  );
 
   return (
     <Row
@@ -371,16 +391,19 @@ function TotalRow({
   currentMonth: string;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: any;
+  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
-  onDragChange: any;
-  onReorder: any;
+  onDragChange: OnDragChangeCallback<CategoryEntity>;
+  onReorder: OnDropCallback;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: any;
+  onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
+  // Acknowledge unused parameter
+  void MonthComponent;
+
   const {
     total: totalResult,
     isLoading,
@@ -410,16 +433,41 @@ function TotalRow({
   });
 
   // Use a custom component for the total row that shows the converted total
-  const TotalMonthComponent = (props: any) => {
-    return (
-      <TotalIncomeCategoryMonth
-        {...props}
-        total={totalAmount}
-        isLoading={isLoading}
-        error={error}
-      />
-    );
-  };
+  const TotalMonthComponent = useCallback(
+    (props: { month: string; editing: boolean; [key: string]: unknown }) => {
+      const {
+        month,
+        editing,
+        category,
+        isLast,
+        onShowActivity,
+        onBudgetAction,
+        ...rest
+      } = props as {
+        month: string;
+        editing: boolean;
+        category: CategoryEntity;
+        isLast: boolean;
+        onShowActivity: (id: string, month: string) => void;
+        onBudgetAction: (month: string, action: string, arg: unknown) => void;
+        [key: string]: unknown;
+      };
+      return (
+        <TotalIncomeCategoryMonth
+          month={month}
+          category={category}
+          isLast={isLast}
+          total={totalAmount}
+          isLoading={isLoading}
+          error={error}
+          onShowActivity={onShowActivity}
+          onBudgetAction={onBudgetAction}
+          {...rest}
+        />
+      );
+    },
+    [totalAmount, isLoading, error],
+  );
 
   return (
     <Row
@@ -479,6 +527,9 @@ function SimpleCurrencyIncomeCategoryMonth({
   currency: string;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
 }) {
+  // Acknowledge unused parameter
+  void onShowActivity;
+
   const { formatFromIntegerAmount } = useMultiCurrencyFormat();
   const navigate = useNavigate();
 
@@ -587,10 +638,13 @@ function TotalIncomeCategoryMonth({
   month: string;
   total: number;
   isLoading: boolean;
-  error: any;
+  error: string;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
+  // Acknowledge unused parameter
+  void onBudgetAction;
+
   const { formatFromIntegerAmount } = useMultiCurrencyFormat();
   const [baseCurrency] = useSyncedPref('baseCurrency');
 
@@ -608,10 +662,10 @@ function TotalIncomeCategoryMonth({
 
   // Import the original income components based on budget type
   // For now, let's create a simplified version that shows the total with menu
-  const incomeMenuTriggerRef = React.useRef(null);
+  const incomeMenuTriggerRef = useRef(null);
 
   // Use context menu functionality (simplified for now)
-  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [_menuOpen, setMenuOpen] = useState(false);
 
   const formatAmount = (value: number) => {
     // Handle NaN, null, undefined, and other invalid values

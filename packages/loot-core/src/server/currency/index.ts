@@ -1,6 +1,3 @@
-// Import for use in initialization function
-import { exchangeRateService } from './exchange-rates';
-
 export {
   exchangeRateService,
   type ExchangeRateProvider,

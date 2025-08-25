@@ -1,4 +1,4 @@
-import { getCurrency, cryptoCurrencies } from '../../shared/currency';
+import { cryptoCurrencies } from '../../shared/currency';
 import { ExchangeRateEntity } from '../../types/models/currency';
 import * as db from '../db';
 
@@ -140,9 +140,9 @@ class CoinGeckoProvider implements ExchangeRateProvider {
   }
 
   async fetchHistoricalRate(
-    from: string,
-    to: string,
-    date: string,
+    _from: string,
+    _to: string,
+    _date: string,
   ): Promise<number | null> {
     // For historical crypto rates - implement if needed
     return null;
@@ -195,7 +195,7 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
         }
       } else {
         // BTC as target currency - convert from base currency
-        for (const targetCurrency of bitcoinTargets) {
+        for (const _targetCurrency of bitcoinTargets) {
           const btcPrice = data[baseCurrency.toUpperCase()];
           if (btcPrice) {
             // Rate to convert FROM base currency TO BTC
@@ -274,8 +274,8 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
 
 class ExchangeRateService {
   private providers: ExchangeRateProvider[] = [
-    // new ExchangeRateApiProvider(), // Temporarily disabled - requires API key
-    new CoinGeckoProvider(),
+    new ExchangeRateApiProvider(), // requires API key
+    new CoinGeckoProvider(), // requires API key
     new MempoolSpaceProvider(),
   ];
 
@@ -285,7 +285,6 @@ class ExchangeRateService {
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<void> {
-    const today = new Date().toISOString().split('T')[0];
     const timestamp = new Date().toISOString();
 
     for (const provider of this.providers) {
@@ -354,13 +353,13 @@ class ExchangeRateService {
     );
 
     if (cachedRate) {
-      // Check if rate is fresh (less than 1 hour old for fiat, 15 minutes for crypto)
+      // Check if rate is fresh (less than 1 day old for fiat, 15 minutes for crypto)
       const now = new Date();
       const rateTime = new Date(cachedRate.timestamp);
       const ageLimitMs =
         this.isCrypto(fromCurrency) || this.isCrypto(toCurrency)
           ? 15 * 60 * 1000 // 15 minutes for crypto
-          : 60 * 60 * 1000; // 1 hour for fiat
+          : 24 * 60 * 60 * 1000; // 1 day for fiat
 
       if (now.getTime() - rateTime.getTime() < ageLimitMs) {
         return cachedRate.rate;

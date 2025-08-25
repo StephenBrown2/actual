@@ -88,27 +88,36 @@ const cellStyle: CSSProperties = {
 // Component to handle multi-currency income display for tracking budget
 type MultiCurrencyTrackingIncomeDisplayProps = {
   categoryId: string;
-  carryover: Binding<'tracking-budget', 'carryover'>;
-  goal: Binding<'tracking-budget', 'goal'>;
-  budgeted: Binding<'tracking-budget', 'budget'>;
-  longGoal: Binding<'tracking-budget', 'long-goal'>;
+  _carryover: Binding<'tracking-budget', 'carryover'>;
+  _goal: Binding<'tracking-budget', 'goal'>;
+  _budgeted: Binding<'tracking-budget', 'budget'>;
+  _longGoal: Binding<'tracking-budget', 'long-goal'>;
 };
 
 function MultiCurrencyTrackingIncomeDisplay({
   categoryId,
-  carryover,
-  goal,
-  budgeted,
-  longGoal,
+  _carryover,
+  _goal,
+  _budgeted,
+  _longGoal,
 }: MultiCurrencyTrackingIncomeDisplayProps) {
+  // Acknowledge unused parameters
+  void _carryover;
+  void _goal;
+  void _budgeted;
+  void _longGoal;
+
   const { isMultiCurrencyEnabled } = useMultiCurrency();
   const { formatMultiCurrency } = useMultiCurrencyFormat();
   const spreadsheet = useSpreadsheet();
 
   // Get both regular sum-amount and the multi-currency version
-  const regularSumAmount = useTrackingSheetValue(
+  const _regularSumAmount = useTrackingSheetValue(
     trackingBudget.catSumAmount(categoryId),
   );
+
+  // Acknowledge unused variable
+  void _regularSumAmount;
 
   // Use a state to track the multi-currency value
   const [multiCurrencySumAmount, setMultiCurrencySumAmount] = useState<
@@ -121,7 +130,7 @@ function MultiCurrencyTrackingIncomeDisplay({
     // Bind to the dynamic field manually using the spreadsheet
     const unbind = spreadsheet.bind(
       'tracking-budget',
-      { name: multiCurrencyFieldName } as any, // Type assertion to bypass strict typing
+      { name: multiCurrencyFieldName } as { name: string }, // Proper type instead of any
       result => {
         setMultiCurrencySumAmount(result.value as string);
       },
@@ -529,10 +538,10 @@ export const CategoryMonth = memo(function CategoryMonth({
           {category.is_income ? (
             <MultiCurrencyTrackingIncomeDisplay
               categoryId={category.id}
-              carryover={trackingBudget.catCarryover(category.id)}
-              goal={trackingBudget.catGoal(category.id)}
-              budgeted={trackingBudget.catBudgeted(category.id)}
-              longGoal={trackingBudget.catLongGoal(category.id)}
+              _carryover={trackingBudget.catCarryover(category.id)}
+              _goal={trackingBudget.catGoal(category.id)}
+              _budgeted={trackingBudget.catBudgeted(category.id)}
+              _longGoal={trackingBudget.catLongGoal(category.id)}
             />
           ) : (
             <TrackingCellValue
