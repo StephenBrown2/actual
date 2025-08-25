@@ -106,7 +106,7 @@ export function CellValueText<
 
   const customFormatter =
     currency && isFinancial
-      ? (val: any, formatType?: FormatType) => {
+      ? (val: unknown, formatType?: FormatType) => {
           // Handle the financial formatting with specific currency
           if (typeof val === 'number') {
             let formattedValue = formatFromIntegerAmount(val, currency);

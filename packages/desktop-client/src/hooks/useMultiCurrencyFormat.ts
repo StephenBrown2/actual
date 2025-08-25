@@ -1,11 +1,9 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 
 import {
   MonetaryUnit,
   getCurrency,
   getCurrencyList,
-  integerToMonetaryUnit,
-  type Currency,
 } from 'loot-core/shared/currency';
 import { getNumberFormat, type IntegerAmount } from 'loot-core/shared/util';
 
@@ -29,7 +27,7 @@ export function useMultiCurrencyFormat() {
   const { isMultiCurrencyEnabled } = useMultiCurrency();
   const [baseCurrency] = useSyncedPref('baseCurrency');
   const [displayCurrencySymbol] = useSyncedPref('displayCurrencySymbol');
-  const [numberFormatPref] = useSyncedPref('numberFormat');
+  const [_numberFormatPref] = useSyncedPref('numberFormat');
 
   const formatSingleCurrency = useCallback(
     (

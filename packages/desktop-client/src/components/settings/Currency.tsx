@@ -135,12 +135,7 @@ export function CurrencySettings() {
       }
     }
     return selectedCurrencyCode;
-  }, [
-    selectedCurrencyCode,
-    enableMultiCurrency,
-    currencies,
-    setDefaultCurrencyCodePref,
-  ]);
+  }, [selectedCurrencyCode, enableMultiCurrency, setDefaultCurrencyCodePref]);
 
   const symbolPositionOptions = useMemo(() => {
     const selectedCurrency = getCurrency(selectedCurrencyCode);

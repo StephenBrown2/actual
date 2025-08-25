@@ -1,11 +1,7 @@
 import { useState, useCallback, useMemo, type ChangeEvent } from 'react';
 import { Trans } from 'react-i18next';
 
-import {
-  MonetaryUnit,
-  getCurrency,
-  getCurrencyList,
-} from 'loot-core/shared/currency';
+import { MonetaryUnit, getCurrency } from 'loot-core/shared/currency';
 
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 
@@ -34,12 +30,8 @@ export function CurrencyInput({
   showCurrencySelector = true,
   autoFocus = false,
 }: CurrencyInputProps) {
-  const {
-    formatSingleCurrency,
-    parseToIntegerAmount,
-    baseCurrency,
-    getAvailableCurrencies,
-  } = useMultiCurrencyFormat();
+  const { formatSingleCurrency, baseCurrency, getAvailableCurrencies } =
+    useMultiCurrencyFormat();
   const [inputValue, setInputValue] = useState('');
   const [isEditing, setIsEditing] = useState(false);
 
@@ -205,7 +197,7 @@ type MultiCurrencyAllocationProps = {
     allocations: Array<{ currency: string; amount: MonetaryUnit }>,
   ) => void;
   allowedCurrencies?: string[];
-  totalBudgeted?: MonetaryUnit; // In base currency
+  _totalBudgeted?: MonetaryUnit; // In base currency
   disabled?: boolean;
 };
 
@@ -213,11 +205,10 @@ export function MultiCurrencyAllocation({
   allocations,
   onAllocationChange,
   allowedCurrencies,
-  totalBudgeted,
+  _totalBudgeted,
   disabled = false,
 }: MultiCurrencyAllocationProps) {
-  const { formatSingleCurrency, formatMultiCurrency, baseCurrency } =
-    useMultiCurrencyFormat();
+  const { formatMultiCurrency, baseCurrency } = useMultiCurrencyFormat();
   const [showAddCurrency, setShowAddCurrency] = useState(false);
 
   const handleAmountChange = useCallback(

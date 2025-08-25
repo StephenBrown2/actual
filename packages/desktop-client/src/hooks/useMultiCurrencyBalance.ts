@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { send } from 'loot-core/platform/client/fetch';
+import type { ApiHandlers } from 'loot-core/types/api-handlers';
 
 type BalanceType = 'all' | 'onbudget' | 'offbudget' | 'closed';
 
@@ -14,7 +15,11 @@ export function useMultiCurrencyBalance(type: BalanceType) {
     async function fetchBalance() {
       try {
         setLoading(true);
-        let apiEndpoint: string;
+        let apiEndpoint:
+          | 'api/all-accounts-balance'
+          | 'api/onbudget-accounts-balance'
+          | 'api/offbudget-accounts-balance'
+          | 'api/closed-accounts-balance';
 
         switch (type) {
           case 'all':
@@ -36,11 +41,11 @@ export function useMultiCurrencyBalance(type: BalanceType) {
         console.log(
           `DEBUG: Fetching balance for type: ${type}, endpoint: ${apiEndpoint}`,
         );
-        const result = await send(apiEndpoint as any);
+        const result = await send(apiEndpoint as keyof ApiHandlers);
         console.log(`DEBUG: Received balance for ${type}:`, result);
 
         if (mounted) {
-          setBalance(result || 0);
+          setBalance((result as number) || 0);
         }
       } catch (error) {
         console.error(`Error fetching ${type} balance:`, error);

@@ -1,26 +1,21 @@
 // @ts-strict-ignore
-import React, { useRef, type ComponentProps } from 'react';
+import React, { useRef } from 'react';
 
 import { Popover } from '@actual-app/components/popover';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { css } from '@emotion/css';
 
 import * as monthUtils from 'loot-core/shared/months';
 import { type CategoryEntity } from 'loot-core/types/models';
 
 import { IncomeMenu } from './IncomeMenu';
 
-import { BalanceWithCarryover } from '@desktop-client/components/budget/BalanceWithCarryover';
-import { makeAmountGrey } from '@desktop-client/components/budget/util';
 import { CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
 import { Field } from '@desktop-client/components/table';
 import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
 import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
-import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
-import { envelopeBudget } from '@desktop-client/spreadsheet/bindings';
 
 type CurrencySpecificEnvelopeIncomeCategoryMonthProps = {
   category: CategoryEntity;

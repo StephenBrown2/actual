@@ -30,7 +30,7 @@ type SidebarCategoryProps = {
   editing: boolean;
   goalsShown?: boolean;
   style?: CSSProperties;
-  borderColor?: string;
+  _borderColor?: string;
   isLast?: boolean;
   currencyLabel?: string; // Add currency label for multi-currency rows
   onEditName: (id: CategoryEntity['id']) => void;
@@ -49,7 +49,7 @@ export function SidebarCategory({
   editing,
   goalsShown,
   style,
-  borderColor,
+  _borderColor,
   isLast,
   currencyLabel,
   onEditName,

@@ -843,7 +843,7 @@ type TransactionProps = {
   };
   editing: boolean;
   showAccount?: boolean;
-  showCategory?: boolean;
+  _showCategory?: boolean;
   showCurrency?: boolean;
   showBalance?: boolean;
   showCleared?: boolean;
@@ -899,7 +899,7 @@ const Transaction = memo(function Transaction({
   transferAccountsByTransaction,
   editing,
   showAccount,
-  showCategory,
+  _showCategory,
   showCurrency,
   showBalance,
   showCleared,
@@ -940,13 +940,16 @@ const Transaction = memo(function Transaction({
   allowSplitTransaction,
   showHiddenCategories,
 }: TransactionProps) {
+  // Acknowledge unused parameters
+  void _showCategory;
+
   const { t } = useTranslation();
 
   const dispatch = useDispatch();
   const dispatchSelected = useSelectedDispatch();
   const {
     formatFromIntegerAmount,
-    isMultiCurrencyEnabled,
+    isMultiCurrencyEnabled: _isMultiCurrencyEnabled,
     parseToIntegerAmount,
   } = useMultiCurrencyFormat();
   const triggerRef = useRef(null);
@@ -1909,8 +1912,8 @@ function NewTransaction({
   editingTransaction,
   focusedField,
   showAccount,
-  showCategory,
-  showCurrency,
+  showCategory: _showCategory,
+  showCurrency: _showCurrency,
   showBalance,
   showCleared,
   dateFormat,
@@ -2263,7 +2266,7 @@ function TransactionTableInner({
         transferAccountsByTransaction={props.transferAccountsByTransaction}
         subtransactions={childTransactions}
         showAccount={showAccount}
-        showCategory={showCategory}
+        _showCategory={showCategory}
         showCurrency={showCurrency}
         showBalance={showBalances}
         showCleared={showCleared}
