@@ -1291,6 +1291,15 @@ handlers['api/multi-currency-ensure-fields'] = async function ({
   return { success: true };
 };
 
+handlers['api/multi-currency-get-on-budget-currencies'] = async function () {
+  console.log('API: multi-currency-get-on-budget-currencies called');
+  checkFileOpen();
+  const { getOnBudgetAccountCurrencies } = await import('./budget/envelope');
+  const result = await getOnBudgetAccountCurrencies();
+  console.log('API: getOnBudgetAccountCurrencies result:', result);
+  return result;
+};
+
 export function installAPI(serverHandlers: ServerHandlers) {
   const merged = Object.assign({}, serverHandlers, handlers);
   handlers = merged as Handlers;

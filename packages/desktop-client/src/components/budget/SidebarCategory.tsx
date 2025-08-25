@@ -37,6 +37,7 @@ type SidebarCategoryProps = {
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
   onHideNewCategory?: () => void;
+  onToggleMultiCurrency?: (categoryId: string) => void;
 };
 
 export function SidebarCategory({
@@ -55,6 +56,7 @@ export function SidebarCategory({
   onSave,
   onDelete,
   onHideNewCategory,
+  onToggleMultiCurrency,
 }: SidebarCategoryProps) {
   const { t } = useTranslation();
   const [categoryExpandedStatePref] = useGlobalPref('categoryExpandedState');
@@ -79,7 +81,12 @@ export function SidebarCategory({
       ref={triggerRef}
       onContextMenu={handleContextMenu}
     >
-      <TextOneLine data-testid="category-name">
+      <TextOneLine 
+        data-testid="category-name"
+        style={{
+          paddingLeft: currencyLabel && currencyLabel !== 'Total' ? 20 : 0, // Light indentation for currency rows
+        }}
+      >
         {category.name}
         {currencyLabel && (
           <span style={{ color: theme.tableHeaderText, fontWeight: 'normal' }}>
@@ -144,6 +151,7 @@ export function SidebarCategory({
           category={category}
           dragging={dragging}
           goalsShown={goalsShown}
+          onToggleMultiCurrency={onToggleMultiCurrency}
         />
       )}
     </View>
