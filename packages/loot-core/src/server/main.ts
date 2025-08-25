@@ -61,7 +61,7 @@ handlers['make-filters-from-conditions'] = async function ({
   conditions,
   applySpecialCases,
 }) {
-  return rules.conditionsToAQL(conditions, { applySpecialCases });
+  return await rules.conditionsToAQL(conditions, { applySpecialCases });
 };
 
 handlers['query'] = async function (query) {

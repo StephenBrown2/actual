@@ -40,6 +40,7 @@ import {
   CellValueText,
 } from '@desktop-client/components/spreadsheet/CellValue';
 import { useAccounts } from '@desktop-client/hooks/useAccounts';
+import { useAccountBalanceGetters } from '@desktop-client/hooks/useAccountBalanceGetters';
 import { useFailedAccounts } from '@desktop-client/hooks/useFailedAccounts';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
 import { useNavigate } from '@desktop-client/hooks/useNavigate';
@@ -501,6 +502,9 @@ export function AccountsPage() {
 
   const navigate = useNavigate();
 
+  // Use the new multi-currency balance getters
+  const { getAllAccountsBalance, getOnBudgetBalance, getOffBudgetBalance, getClosedAccountsBalance } = useAccountBalanceGetters();
+
   const onOpenAccount = useCallback(
     (account: AccountEntity) => {
       navigate(`/accounts/${account.id}`);
@@ -524,10 +528,10 @@ export function AccountsPage() {
         key={numberFormat + hideFraction}
         accounts={accounts}
         getAccountBalance={bindings.accountBalance}
-        getAllAccountsBalance={bindings.allAccountBalance}
-        getOnBudgetBalance={bindings.onBudgetAccountBalance}
-        getOffBudgetBalance={bindings.offBudgetAccountBalance}
-        getClosedAccountsBalance={bindings.closedAccountBalance}
+        getAllAccountsBalance={getAllAccountsBalance}
+        getOnBudgetBalance={getOnBudgetBalance}
+        getOffBudgetBalance={getOffBudgetBalance}
+        getClosedAccountsBalance={getClosedAccountsBalance}
         onAddAccount={onAddAccount}
         onOpenAccount={onOpenAccount}
         onSync={onSync}

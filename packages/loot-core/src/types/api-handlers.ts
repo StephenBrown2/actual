@@ -108,6 +108,11 @@ export interface ApiHandlers {
     endDate?: string;
   }) => Promise<TransactionEntity[]>;
 
+  'api/transactions-filtered-amount': (arg: {
+    accountId: string;
+    query: string;
+  }) => Promise<number>;
+
   'api/transaction-update': (arg: {
     id;
     fields;

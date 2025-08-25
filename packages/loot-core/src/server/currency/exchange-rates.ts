@@ -274,7 +274,7 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
 
 class ExchangeRateService {
   private providers: ExchangeRateProvider[] = [
-    new ExchangeRateApiProvider(),
+    // new ExchangeRateApiProvider(), // Temporarily disabled - requires API key
     new CoinGeckoProvider(),
     new MempoolSpaceProvider(),
   ];

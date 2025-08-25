@@ -49,6 +49,7 @@ let isDatepickerClick = false;
 const filterFields = [
   'date',
   'account',
+  'account.currency',
   'payee',
   'notes',
   'category',

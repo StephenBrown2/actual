@@ -336,6 +336,17 @@ export function AccountHeader({
             }}
           />
         </View>
+
+        <Balances
+          balanceQuery={balanceQuery}
+          showExtraBalances={showExtraBalances}
+          onToggleExtraBalances={onToggleExtraBalances}
+          account={account}
+          accountId={account?.id}
+          isFiltered={isFiltered}
+          filteredAmount={filteredAmount}
+        />
+
         <Stack
           spacing={2}
           direction="row"

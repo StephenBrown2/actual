@@ -283,7 +283,7 @@ async function findStartDate(schedule) {
       c.field === 'date' ? { ...c, value: currentConfig } : c,
     );
 
-    const { filters, errors } = conditionsToAQL(newConditions, {
+    const { filters, errors } = await conditionsToAQL(newConditions, {
       recurDateBounds: 1,
     });
     if (errors.length > 0) {

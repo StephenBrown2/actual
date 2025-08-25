@@ -507,7 +507,16 @@ class AccountInternal extends PureComponent<
             balances: this.state.showBalances
               ? await this.calculateBalances()
               : null,
-            filteredAmount: await this.getFilteredAmount(),
+            filteredAmount: await (async () => {
+              console.log('DEBUG: About to calculate filteredAmount. accountId:', this.props.accountId);
+              if (this.props.accountId) {
+                // Specific account - use the original logic
+                return await this.getFilteredAmount();
+              } else {
+                // All accounts view - calculate total across all accounts matching the filter
+                return await this.getFilteredAmountAllAccounts();
+              }
+            })(),
           },
           () => {
             if (firstLoad) {
@@ -906,14 +915,63 @@ class AccountInternal extends PureComponent<
   }
 
   getFilteredAmount = async () => {
-    if (!this.paged) {
+    console.log('DEBUG: getFilteredAmount called with:', {
+      paged: !!this.paged,
+      accountId: this.props.accountId,
+      currentQuery: !!this.currentQuery,
+      currentQuerySerialized: this.currentQuery ? JSON.stringify(this.currentQuery.serialize()) : 'null'
+    });
+
+    if (!this.paged || !this.props.accountId || !this.currentQuery) {
+      console.log('DEBUG: getFilteredAmount returning 0 due to missing conditions');
       return 0;
     }
 
-    const { data: amount } = await aqlQuery(
-      this.paged.query.calculate({ $sum: '$amount' }),
-    );
-    return amount;
+    try {
+      console.log('DEBUG: Calling API with:', {
+        accountId: this.props.accountId,
+        query: JSON.stringify(this.currentQuery.serialize())
+      });
+
+      // Use the new API endpoint that handles multi-currency conversion
+      // Send the serialized query as a JSON string
+      const amount = await send('api/transactions-filtered-amount', {
+        accountId: this.props.accountId,
+        query: JSON.stringify(this.currentQuery.serialize()),
+      });
+
+      console.log('DEBUG: API returned amount:', amount);
+      return amount || 0;
+    } catch (error) {
+      console.error('getFilteredAmount error:', error);
+      return 0;
+    }
+  };
+
+  getFilteredAmountAllAccounts = async () => {
+    console.log('DEBUG: getFilteredAmountAllAccounts called');
+
+    if (!this.currentQuery) {
+      console.log('DEBUG: getFilteredAmountAllAccounts returning 0 - no currentQuery');
+      return 0;
+    }
+
+    try {
+      // Simplify: just pass the complete query to the API and let the database handle all filtering
+      const serializedQuery = this.currentQuery.serialize();
+      console.log('DEBUG: Passing complete query to API:', JSON.stringify(serializedQuery, null, 2));
+
+      const amount = await send('api/transactions-filtered-amount', {
+        accountId: undefined, // undefined means all accounts
+        query: JSON.stringify(serializedQuery),
+      });
+
+      console.log('DEBUG: API returned filtered amount for all accounts:', amount, 'formatted:', (amount / 100).toFixed(2));
+      return amount;
+    } catch (error) {
+      console.error('getFilteredAmountAllAccounts error:', error);
+      return 0;
+    }
   };
 
   isNew = (id: TransactionEntity['id']) => {
@@ -1492,6 +1550,8 @@ class AccountInternal extends PureComponent<
   };
 
   applyFilters = async (conditions: ConditionEntity[]) => {
+    console.log('DEBUG: applyFilters called with conditions:', conditions);
+
     if (conditions.length > 0) {
       const filteredCustomQueryFilters: Partial<RuleConditionEntity>[] =
         conditions.filter(cond => !isTransactionFilterEntity(cond));
@@ -1512,11 +1572,13 @@ class AccountInternal extends PureComponent<
         [conditionsOpKey]: [...queryFilters, ...customQueryFilters],
       });
 
+      console.log('DEBUG: Setting filterConditions to:', conditions);
       this.setState(
         {
           filterConditions: conditions,
         },
         () => {
+          console.log('DEBUG: Calling updateQuery with currentQuery:', this.currentQuery);
           this.updateQuery(this.currentQuery, true);
         },
       );
@@ -1546,6 +1608,7 @@ class AccountInternal extends PureComponent<
   ) => {
     const filterConditions = this.state.filterConditions;
     const isFiltered = filterConditions.length > 0;
+    console.log('DEBUG: applySort - filterConditions.length:', filterConditions.length, 'isFiltered:', isFiltered);
     const sortField = getField(!field ? this.state.sort?.field : field);
     const sortAscDesc = !ascDesc ? this.state.sort?.ascDesc : ascDesc;
     const sortPrevField = getField(

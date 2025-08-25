@@ -112,11 +112,46 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
       safeNumber(number(toBudget) + number(buffered)),
   });
 
-  // Alias the group income total to `total-income`
+  // Multi-currency aware group income total for `total-income`
+  // Sums all income category amounts by currency, converts to base, and sums
   sheet.get().createDynamic(sheetName, 'total-income', {
     initialValue: 0,
-    dependencies: [`group-sum-amount-${incomeGroup.id}`],
-    run: amount => amount,
+    dependencies: incomeCategories.map(cat => `sum-amount-by-currency-${cat.id}`),
+    run: async (...currencyJsons) => {
+      // currencyJsons: each is a JSON string { [currency]: amount }
+      const { currencyConverter } = await import('../currency');
+      const { getBaseCurrency } = await import('../currency/prefs');
+      const baseCurrency = await getBaseCurrency();
+      let total = 0;
+      for (const json of currencyJsons) {
+        if (!json) continue;
+        let currencyAmounts;
+        try {
+          currencyAmounts = JSON.parse(String(json));
+        } catch (e) {
+          continue;
+        }
+        for (const [currency, amount] of Object.entries(currencyAmounts)) {
+          if (currency === baseCurrency) {
+            total += Number(amount);
+          } else {
+            // Convert to base currency using currencyConverter
+            try {
+              const result = await currencyConverter.convertIntegerAmount(Number(amount), currency, baseCurrency);
+              if (result && typeof result.convertedAmount === 'number') {
+                total += result.convertedAmount;
+              } else {
+                // fallback: add as-is
+                total += Number(amount);
+              }
+            } catch (e) {
+              total += Number(amount);
+            }
+          }
+        }
+      }
+      return total;
+    },
   });
 
   sheet.get().createDynamic(sheetName, 'available-funds', {

@@ -136,6 +136,7 @@ type TransactionHeaderProps = {
   hasSelected: boolean;
   showAccount: boolean;
   showCategory: boolean;
+  showCurrency: boolean;
   showBalance: boolean;
   showCleared: boolean;
   scrollWidth: number;
@@ -150,6 +151,7 @@ const TransactionHeader = memo(
     hasSelected,
     showAccount,
     showCategory,
+    showCurrency,
     showBalance,
     showCleared,
     scrollWidth,
@@ -271,6 +273,15 @@ const TransactionHeader = memo(
                 selectAscDesc(field, ascDesc, 'category', 'asc'),
               )
             }
+          />
+        )}
+        {showCurrency && (
+          <HeaderCell
+            value={t('Currency')}
+            width={80}
+            alignItems="flex"
+            marginLeft={-5}
+            id="currency"
           />
         )}
         <HeaderCell
@@ -824,6 +835,8 @@ type TransactionProps = {
   };
   editing: boolean;
   showAccount?: boolean;
+  showCategory?: boolean;
+  showCurrency?: boolean;
   showBalance?: boolean;
   showCleared?: boolean;
   showZeroInDeposit?: boolean;
@@ -878,6 +891,8 @@ const Transaction = memo(function Transaction({
   transferAccountsByTransaction,
   editing,
   showAccount,
+  showCategory,
+  showCurrency,
   showBalance,
   showCleared,
   showZeroInDeposit,
@@ -1600,6 +1615,24 @@ const Transaction = memo(function Transaction({
         </CustomCell>
       )}
 
+      {showCurrency && (
+        <CustomCell
+          /* Currency field - display account currency */
+          name="currency"
+          width={80}
+          textAlign="center"
+          value={account?.currency || 'USD'}
+          formatter={value => value}
+          valueStyle={{
+            textAlign: 'center',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            color: theme.pageTextSubdued,
+            fontWeight: 300,
+          }}
+        />
+      )}
+
       <InputCell
         /* Debit field for all transactions */
         type="input"
@@ -1804,6 +1837,8 @@ type NewTransactionProps = {
   onSplit: (id: TransactionEntity['id']) => void;
   payees: PayeeEntity[];
   showAccount?: boolean;
+  showCategory?: boolean;
+  showCurrency?: boolean;
   showBalance?: boolean;
   balance?: number | null;
   showCleared?: boolean;
@@ -1822,6 +1857,8 @@ function NewTransaction({
   editingTransaction,
   focusedField,
   showAccount,
+  showCategory,
+  showCurrency,
   showBalance,
   showCleared,
   dateFormat,
@@ -1982,6 +2019,7 @@ type TransactionTableInnerProps = {
   showCleared: boolean;
   showAccount: boolean;
   showCategory: boolean;
+  showCurrency: boolean;
   currentAccountId: AccountEntity['id'];
   currentCategoryId: CategoryEntity['id'];
   isAdding: boolean;
@@ -2110,6 +2148,8 @@ function TransactionTableInner({
       payees,
       showCleared,
       showAccount,
+      showCategory,
+      showCurrency,
       showBalances,
       balances,
       hideFraction,
@@ -2159,6 +2199,8 @@ function TransactionTableInner({
         transferAccountsByTransaction={props.transferAccountsByTransaction}
         subtransactions={childTransactions}
         showAccount={showAccount}
+        showCategory={showCategory}
+        showCurrency={showCurrency}
         showBalance={showBalances}
         showCleared={showCleared}
         selected={selected}
@@ -2227,6 +2269,7 @@ function TransactionTableInner({
           hasSelected={props.selectedItems.size > 0}
           showAccount={props.showAccount}
           showCategory={props.showCategory}
+          showCurrency={props.showCurrency}
           showBalance={props.showBalances}
           showCleared={props.showCleared}
           scrollWidth={scrollWidth}
@@ -2253,6 +2296,8 @@ function TransactionTableInner({
               categoryGroups={props.categoryGroups}
               payees={props.payees || []}
               showAccount={props.showAccount}
+              showCategory={props.showCategory}
+              showCurrency={props.showCurrency}
               showBalance={props.showBalances}
               showCleared={props.showCleared}
               dateFormat={dateFormat}
@@ -2334,6 +2379,7 @@ export type TransactionTableProps = {
   showCleared: boolean;
   showAccount: boolean;
   showCategory: boolean;
+  showCurrency: boolean;
   currentAccountId: AccountEntity['id'];
   currentCategoryId: CategoryEntity['id'];
   isAdding: boolean;

@@ -33,6 +33,7 @@ export type RuleConditionOp =
 
 export type FieldValueTypes = {
   account: string;
+  'account.currency': string;
   amount: number;
   category: string;
   date: string | RecurConfig;
@@ -82,6 +83,16 @@ export type RuleConditionEntity =
       | 'matches'
       | 'onBudget'
       | 'offBudget'
+    >
+  | BaseConditionEntity<
+      'account.currency',
+      | 'is'
+      | 'isNot'
+      | 'oneOf'
+      | 'notOneOf'
+      | 'contains'
+      | 'doesNotContain'
+      | 'matches'
     >
   | BaseConditionEntity<
       'category',

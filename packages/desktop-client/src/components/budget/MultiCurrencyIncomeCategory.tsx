@@ -1,4 +1,4 @@
-import React, { useMemo, type ComponentProps } from 'react';
+import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
 
 import { type CategoryEntity } from 'loot-core/types/models';
 import * as monthUtils from 'loot-core/shared/months';
@@ -25,9 +25,12 @@ import { useUsedCurrencies } from '@desktop-client/hooks/useUsedCurrencies';
 import { useCategoryIncomeTotal } from '@desktop-client/hooks/useCategoryIncomeTotal';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { send } from 'loot-core/platform/client/fetch';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
+import { useNavigate } from '@desktop-client/hooks/useNavigate';
 
 type MultiCurrencyIncomeCategoryProps = {
   category: CategoryEntity;
@@ -135,7 +138,14 @@ export function MultiCurrencyIncomeCategory({
   }
 
   // Multi-currency mode: render total row first, then currency-specific rows
-  // Create individual components for each currency to avoid hooks in loops
+  // Filter out currencies with zero amounts before rendering
+  const currenciesWithIncome = currencies.filter(currency => {
+    // We need to check if this currency has any income for this category
+    // This is a bit of a hack since we can't use hooks here, but we'll need to
+    // move this logic to a different approach
+    return true; // For now, render all currencies and filter in the component
+  });
+
   return (
     <>
       <TotalRow
@@ -155,7 +165,7 @@ export function MultiCurrencyIncomeCategory({
         onBudgetAction={onBudgetAction}
       />
       {currencies.map((currency, index) => (
-        <CurrencySpecificRow
+        <CurrencySpecificRowWrapper
           key={`${category.id}-${currency}`}
           category={category}
           currency={currency}
@@ -174,6 +184,67 @@ export function MultiCurrencyIncomeCategory({
         />
       ))}
     </>
+  );
+}
+
+// Wrapper component that handles the zero-value filtering
+function CurrencySpecificRowWrapper({
+  category,
+  currency,
+  index,
+  isLast,
+  editingCell,
+  MonthComponent,
+  onEditName,
+  onEditMonth,
+  onSave,
+  onDelete,
+  onDragChange,
+  onReorder,
+  onShowActivity,
+  onBudgetAction,
+}: {
+  category: CategoryEntity;
+  currency: string;
+  index: number;
+  isLast: boolean;
+  editingCell: { id: CategoryEntity['id']; cell: string } | null;
+  MonthComponent: any;
+  onEditName: (id: CategoryEntity['id']) => void;
+  onEditMonth: (id: CategoryEntity['id'], month: string) => void;
+  onSave: (category: CategoryEntity) => void;
+  onDelete: (id: CategoryEntity['id']) => Promise<void>;
+  onDragChange: any;
+  onReorder: any;
+  onShowActivity: (id: CategoryEntity['id'], month: string) => void;
+  onBudgetAction: any;
+}) {
+  // Check if this currency has any income for this category
+  const currencyIncome = useCurrencySpecificAmount(category.id, currency);
+
+  // If no income, don't render anything
+  if (currencyIncome === 0) {
+    return null;
+  }
+
+  // Otherwise, render the actual row component
+  return (
+    <CurrencySpecificRow
+      category={category}
+      currency={currency}
+      index={index}
+      isLast={isLast}
+      editingCell={editingCell}
+      MonthComponent={MonthComponent}
+      onEditName={onEditName}
+      onEditMonth={onEditMonth}
+      onSave={onSave}
+      onDelete={onDelete}
+      onDragChange={onDragChange}
+      onReorder={onReorder}
+      onShowActivity={onShowActivity}
+      onBudgetAction={onBudgetAction}
+    />
   );
 }
 
@@ -228,14 +299,13 @@ function CurrencySpecificRow({
     onDrop: onReorder,
   });
 
-  // Create a MonthComponent that's currency-aware
+  // Create a simplified MonthComponent that only shows transactions (no menu popup)
   const CurrencyAwareMonthComponent = (props: any) => {
-    // For now, let's assume envelope budget and see if we can detect tracking later
-    // We'll try envelope first, then tracking if it fails
-    console.log('CurrencyAwareMonthComponent - Using envelope components for currency:', currency);
+    console.log('CurrencyAwareMonthComponent - Simplified view for currency:', currency);
 
+    // Create a simplified component that only handles clicking to show activity
     return (
-      <CurrencySpecificEnvelopeIncomeCategoryMonth
+      <SimpleCurrencyIncomeCategoryMonth
         {...props}
         currency={currency}
       />
@@ -255,12 +325,7 @@ function CurrencySpecificRow({
         innerRef={handleCurrencyDragRef}
         category={category}
         isLast={isLast}
-        editing={
-          editingCell &&
-          editingCell.cell === 'name' &&
-          editingCell.id === category.id &&
-          index === 0 // Only allow editing on the first currency row
-        }
+        editing={false} // Never allow editing currency-specific rows
         onEditName={onEditName}
         onSave={onSave}
         onDelete={onDelete}
@@ -268,14 +333,7 @@ function CurrencySpecificRow({
       />
       <RenderMonths
         component={CurrencyAwareMonthComponent}
-        editingMonth={
-          editingCell &&
-          editingCell.id === category.id &&
-          typeof editingCell.cell === 'string' &&
-          index === 0 // Only allow editing on the first currency row
-            ? editingCell.cell
-            : undefined
-        }
+        editingMonth={undefined} // Never allow editing currency-specific rows
         args={{
           category: category,
           onEdit: onEditMonth,
@@ -319,7 +377,10 @@ function TotalRow({
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onBudgetAction: any;
 }) {
-  const { total, isLoading, error } = useCategoryIncomeTotal(currentMonth, category.id);
+  const { total: totalResult, isLoading, error } = useCategoryIncomeTotal(currentMonth, category.id);
+
+  // Extract the actual amount from the result
+  const totalAmount = totalResult?.amount || 0;
 
   const categoryForTotal = {
     ...category,
@@ -340,14 +401,12 @@ function TotalRow({
     onDrop: onReorder,
   });
 
-  // Create a MonthComponent that displays the total
+  // Use a custom component for the total row that shows the converted total
   const TotalMonthComponent = (props: any) => {
-    console.log('TotalMonthComponent - Displaying total for base currency');
-
     return (
       <TotalIncomeCategoryMonth
         {...props}
-        total={total}
+        total={totalAmount}
         isLoading={isLoading}
         error={error}
       />
@@ -367,7 +426,11 @@ function TotalRow({
         innerRef={handleTotalDragRef}
         category={category}
         isLast={isLast}
-        editing={false} // Never allow editing the total row
+        editing={
+          editingCell &&
+          editingCell.cell === 'name' &&
+          editingCell.id === category.id
+        }
         onEditName={onEditName}
         onSave={onSave}
         onDelete={onDelete}
@@ -375,59 +438,52 @@ function TotalRow({
       />
       <RenderMonths
         component={TotalMonthComponent}
-        editingMonth={undefined} // Never allow editing the total row
+        editingMonth={
+          editingCell && editingCell.id === category.id && editingCell.cell
+        }
         args={{
           category: category,
           onEdit: onEditMonth,
           isLast: isLast,
           onShowActivity,
           onBudgetAction,
-          total,
-          isLoading,
-          error,
         }}
       />
     </Row>
   );
 }
 
-// Component to display the total amount in base currency
-function TotalIncomeCategoryMonth({
+// Simplified component for currency-specific rows that only shows click-to-view transactions
+function SimpleCurrencyIncomeCategoryMonth({
   category,
   isLast,
   month,
-  total,
-  isLoading,
-  error,
+  currency,
   onShowActivity,
-  onBudgetAction,
 }: {
   category: CategoryEntity;
   isLast: boolean;
   month: string;
-  total: { amount: number; baseCurrency: string } | null;
-  isLoading: boolean;
-  error: string;
+  currency: string;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: any;
 }) {
   const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+  const navigate = useNavigate();
 
-  console.log('TotalIncomeCategoryMonth - Values:', {
+  // Get the actual currency-specific amount from the spreadsheet system
+  const income = useCurrencySpecificAmount(category.id, currency);
+
+  console.log('SimpleCurrencyIncomeCategoryMonth - Values:', {
     categoryId: category.id,
-    total,
-    isLoading,
-    error,
+    currency,
+    income,
+    month
   });
 
-  // Format the total amount
-  const formatAmount = (value: number | null | undefined, currency: string) => {
-    if (isLoading) return 'Loading...';
-    if (error) return 'Error';
-    if (value == null) return formatFromIntegerAmount(0, currency);
-
+  // Format the amount in the specific currency
+  const formatAmount = (value: number) => {
     const formatted = formatFromIntegerAmount(value, currency);
-    console.log('TotalIncomeCategoryMonth - Formatting amount:', {
+    console.log('SimpleCurrencyIncomeCategoryMonth - Formatting amount:', {
       integerValue: value,
       currency,
       formatted: formatted
@@ -435,7 +491,32 @@ function TotalIncomeCategoryMonth({
     return formatted;
   };
 
-  // Match the structure of regular IncomeCategoryMonth - single field with single value
+  // Create a currency-aware activity handler
+  const handleShowCurrencyActivity = () => {
+    // Navigate to accounts with filter conditions for category, date, and account currency
+    const filterConditions = [
+      { field: 'category', op: 'is', value: category.id, type: 'id' },
+      {
+        field: 'date',
+        op: 'is',
+        value: month,
+        options: { month: true },
+        type: 'date',
+      },
+      // Filter by account currency
+      { field: 'account.currency', op: 'is', value: currency, type: 'string' },
+    ];
+
+    navigate('/accounts', {
+      state: {
+        goBack: true,
+        filterConditions,
+        categoryId: category.id,
+      },
+    });
+  };
+
+  // Simple display - just the amount with click to view transactions
   return (
     <View style={{ flex: 1 }}>
       <Field
@@ -460,19 +541,130 @@ function TotalIncomeCategoryMonth({
             position: 'relative',
             paddingRight: styles.monthRightPadding,
           }}
-          onClick={() => onShowActivity(category.id, month)}
+          onClick={handleShowCurrencyActivity} // Use currency-aware handler
         >
           <CellValueText
-            name="total-received"
-            value={total?.amount || 0}
-            formatter={(value: number) => formatAmount(value, total?.baseCurrency || 'USD')}
+            name="currency-received"
+            value={income}
+            formatter={formatAmount}
             type="financial"
             style={{
-              fontWeight: 'bold',
-              color: '#059669', // Green color for income totals
+              color: '#6b7280', // Gray color for currency-specific amounts
               cursor: 'pointer',
             }}
           />
+        </View>
+      </Field>
+    </View>
+  );
+}
+
+// Total row component that shows the converted total with full menu functionality
+function TotalIncomeCategoryMonth({
+  category,
+  isLast,
+  month,
+  total,
+  isLoading,
+  error,
+  onShowActivity,
+  onBudgetAction,
+}: {
+  category: CategoryEntity;
+  isLast: boolean;
+  month: string;
+  total: number;
+  isLoading: boolean;
+  error: any;
+  onShowActivity: (id: CategoryEntity['id'], month: string) => void;
+  onBudgetAction: (month: string, action: string, arg: unknown) => void;
+}) {
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+  const [baseCurrency] = useSyncedPref('baseCurrency');
+
+  console.log('TotalIncomeCategoryMonth - Values:', {
+    categoryId: category.id,
+    total,
+    isLoading,
+    error,
+    month,
+    baseCurrency
+  });
+
+  // For the total row, we want full functionality like the original income component
+  // but we display the converted total amount instead of the raw spreadsheet value
+
+  // Import the original income components based on budget type
+  // For now, let's create a simplified version that shows the total with menu
+  const incomeMenuTriggerRef = React.useRef(null);
+
+  // Use context menu functionality (simplified for now)
+  const [menuOpen, setMenuOpen] = React.useState(false);
+
+  const formatAmount = (value: number) => {
+    // Handle NaN, null, undefined, and other invalid values
+    const safeValue = typeof value === 'number' && !isNaN(value) ? value : 0;
+
+    // Format in the default currency since this is the converted total
+    const formatted = formatFromIntegerAmount(safeValue, baseCurrency || 'USD');
+    console.log('TotalIncomeCategoryMonth - Formatting total:', {
+      originalValue: value,
+      safeValue,
+      baseCurrency,
+      formatted: formatted
+    });
+    return formatted;
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Field
+        name="received"
+        width="flex"
+        truncate={false}
+        ref={incomeMenuTriggerRef}
+        style={{
+          textAlign: 'right',
+          ...(isLast && { borderBottomWidth: 0 }),
+          backgroundColor: monthUtils.isCurrentMonth(month)
+            ? theme.budgetCurrentMonth
+            : theme.budgetOtherMonth,
+        }}
+      >
+        <View
+          name="received"
+          style={{
+            display: 'flex',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            position: 'relative',
+            paddingRight: styles.monthRightPadding,
+          }}
+        >
+          <span
+            onClick={() => {
+              // Call onShowActivity to show filtered transactions for this category
+              onShowActivity(category.id, month);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenuOpen(true);
+            }}
+            style={{ cursor: 'pointer' }}
+          >
+            <CellValueText
+              name="total-received"
+              value={isLoading ? 0 : (typeof total === 'number' && !isNaN(total) ? total : 0)}
+              formatter={formatAmount}
+              type="financial"
+              style={{
+                fontWeight: (typeof total === 'number' && !isNaN(total) && total !== 0) ? 600 : 400,
+                cursor: 'pointer',
+              }}
+            />
+          </span>
+          {/* TODO: Add proper menu popup here when menuOpen is true */}
         </View>
       </Field>
     </View>

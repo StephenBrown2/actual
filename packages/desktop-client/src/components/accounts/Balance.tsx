@@ -21,9 +21,11 @@ import {
 import { AccountBalance } from '@desktop-client/components/accounts/AccountBalance';
 import { useCachedSchedules } from '@desktop-client/hooks/useCachedSchedules';
 import { useFormat } from '@desktop-client/hooks/useFormat';
+import { useMultiCurrencyBalance } from '@desktop-client/hooks/useMultiCurrencyBalance';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useSelectedItems } from '@desktop-client/hooks/useSelected';
 import { useSheetValue } from '@desktop-client/hooks/useSheetValue';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import { type Binding } from '@desktop-client/spreadsheet';
 
 type DetailedBalanceProps = {
@@ -63,6 +65,101 @@ function DetailedBalance({
         </Text>
       </PrivacyFilter>
     </Text>
+  );
+}
+
+// Multi-currency aware balance display component
+type MultiCurrencyBalanceDisplayProps = {
+  accountId?: string;
+  balanceQuery: { name: `balance-query-${string}`; query: Query };
+  account?: AccountEntity;
+};
+
+function MultiCurrencyBalanceDisplay({
+  accountId,
+  balanceQuery,
+  account,
+}: MultiCurrencyBalanceDisplayProps) {
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+  const [baseCurrency] = useSyncedPref('baseCurrency');
+
+  // Check if this is "All accounts" view (no specific accountId)
+  const isAllAccounts = !accountId;
+
+  // Use multi-currency API for "All accounts", regular CellValue for individual accounts
+  const { balance: multiCurrencyBalance, loading } = useMultiCurrencyBalance('all');
+
+  if (isAllAccounts && !loading) {
+    // For "All accounts", use our multi-currency converted balance
+    const value = multiCurrencyBalance;
+    const currency = baseCurrency || 'USD';
+
+    // Format the value using the multi-currency formatter
+    const formattedValue = formatFromIntegerAmount(value, currency);
+
+    return (
+      <Text
+        style={{
+          fontSize: 22,
+          fontWeight: 400,
+          color:
+            value < 0
+              ? theme.errorText
+              : value > 0
+                ? theme.noticeTextLight
+                : theme.pageTextSubdued,
+        }}
+      >
+        {formattedValue}
+      </Text>
+    );
+  }
+
+  if (isAllAccounts && loading) {
+    // Show loading state for "All accounts"
+    return (
+      <Text
+        style={{
+          fontSize: 22,
+          fontWeight: 400,
+          color: theme.pageTextSubdued,
+        }}
+      >
+        ...
+      </Text>
+    );
+  }
+
+  // For individual accounts, use the original CellValue with spreadsheet binding
+  return (
+    <CellValue
+      binding={
+        { ...balanceQuery, value: 0 } as Binding<
+          'balance',
+          `balance-query-${string}`
+        >
+      }
+      type="financial"
+      currency={account?.currency}
+    >
+      {({ value, currency, ...props }) => (
+        <CellValueText
+          {...props}
+          value={value}
+          currency={currency}
+          style={{
+            fontSize: 22,
+            fontWeight: 400,
+            color:
+              value < 0
+                ? theme.errorText
+                : value > 0
+                  ? theme.noticeTextLight
+                  : theme.pageTextSubdued,
+          }}
+        />
+      )}
+    </CellValue>
   );
 }
 
@@ -192,6 +289,7 @@ type BalancesProps = {
   showExtraBalances: boolean;
   onToggleExtraBalances: () => void;
   account?: AccountEntity;
+  accountId?: string;
   isFiltered: boolean;
   filteredAmount?: number | null;
 };
@@ -201,6 +299,7 @@ export function Balances({
   showExtraBalances,
   onToggleExtraBalances,
   account,
+  accountId,
   isFiltered,
   filteredAmount,
 }: BalancesProps) {
@@ -229,34 +328,11 @@ export function Balances({
           paddingBottom: 1,
         }}
       >
-        <CellValue
-          binding={
-            { ...balanceQuery, value: 0 } as Binding<
-              'balance',
-              `balance-query-${string}`
-            >
-          }
-          type="financial"
-          currency={account?.currency}
-        >
-          {({ value, currency, ...props }) => (
-            <CellValueText
-              {...props}
-              value={value}
-              currency={currency}
-              style={{
-                fontSize: 22,
-                fontWeight: 400,
-                color:
-                  value < 0
-                    ? theme.errorText
-                    : value > 0
-                      ? theme.noticeTextLight
-                      : theme.pageTextSubdued,
-              }}
-            />
-          )}
-        </CellValue>
+        <MultiCurrencyBalanceDisplay
+          accountId={accountId}
+          balanceQuery={balanceQuery}
+          account={account}
+        />
 
         <SvgArrowButtonRight1
           style={{
