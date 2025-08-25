@@ -67,7 +67,7 @@ export async function createCategory(
   // Since the spreadsheet system doesn't support dynamic string fields,
   // we'll compute this value and set it directly
   const computeCurrencyAmounts = async () => {
-    // Get the user's default currency
+    // Get the user's default currency and compute grouped amounts
     const { getDefaultCurrency } = await import('../currency/prefs');
     const defaultCurrency = await getDefaultCurrency();
 
@@ -90,8 +90,9 @@ export async function createCategory(
     // Convert to JSON object { currency: amount }
     const currencyAmounts: Record<string, number> = {};
     rows.forEach(row => {
-      if (row.currency && row.amount !== 0) {
-        currencyAmounts[row.currency] = row.amount;
+      if (row.currency) {
+        // include zeros as 0 to ensure stable keys
+        currencyAmounts[row.currency] = row.amount || 0;
       }
     });
 
@@ -273,7 +274,7 @@ function updateCurrencySpecificFields(categoryId, sheetName) {
   }
 }
 
-function handleAccountChange(months, oldValue, newValue) {
+async function handleAccountChange(months, oldValue, newValue) {
   if (!oldValue || oldValue.offbudget !== newValue.offbudget) {
     const rows = db.runQuery<Pick<db.DbTransaction, 'category'>>(
       `
@@ -408,16 +409,21 @@ function handleBudgetChange(budget) {
   }
 }
 
-export function triggerBudgetChanges(oldValues, newValues) {
+export async function triggerBudgetChanges(oldValues, newValues) {
   const { createdMonths = new Set() } = sheet.get().meta();
   const budgetType = getBudgetType();
   sheet.startTransaction();
 
   try {
-    newValues.forEach((items, table) => {
+    for (const [table, items] of newValues) {
       const old = oldValues.get(table);
+      type RowValue = { id: string };
+      const iterator: Iterable<RowValue> =
+        items instanceof Map
+          ? (items.values() as Iterable<RowValue>)
+          : (items as RowValue[]);
 
-      items.forEach(newValue => {
+      for (const newValue of iterator) {
         const oldValue = old && old.get(newValue.id);
 
         if (table === 'zero_budget_months') {
@@ -472,19 +478,19 @@ export function triggerBudgetChanges(oldValues, newValues) {
             report.handleCategoryGroupChange(createdMonths, oldValue, newValue);
           }
         } else if (table === 'accounts') {
-          handleAccountChange(createdMonths, oldValue, newValue);
+          await handleAccountChange(createdMonths, oldValue, newValue);
 
           // Additional envelope-specific account handling
           if (budgetType === 'envelope') {
-            envelopeBudget.handleAccountChange(
+            await envelopeBudget.handleAccountChange(
               createdMonths,
               oldValue,
               newValue,
             );
           }
         }
-      });
-    });
+      }
+    }
   } finally {
     sheet.endTransaction();
   }

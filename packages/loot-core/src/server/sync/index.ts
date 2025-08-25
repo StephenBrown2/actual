@@ -398,7 +398,7 @@ export const applyMessages = sequential(async (messages: Message[]) => {
   if (sheet.get()) {
     // Need to clean up these APIs and make them consistent
     sheet.startTransaction();
-    triggerBudgetChanges(oldData, newData);
+    await triggerBudgetChanges(oldData, newData);
     sheet.get().triggerDatabaseChanges(oldData, newData);
     sheet.endTransaction();
 
