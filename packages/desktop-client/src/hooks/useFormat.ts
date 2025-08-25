@@ -175,7 +175,7 @@ export function useFormat(): UseFormatResult {
         if (type === 'financial-no-decimals' || hideFractionPref === 'true') {
           displayDecimalPlaces = 0;
         } else {
-          displayDecimalPlaces = activeCurrency.decimalPlaces;
+          displayDecimalPlaces = activeCurrency.decimalDigits;
         }
       }
 
@@ -188,14 +188,14 @@ export function useFormat(): UseFormatResult {
         value,
         type,
         intlFormatter,
-        activeCurrency.decimalPlaces,
+        activeCurrency.decimalDigits,
       );
 
       let styledValue = formattedString;
-      if (isFinancialType && activeCurrency && activeCurrency.code !== '') {
+      if (isFinancialType && activeCurrency && activeCurrency.isoCode !== '') {
         styledValue = applyCurrencyStyling(
           formattedString,
-          activeCurrency.symbol,
+          activeCurrency.currencySymbol,
         );
       }
 
@@ -217,20 +217,20 @@ export function useFormat(): UseFormatResult {
   );
 
   const toAmount = useCallback(
-    (value: number) => integerToAmount(value, activeCurrency.decimalPlaces),
-    [activeCurrency.decimalPlaces],
+    (value: number) => integerToAmount(value, activeCurrency.decimalDigits),
+    [activeCurrency.decimalDigits],
   );
 
   const fromAmount = useCallback(
-    (value: number) => amountToInteger(value, activeCurrency.decimalPlaces),
-    [activeCurrency.decimalPlaces],
+    (value: number) => amountToInteger(value, activeCurrency.decimalDigits),
+    [activeCurrency.decimalDigits],
   );
 
   const forEdit = useCallback(
     (value: IntegerAmount) => {
       const amount = toAmount(value);
       const decimalPlaces =
-        hideFractionPref === 'true' ? 0 : activeCurrency.decimalPlaces;
+        hideFractionPref === 'true' ? 0 : activeCurrency.decimalDigits;
       const editFormatter = getNumberFormat({
         format: numberFormatConfig.format,
         decimalPlaces,
@@ -240,7 +240,7 @@ export function useFormat(): UseFormatResult {
     [
       toAmount,
       hideFractionPref,
-      activeCurrency.decimalPlaces,
+      activeCurrency.decimalDigits,
       numberFormatConfig.format,
     ],
   );

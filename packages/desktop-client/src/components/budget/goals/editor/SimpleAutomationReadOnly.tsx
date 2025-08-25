@@ -18,7 +18,7 @@ export const SimpleAutomationReadOnly = ({
       Budget{' '}
       {{
         monthly: format(
-          amountToInteger(template.monthly ?? 0, format.currency.decimalPlaces),
+          amountToInteger(template.monthly ?? 0, format.currency.decimalDigits),
           'financial',
         ),
       }}{' '}

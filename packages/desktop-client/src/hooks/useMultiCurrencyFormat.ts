@@ -99,11 +99,11 @@ export function useMultiCurrencyFormat() {
             baseCurrencyItem.currency,
             options,
           );
-          return `${others.join(', ')}: ${basePart}`;
+          return `${others.join(' | ')}: ${basePart}`;
         }
       }
 
-      return formatted.join(', ');
+      return formatted.join(' | ');
     },
     [formatSingleCurrency],
   );
@@ -138,7 +138,7 @@ export function useMultiCurrencyFormat() {
   const getCurrencySymbol = useCallback((currencyCode: string): string => {
     try {
       const currency = getCurrency(currencyCode);
-      return currency.symbol;
+      return currency.currencySymbol;
     } catch {
       return currencyCode;
     }

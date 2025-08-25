@@ -19,6 +19,7 @@ type TotalsListProps = {
 
 export function TotalsList({ prevMonthName, style }: TotalsListProps) {
   const format = useFormat();
+
   return (
     <View
       style={{

@@ -97,7 +97,7 @@ class CoinGeckoProvider implements ExchangeRateProvider {
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
     const cryptoTargets = targetCurrencies.filter(curr =>
-      cryptoCurrencies.some(c => c.code === curr),
+      cryptoCurrencies.some(c => c.isoCode === curr),
     );
 
     if (cryptoTargets.length === 0) {
@@ -402,7 +402,7 @@ class ExchangeRateService {
   }
 
   private isCrypto(currencyCode: string): boolean {
-    return cryptoCurrencies.some(c => c.code === currencyCode);
+    return cryptoCurrencies.some(c => c.isoCode === currencyCode);
   }
 
   async getUsedCurrencies(): Promise<string[]> {

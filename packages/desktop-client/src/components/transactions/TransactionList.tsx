@@ -23,6 +23,8 @@ import {
   type TransactionFilterEntity,
 } from 'loot-core/types/models';
 
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
+
 import {
   TransactionTable,
   type TransactionTableProps,
@@ -166,6 +168,7 @@ export function TransactionList({
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
+  const { isMultiCurrencyEnabled } = useMultiCurrency();
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
 
   const transactionsLatest = useRef<readonly TransactionEntity[]>([]);
@@ -336,6 +339,7 @@ export function TransactionList({
       showCleared={showCleared}
       showAccount={showAccount}
       showCategory={true}
+      showCurrency={isMultiCurrencyEnabled}
       currentAccountId={account && account.id}
       currentCategoryId={category && category.id}
       isAdding={isAdding}

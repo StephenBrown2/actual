@@ -958,16 +958,17 @@ class AccountInternal extends PureComponent<
 
     try {
       // Simplify: just pass the complete query to the API and let the database handle all filtering
-      const serializedQuery = this.currentQuery.serialize();
-      console.log('DEBUG: Passing complete query to API:', JSON.stringify(serializedQuery, null, 2));
+      const serializedQuery = this.currentQuery?.serialize() || {};
+      const queryString: string = JSON.stringify(serializedQuery) || '{}';
+      console.log('DEBUG: Passing complete query to API:', queryString);
 
       const amount = await send('api/transactions-filtered-amount', {
-        accountId: undefined, // undefined means all accounts
-        query: JSON.stringify(serializedQuery),
+        accountId: '', // empty string means all accounts
+        query: queryString,
       });
 
-      console.log('DEBUG: API returned filtered amount for all accounts:', amount, 'formatted:', (amount / 100).toFixed(2));
-      return amount;
+      console.log('DEBUG: API returned filtered amount for all accounts:', amount, 'formatted:', (typeof amount === 'number' ? (amount / 100).toFixed(2) : 'error'));
+      return typeof amount === 'number' ? amount : 0;
     } catch (error) {
       console.error('getFilteredAmountAllAccounts error:', error);
       return 0;

@@ -1,7 +1,4 @@
-import { useSheetValue } from './useSheetValue';
-import { envelopeBudget, trackingBudget } from '../spreadsheet/bindings';
-import { useEnvelopeSheetValue } from '../components/budget/envelope/EnvelopeBudgetComponents';
-import { useTrackingSheetValue } from '../components/budget/tracking/TrackingBudgetComponents';
+import { useEnvelopeSheetValue } from '@desktop-client/components/budget/envelope/EnvelopeBudgetComponents';
 
 /**
  * Hook to get the amount for a specific currency and category combination.
@@ -9,7 +6,11 @@ import { useTrackingSheetValue } from '../components/budget/tracking/TrackingBud
  */
 export function useCurrencySpecificAmount(categoryId: string, currency: string) {
   // For now, assume envelope budget (we can add budget type detection later)
-  const jsonValue = useEnvelopeSheetValue(envelopeBudget.catSumAmountByCurrency(categoryId));
+  const fieldName = `sum-amount-by-currency-${categoryId}`;
+  const jsonValue = useEnvelopeSheetValue({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    name: fieldName as any, // TypeScript doesn't know about dynamic field names
+  });
 
   console.log('useCurrencySpecificAmount - Reading field:', {
     categoryId,
@@ -31,11 +32,19 @@ export function useCurrencySpecificAmount(categoryId: string, currency: string) 
         console.log('useCurrencySpecificAmount - Currency amount:', { currency, amount });
         return amount || 0;
       }
-    } catch (error) {
-      console.error('useCurrencySpecificAmount - JSON parse error:', error);
+    } catch (e) {
+      console.warn('useCurrencySpecificAmount - Failed to parse JSON:', e);
     }
   }
 
-  console.log('useCurrencySpecificAmount - Returning 0 (no data found)');
+  console.log('useCurrencySpecificAmount - Returning default 0');
+  return 0;
+}
+
+/**
+ * Hook for tracking budget - similar to envelope but for tracking budget type
+ */
+export function useCurrencySpecificAmountTracking(_categoryId: string, _currency: string) {
+  // TODO: Implement tracking budget version
   return 0;
 }

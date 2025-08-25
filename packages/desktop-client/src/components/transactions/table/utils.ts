@@ -72,16 +72,16 @@ export function serializeTransaction(
       console.log('serializeTransaction - getCurrency result:', {
         currency: currency,
         currencyInfo: currencyInfo,
-        decimalPlaces: currencyInfo?.decimalPlaces
+        decimalPlaces: currencyInfo?.decimalDigits
       }); // DEBUG
 
-      if (currencyInfo && typeof currencyInfo.decimalPlaces === 'number') {
-        decimalPlaces = currencyInfo.decimalPlaces;
+      if (currencyInfo && typeof currencyInfo.decimalDigits === 'number') {
+        decimalPlaces = currencyInfo.decimalDigits;
         // Create a formatter with the correct decimal places for this currency
         formatter = getNumberFormat({ decimalPlaces }).formatter;
         console.log('serializeTransaction - currency info:', {
           currency: currency,
-          decimalPlaces: currencyInfo.decimalPlaces,
+          decimalPlaces: currencyInfo.decimalDigits,
           amount: amount,
           transactionAccount: transaction.account
         }); // DEBUG
@@ -144,7 +144,7 @@ export function deserializeTransaction(
       if (currency) {
         try {
           const currencyInfo = getCurrency(currency);
-          decimalPlaces = currencyInfo.decimalPlaces;
+          decimalPlaces = currencyInfo.decimalDigits;
         } catch {
           // Fall back to default if currency lookup fails
         }
