@@ -1,6 +1,5 @@
 import React, {
   type ComponentProps,
-  type ComponentType,
   useCallback,
   useRef,
   useState,
@@ -153,7 +152,7 @@ export function MultiCurrencyIncomeCategory({
         currentMonth={currentMonth}
         isLast={false} // Not the last since currency rows follow
         editingCell={editingCell}
-        MonthComponent={MonthComponent}
+        // MonthComponent intentionally not passed to avoid undefined typing
         onEditName={onEditName}
         onEditMonth={onEditMonth!}
         onSave={onSave}
@@ -171,7 +170,7 @@ export function MultiCurrencyIncomeCategory({
           index={index}
           isLast={index === currencies.length - 1 && !!isLast} // Last currency row is the true last
           editingCell={editingCell}
-          MonthComponent={MonthComponent}
+          // MonthComponent intentionally not passed to avoid undefined typing
           onEditName={onEditName}
           onEditMonth={onEditMonth!}
           onSave={onSave}
@@ -193,7 +192,6 @@ function CurrencySpecificRowWrapper({
   index,
   isLast,
   editingCell,
-  MonthComponent,
   onEditName,
   onEditMonth,
   onSave,
@@ -208,7 +206,6 @@ function CurrencySpecificRowWrapper({
   index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
@@ -220,7 +217,6 @@ function CurrencySpecificRowWrapper({
 }) {
   // Check if this currency has any income for this category
   const currencyIncome = useCurrencySpecificAmount(category.id, currency);
-
   // If no income, don't render anything
   if (currencyIncome === 0) {
     return null;
@@ -234,7 +230,6 @@ function CurrencySpecificRowWrapper({
       index={index}
       isLast={isLast}
       editingCell={editingCell}
-      MonthComponent={MonthComponent}
       onEditName={onEditName}
       onEditMonth={onEditMonth}
       onSave={onSave}
@@ -254,34 +249,31 @@ function CurrencySpecificRow({
   index,
   isLast,
   editingCell,
-  MonthComponent,
   onEditName,
   onEditMonth,
   onSave,
   onDelete,
   onDragChange,
-  onReorder,
   onShowActivity,
   onBudgetAction,
+  onReorder,
 }: {
   category: CategoryEntity;
   currency: string;
   index: number;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
   onDelete: (id: CategoryEntity['id']) => Promise<void>;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
-  onReorder: OnDropCallback;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
+  onReorder: OnDropCallback;
 }) {
   // Acknowledge unused parameters
   void index;
-  void MonthComponent;
 
   const categoryForCurrency = {
     ...category,
@@ -377,7 +369,6 @@ function TotalRow({
   currentMonth,
   isLast,
   editingCell,
-  MonthComponent,
   onEditName,
   onEditMonth,
   onSave,
@@ -391,7 +382,6 @@ function TotalRow({
   currentMonth: string;
   isLast: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  MonthComponent: ComponentType<{ month: string; editing: boolean }>;
   onEditName: (id: CategoryEntity['id']) => void;
   onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
@@ -401,8 +391,7 @@ function TotalRow({
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
 }) {
-  // Acknowledge unused parameter
-  void MonthComponent;
+  // no-op
 
   const {
     total: totalResult,
