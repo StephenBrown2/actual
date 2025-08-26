@@ -106,6 +106,17 @@ export function ToBudgetAmount({
       isNegative = num < 0;
       displayValue = format(num, 'financial');
     }
+  } else {
+    // Single-currency mode
+    const toBudgetValue = sheetValue;
+    if (typeof toBudgetValue !== 'number' && toBudgetValue !== null) {
+      throw new Error(
+        'Expected toBudgetValue to be a number but got ' + toBudgetValue,
+      );
+    }
+    const num = toBudgetValue ?? 0;
+    isNegative = num < 0;
+    displayValue = format(num, 'financial');
   }
 
   return (
