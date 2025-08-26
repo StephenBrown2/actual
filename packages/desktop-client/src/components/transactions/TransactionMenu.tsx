@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Menu } from '@actual-app/components/menu';
 
+import { send } from 'loot-core/platform/client/fetch';
 import { q } from 'loot-core/shared/query';
 import {
   scheduleIsRecurring,
@@ -14,6 +15,7 @@ import { type TransactionEntity } from 'loot-core/types/models';
 import { useSchedules } from '@desktop-client/hooks/useSchedules';
 import { useSelectedItems } from '@desktop-client/hooks/useSelected';
 import { pushModal } from '@desktop-client/modals/modalsSlice';
+import { aqlQuery } from '@desktop-client/queries/aqlQuery';
 import { useDispatch } from '@desktop-client/redux';
 
 type BalanceMenuProps = Omit<
@@ -99,6 +101,27 @@ export function TransactionMenu({
       })
     );
   }, [types.preview, selectedIds, getTransaction]);
+
+  const canMakeExchange = useMemo(() => {
+    if (selectedIds.length !== 2 || types.preview) return false;
+    const [aId, bId] = selectedIds;
+    const a = getTransaction(aId);
+    const b = getTransaction(bId);
+    if (!a || !b) return false;
+    // must be opposite signs
+    if (
+      a.amount === 0 ||
+      b.amount === 0 ||
+      Math.sign(a.amount) === Math.sign(b.amount)
+    ) {
+      return false;
+    }
+    // different accounts
+    if (a.account === b.account) return false;
+    // not already linked
+    if (a.transfer_id || b.transfer_id) return false;
+    return true;
+  }, [selectedIds, types.preview, getTransaction]);
 
   const canBeSkipped = useMemo(() => {
     const recurringSchedules = selectedSchedules.filter(s => {
@@ -186,6 +209,97 @@ export function TransactionMenu({
           case 'create-rule':
             onCreateRule(selectedIds);
             break;
+          case 'make-exchange': {
+            // Load both transactions to pass to modal
+            const [fromId, toId] = selectedIds;
+            if (!fromId || !toId) break;
+            const from = getTransaction(fromId);
+            const to = getTransaction(toId);
+            if (!from || !to) break;
+
+            // Prefer using withdrawal as from, deposit as to
+            const fromTx = from.amount < 0 ? from : to;
+            const toTx = from.amount < 0 ? to : from;
+
+            // Validate currencies differ
+            (async () => {
+              const accountsRes = await aqlQuery(
+                q('accounts')
+                  .filter({ id: { $oneof: [from.account, to.account] } })
+                  .select('*'),
+              );
+              type AccountRow = { id: string; currency?: string };
+              const rows = accountsRes.data as AccountRow[];
+              const fromAcc = rows.find(a => a.id === from.account);
+              const toAcc = rows.find(a => a.id === to.account);
+              if (
+                !fromAcc ||
+                !toAcc ||
+                !fromAcc.currency ||
+                !toAcc.currency ||
+                fromAcc.currency === toAcc.currency
+              ) {
+                return; // cannot make exchange
+              }
+
+              dispatch(
+                pushModal({
+                  modal: {
+                    name: 'exchange',
+                    options: {
+                      fromTransactionId: fromTx.id,
+                      toTransactionId: toTx.id,
+                      onSubmit: async ({
+                        fromTransactionId,
+                        toTransactionId,
+                        exchangeRate,
+                        feeAmount,
+                      }) => {
+                        // Fetch the two transactions fresh and link them, set fx fields
+                        const { data } = await aqlQuery(
+                          q('transactions')
+                            .filter({
+                              id: {
+                                $oneof: [fromTransactionId, toTransactionId],
+                              },
+                            })
+                            .select('*'),
+                        );
+                        const [t1, t2] = data as TransactionEntity[];
+                        if (!t1 || !t2) return;
+                        // Link transfer both ways
+                        const updated: Partial<TransactionEntity>[] = [
+                          {
+                            ...t1,
+                            transfer_id: t2.id,
+                            fx_rate_used: exchangeRate,
+                            fx_source: 'manual' as const,
+                            fx_as_of: new Date().toISOString().split('T')[0],
+                          },
+                          {
+                            ...t2,
+                            transfer_id: t1.id,
+                            fx_rate_used: 1 / exchangeRate,
+                            fx_source: 'manual' as const,
+                            fx_as_of: new Date().toISOString().split('T')[0],
+                          },
+                        ];
+                        // If fee specified, apply fee to from transaction notes for now (future: create separate fee split)
+                        if (feeAmount && feeAmount > 0) {
+                          updated[0].notes = `${updated[0].notes || ''}`.trim()
+                            .length
+                            ? `${updated[0].notes} (Fee: ${feeAmount})`
+                            : `Fee: ${feeAmount}`;
+                        }
+                        await send('transactions-batch-update', { updated });
+                      },
+                    },
+                  },
+                }),
+              );
+            })();
+            break;
+          }
           default:
             throw new Error(`Unrecognized menu option: ${name}`);
         }
@@ -214,6 +328,9 @@ export function TransactionMenu({
                 ? []
                 : [{ name: 'duplicate', text: t('Duplicate') }]),
               { name: 'delete', text: t('Delete') },
+              ...(canMakeExchange
+                ? [{ name: 'make-exchange', text: t('Make exchange') }]
+                : []),
               ...(linked
                 ? [
                     ...(selectedIds.length === 1

@@ -34,6 +34,7 @@ import { EnvelopeBudgetMonthMenuModal } from './modals/EnvelopeBudgetMonthMenuMo
 import { EnvelopeBudgetSummaryModal } from './modals/EnvelopeBudgetSummaryModal';
 import { EnvelopeIncomeBalanceMenuModal } from './modals/EnvelopeIncomeBalanceMenuModal';
 import { EnvelopeToBudgetMenuModal } from './modals/EnvelopeToBudgetMenuModal';
+import { ExchangeModal } from './modals/ExchangeModal';
 import { FixEncryptionKeyModal } from './modals/FixEncryptionKeyModal';
 import { GoalTemplateModal } from './modals/GoalTemplateModal';
 import { GoCardlessExternalMsgModal } from './modals/GoCardlessExternalMsgModal';
@@ -330,6 +331,9 @@ export function Modals() {
 
         case 'transfer':
           return <TransferModal key={key} {...modal.options} />;
+
+        case 'exchange':
+          return <ExchangeModal key={key} {...modal.options} />;
 
         case 'cover':
           return <CoverModal key={key} {...modal.options} />;
