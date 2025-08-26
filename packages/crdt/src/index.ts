@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import './proto/sync_pb.js'; // Import for side effects
+// Node entry: import protobuf definitions for side effects
+import './proto/sync_pb.js';
 
 export {
   merkle,
