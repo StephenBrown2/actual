@@ -36,6 +36,19 @@ export type Modal =
       };
     }
   | {
+      name: 'exchange';
+      options: {
+        fromTransactionId: TransactionEntity['id'];
+        toTransactionId: TransactionEntity['id'];
+        onSubmit?: (args: {
+          fromTransactionId: TransactionEntity['id'];
+          toTransactionId: TransactionEntity['id'];
+          exchangeRate: number;
+          feeAmount: number;
+        }) => void;
+      };
+    }
+  | {
       name: 'add-account';
       options: {
         upgradingAccountId?: string;

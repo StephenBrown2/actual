@@ -28,6 +28,7 @@ import {
   SvgArrowDown,
   SvgArrowUp,
   SvgCheveronDown,
+  SvgSwap,
 } from '@actual-app/components/icons/v1';
 import {
   SvgArrowsSynchronize,
@@ -749,6 +750,7 @@ const payeeIconButtonStyle = {
 };
 const scheduleIconStyle = { width: 13, height: 13 };
 const transferIconStyle = { width: 10, height: 10 };
+const exchangeIconStyle = { width: 12, height: 12 };
 
 type PayeeIconsProps = {
   transaction: SerializedTransaction;
@@ -781,6 +783,7 @@ function PayeeIcons({
 
   const recurring = schedule && schedule._date && !!schedule._date.frequency;
   const isDeposit = transaction.amount > 0;
+  const isExchange = !!transaction.transfer_id && !!transaction.fx_rate_used;
 
   return (
     <>
@@ -821,6 +824,22 @@ function PayeeIcons({
             <SvgRightArrow2 style={transferIconStyle} />
           )}
         </Button>
+      )}
+      {transferAccount && isExchange && (
+        <Tooltip
+          content={t('Exchange rate: {{rate}}', {
+            rate: Number(transaction.fx_rate_used).toFixed(6),
+          })}
+        >
+          <Button
+            variant="bare"
+            data-testid="exchange-icon"
+            aria-label={t('Exchange transaction')}
+            style={payeeIconButtonStyle}
+          >
+            <SvgSwap style={exchangeIconStyle} />
+          </Button>
+        </Tooltip>
       )}
     </>
   );
