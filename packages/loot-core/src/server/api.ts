@@ -833,6 +833,49 @@ handlers['api/offbudget-accounts-balance'] = async function () {
   return totalInBaseCurrency;
 };
 
+// Currency conversion utility endpoint for frontend (Exchange modal, etc.)
+const currencyConvertIntegerHandler: Handlers['api/currency-convert-integer'] =
+  async ({
+    integerAmount,
+    fromCurrency,
+    toCurrency,
+    date,
+  }): Promise<{
+    convertedAmount: number;
+    rate: number;
+    source: 'api' | 'manual' | 'fixed';
+  } | null> => {
+    checkFileOpen();
+
+    const result = await currencyConverter.convertIntegerAmount(
+      integerAmount,
+      fromCurrency,
+      toCurrency,
+      date,
+    );
+
+    if (!result) {
+      return null;
+    }
+
+    const typedSource: 'api' | 'manual' | 'fixed' =
+      result.source === 'manual' || result.source === 'fixed'
+        ? result.source
+        : 'api';
+
+    return {
+      convertedAmount: result.convertedAmount,
+      rate: result.rate,
+      source: typedSource,
+    } as {
+      convertedAmount: number;
+      rate: number;
+      source: 'api' | 'manual' | 'fixed';
+    };
+  };
+
+handlers['api/currency-convert-integer'] = currencyConvertIntegerHandler;
+
 handlers['api/closed-accounts-balance'] = async function () {
   checkFileOpen();
 

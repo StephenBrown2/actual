@@ -467,21 +467,24 @@ export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
 }
 
 export function currencyToAmount(currencyAmount: string): Amount | null {
+  // First, remove Unicode directional formatting characters that can be added by currency formatting
+  const cleanAmount = currencyAmount.replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
+  
   let integer, fraction;
 
   // match the last dot or comma in the string
-  const match = currencyAmount.match(/[,.](?=[^.,]*$)/);
+  const match = cleanAmount.match(/[,.](?=[^.,]*$)/);
 
   if (
     !match ||
     (match[0] === getNumberFormat().thousandsSeparator &&
-      match.index + 4 <= currencyAmount.length)
+      match.index + 4 <= cleanAmount.length)
   ) {
     fraction = null;
-    integer = currencyAmount.replace(/[^\d-]/g, '');
+    integer = cleanAmount.replace(/[^\d-]/g, '');
   } else {
-    integer = currencyAmount.slice(0, match.index).replace(/[^\d-]/g, '');
-    fraction = currencyAmount.slice(match.index + 1);
+    integer = cleanAmount.slice(0, match.index).replace(/[^\d-]/g, '');
+    fraction = cleanAmount.slice(match.index + 1);
   }
 
   const amount = parseFloat(integer + '.' + fraction);

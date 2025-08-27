@@ -33,6 +33,7 @@ import {
 import { ItemHeader } from './ItemHeader';
 
 import { useAccounts } from '@desktop-client/hooks/useAccounts';
+import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 import { useCommonPayees, usePayees } from '@desktop-client/hooks/usePayees';
 import {
   createPayee,
@@ -95,6 +96,21 @@ function filterActivePayees(
 
 function filterTransferPayees(payees: PayeeAutocompleteItem[]) {
   return payees.filter(payee => !!payee.transfer_acct);
+}
+
+function filterExchangePayees(
+  payees: PayeeAutocompleteItem[],
+  accounts: AccountEntity[],
+  currentAccountCurrency?: string,
+) {
+  // Only show accounts with different currencies for exchange
+  const currentCurrency = currentAccountCurrency || 'USD'; // Default to USD if no currency set
+  return payees.filter(payee => {
+    if (!payee.transfer_acct) return false;
+    const account = accounts.find(acc => acc.id === payee.transfer_acct);
+    // Show accounts that have a currency set and it's different from current
+    return account?.currency && account.currency !== currentCurrency;
+  });
 }
 
 function makeNew(id, rawPayee) {
@@ -304,9 +320,12 @@ export type PayeeAutocompleteProps = ComponentProps<
 > & {
   showInactivePayees?: boolean;
   showMakeTransfer?: boolean;
+  showMakeExchange?: boolean;
   showManagePayees?: boolean;
   embedded?: boolean;
+  currentAccountId?: string;
   onManagePayees?: () => void;
+  onExchange?: (selectedAccountId: string) => void;
   renderCreatePayeeButton?: (
     props: ComponentPropsWithoutRef<typeof CreatePayeeButton>,
   ) => ReactElement<typeof CreatePayeeButton>;
@@ -325,13 +344,16 @@ export function PayeeAutocomplete({
   inputProps,
   showInactivePayees = false,
   showMakeTransfer = true,
+  showMakeExchange = true,
   showManagePayees = false,
   clearOnBlur = true,
   closeOnBlur,
   embedded,
+  currentAccountId,
   onUpdate,
   onSelect,
   onManagePayees,
+  onExchange,
   renderCreatePayeeButton = defaultRenderCreatePayeeButton,
   renderPayeeItemGroupHeader = defaultRenderPayeeItemGroupHeader,
   renderPayeeItem = defaultRenderPayeeItem,
@@ -339,6 +361,7 @@ export function PayeeAutocomplete({
   payees,
   ...props
 }: PayeeAutocompleteProps) {
+  const { isMultiCurrencyEnabled } = useMultiCurrency();
   const commonPayees = useCommonPayees();
   const retrievedPayees = usePayees();
   if (!payees) {
@@ -351,6 +374,38 @@ export function PayeeAutocomplete({
   }
 
   const [focusTransferPayees, setFocusTransferPayees] = useState(false);
+  const [focusExchangePayees, setFocusExchangePayees] = useState(false);
+
+  // Get current account currency if we have currentAccountId
+  const currentAccount = useMemo(() => {
+    const foundAccount = currentAccountId
+      ? accounts.find(acc => acc.id === currentAccountId)
+      : null;
+
+    return foundAccount;
+  }, [currentAccountId, accounts]);
+
+  // For multi-currency support, we need accounts to have currencies set
+  // If the current account doesn't have a currency, we should still show the exchange option
+  // but filter based on accounts that do have different currencies
+  const currentAccountCurrency = currentAccount?.currency;
+  const hasAccountsWithDifferentCurrencies = useMemo(() => {
+    const accountsWithCurrencies = accounts.filter(acc => acc.currency);
+    const currentCurrency = currentAccountCurrency || 'USD'; // Default to USD if no currency
+    const result = accountsWithCurrencies.some(acc => acc.currency !== currentCurrency);
+    
+    console.log('PayeeAutocomplete exchange button check:', {
+      currentAccount: currentAccount?.name,
+      currentAccountCurrency,
+      currentCurrency,
+      accountsWithCurrencies: accountsWithCurrencies.map(acc => ({ name: acc.name, currency: acc.currency })),
+      hasAccountsWithDifferentCurrencies: result,
+      showMakeExchange,
+      isMultiCurrencyEnabled
+    });
+    
+    return result;
+  }, [accounts, currentAccountCurrency, currentAccount?.name, showMakeExchange, isMultiCurrencyEnabled]);
   const [rawPayee, setRawPayee] = useState('');
   const hasPayeeInput = !!rawPayee;
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {
@@ -364,6 +419,12 @@ export function PayeeAutocomplete({
 
     if (focusTransferPayees) {
       filteredSuggestions = filterTransferPayees(filteredSuggestions);
+    } else if (focusExchangePayees) {
+      filteredSuggestions = filterExchangePayees(
+        filteredSuggestions,
+        accounts,
+        currentAccountCurrency,
+      );
     }
 
     if (!hasPayeeInput) {
@@ -375,14 +436,36 @@ export function PayeeAutocomplete({
     commonPayees,
     payees,
     focusTransferPayees,
+    focusExchangePayees,
     accounts,
     hasPayeeInput,
     showInactivePayees,
+    currentAccountCurrency,
   ]);
 
   const dispatch = useDispatch();
 
   async function handleSelect(idOrIds, rawInputValue) {
+    // Check if we're in exchange mode and the selected item is a transfer account
+    if (focusExchangePayees && !Array.isArray(idOrIds) && idOrIds !== 'new') {
+      const selectedPayee = payees.find(p => p.id === idOrIds);
+      if (selectedPayee?.transfer_acct) {
+        const targetAccount = accounts.find(
+          acc => acc.id === selectedPayee.transfer_acct,
+        );
+        if (
+          targetAccount?.currency &&
+          targetAccount.currency !== (currentAccountCurrency || 'USD')
+        ) {
+          // This is an exchange selection - call the exchange handler instead of regular onSelect
+          if (onExchange) {
+            onExchange(selectedPayee.transfer_acct);
+            return; // Don't proceed with normal selection
+          }
+        }
+      }
+    }
+
     if (!clearOnBlur) {
       onSelect?.(makeNew(idOrIds, rawInputValue), rawInputValue);
     } else {
@@ -511,15 +594,39 @@ export function PayeeAutocomplete({
               {showMakeTransfer && (
                 <Button
                   variant={focusTransferPayees ? 'menuSelected' : 'menu'}
-                  style={showManagePayees && { marginBottom: 5 }}
+                  style={
+                    showMakeExchange &&
+                    isMultiCurrencyEnabled &&
+                    currentAccountCurrency
+                      ? { marginBottom: 5 }
+                      : showManagePayees
+                        ? { marginBottom: 5 }
+                        : undefined
+                  }
                   onPress={() => {
                     onUpdate?.(null, null);
                     setFocusTransferPayees(!focusTransferPayees);
+                    setFocusExchangePayees(false); // Reset exchange mode
                   }}
                 >
                   <Trans>Make transfer</Trans>
                 </Button>
               )}
+              {showMakeExchange &&
+                isMultiCurrencyEnabled &&
+                hasAccountsWithDifferentCurrencies && (
+                  <Button
+                    variant={focusExchangePayees ? 'menuSelected' : 'menu'}
+                    style={showManagePayees ? { marginBottom: 5 } : undefined}
+                    onPress={() => {
+                      onUpdate?.(null, null);
+                      setFocusExchangePayees(!focusExchangePayees);
+                      setFocusTransferPayees(false); // Reset transfer mode
+                    }}
+                  >
+                    <Trans>Make exchange</Trans>
+                  </Button>
+                )}
               {showManagePayees && (
                 <Button variant="menu" onPress={() => onManagePayees()}>
                   <Trans>Manage payees</Trans>

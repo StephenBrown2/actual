@@ -254,6 +254,7 @@ export function TransactionMenu({
                         toTransactionId,
                         exchangeRate,
                         feeAmount,
+                        fxSource,
                       }) => {
                         // Fetch the two transactions fresh and link them, set fx fields
                         const { data } = await aqlQuery(
@@ -267,21 +268,32 @@ export function TransactionMenu({
                         );
                         const [t1, t2] = data as TransactionEntity[];
                         if (!t1 || !t2) return;
+                        const asOf = (
+                          t1.date ||
+                          t2.date ||
+                          new Date().toISOString()
+                        ).split('T')[0];
                         // Link transfer both ways
                         const updated: Partial<TransactionEntity>[] = [
                           {
                             ...t1,
                             transfer_id: t2.id,
                             fx_rate_used: exchangeRate,
-                            fx_source: 'manual' as const,
-                            fx_as_of: new Date().toISOString().split('T')[0],
+                            fx_source: (fxSource || 'manual') as
+                              | 'api'
+                              | 'manual'
+                              | 'fixed',
+                            fx_as_of: asOf,
                           },
                           {
                             ...t2,
                             transfer_id: t1.id,
                             fx_rate_used: 1 / exchangeRate,
-                            fx_source: 'manual' as const,
-                            fx_as_of: new Date().toISOString().split('T')[0],
+                            fx_source: (fxSource || 'manual') as
+                              | 'api'
+                              | 'manual'
+                              | 'fixed',
+                            fx_as_of: asOf,
                           },
                         ];
                         // If fee specified, apply fee to from transaction notes for now (future: create separate fee split)

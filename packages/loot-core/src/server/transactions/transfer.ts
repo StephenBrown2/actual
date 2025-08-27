@@ -53,6 +53,19 @@ export async function addTransfer(transaction, transferredAccount) {
     return null;
   }
 
+  // Check if this is an exchange transaction that already has a linked transaction
+  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+  if (isExchange && transaction.transfer_id) {
+    // For exchange transactions with existing transfer_id, just update the link
+    // The linked transaction should already exist with the correct converted amount
+    const categoryCleared = await clearCategory(transaction, transferredAccount);
+    return {
+      id: transaction.id,
+      transfer_id: transaction.transfer_id,
+      ...(categoryCleared ? { category: null } : {}),
+    };
+  }
+
   const { id: fromPayee } = await db.first<Pick<db.DbPayee, 'id'>>(
     'SELECT id FROM payees WHERE transfer_acct = ?',
     [transaction.account],
@@ -113,6 +126,19 @@ export async function removeTransfer(transaction) {
 export async function updateTransfer(transaction, transferredAccount) {
   const payee = await getPayee(transaction.account);
 
+  // Check if this is an exchange transaction
+  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+
+  // For exchange transactions, preserve the existing amount on the linked transaction
+  let updateAmount = -transaction.amount;
+  if (isExchange && transaction.transfer_id) {
+    const linkedTransaction = await db.getTransaction(transaction.transfer_id);
+    if (linkedTransaction) {
+      // Keep the existing converted amount
+      updateAmount = -linkedTransaction.amount;
+    }
+  }
+
   await db.updateTransaction({
     id: transaction.transfer_id,
     account: transferredAccount,
@@ -121,7 +147,7 @@ export async function updateTransfer(transaction, transferredAccount) {
     payee: payee.id,
     date: transaction.date,
     notes: transaction.notes,
-    amount: -transaction.amount,
+    amount: updateAmount,
     schedule: transaction.schedule,
   });
 
