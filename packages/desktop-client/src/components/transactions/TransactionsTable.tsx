@@ -765,7 +765,8 @@ function PayeeCell({
                   id: uuidv4(),
                   account: transaction.account,
                   amount: transaction.amount || 0,
-                  date: transaction.date || new Date().toISOString().split('T')[0],
+                  date:
+                    transaction.date || new Date().toISOString().split('T')[0],
                   payee: transaction.payee,
                   notes: transaction.notes || '',
                 };
@@ -785,7 +786,7 @@ function PayeeCell({
                         options: {
                           fromTransactionId: newTransactionId,
                           toAccountId: targetAccountId,
-                          onSubmit: async (submitArgs) => {
+                          onSubmit: async submitArgs => {
                             // Handle exchange completion - this will create the target transaction
                             const {
                               toAmount,
@@ -802,8 +803,10 @@ function PayeeCell({
                             try {
                               // Create proper exchange relationship
                               const toTransactionId = uuidv4();
-                              const currentDate = new Date().toISOString().split('T')[0];
-                              
+                              const currentDate = new Date()
+                                .toISOString()
+                                .split('T')[0];
+
                               // Find transfer payees for both accounts
                               const fromTransferPayee = payees.find(
                                 p => p.transfer_acct === targetAccountId,
@@ -813,22 +816,25 @@ function PayeeCell({
                               );
 
                               // First, create the to-transaction
-                              const result = await send('transactions-batch-update', {
-                                added: [
-                                  {
-                                    id: toTransactionId,
-                                    account: targetAccountId,
-                                    amount: toAmount,
-                                    payee: toTransferPayee?.id,
-                                    date: transaction.date || currentDate,
-                                    notes: 'Exchange transaction',
-                                    transfer_id: newTransactionId, // Link to from-transaction
-                                    fx_rate_used: 1 / exchangeRate, // Inverse rate for to-transaction
-                                    fx_source: fxSource,
-                                    fx_as_of: currentDate,
-                                  },
-                                ],
-                              });
+                              const result = await send(
+                                'transactions-batch-update',
+                                {
+                                  added: [
+                                    {
+                                      id: toTransactionId,
+                                      account: targetAccountId,
+                                      amount: toAmount,
+                                      payee: toTransferPayee?.id,
+                                      date: transaction.date || currentDate,
+                                      notes: 'Exchange transaction',
+                                      transfer_id: newTransactionId, // Link to from-transaction
+                                      fx_rate_used: 1 / exchangeRate, // Inverse rate for to-transaction
+                                      fx_source: fxSource,
+                                      fx_as_of: currentDate,
+                                    },
+                                  ],
+                                },
+                              );
 
                               if (result?.added?.length > 0) {
                                 // Update the from-transaction to complete the exchange link
@@ -846,7 +852,10 @@ function PayeeCell({
                                 });
                               }
                             } catch (error) {
-                              console.error('Failed to create exchange transaction:', error);
+                              console.error(
+                                'Failed to create exchange transaction:',
+                                error,
+                              );
                             }
                           },
                         },
@@ -855,7 +864,10 @@ function PayeeCell({
                   );
                 }
               } catch (error) {
-                console.error('Failed to save transaction before exchange:', error);
+                console.error(
+                  'Failed to save transaction before exchange:',
+                  error,
+                );
                 return;
               }
             } else {
@@ -867,7 +879,7 @@ function PayeeCell({
                     options: {
                       fromTransactionId: transaction.id,
                       toAccountId: targetAccountId,
-                      onSubmit: async (submitArgs) => {
+                      onSubmit: async submitArgs => {
                         // Handle both flow types
                         const {
                           toAmount,
@@ -884,8 +896,10 @@ function PayeeCell({
                         try {
                           // Create the to-transaction and link both transactions as an exchange
                           const toTransactionId = uuidv4();
-                          const currentDate = new Date().toISOString().split('T')[0];
-                          
+                          const currentDate = new Date()
+                            .toISOString()
+                            .split('T')[0];
+
                           // Find transfer payees for both accounts
                           const fromTransferPayee = payees.find(
                             p => p.transfer_acct === targetAccountId,
@@ -895,22 +909,25 @@ function PayeeCell({
                           );
 
                           // First, create the to-transaction
-                          const result = await send('transactions-batch-update', {
-                            added: [
-                              {
-                                id: toTransactionId,
-                                account: targetAccountId,
-                                amount: toAmount,
-                                payee: toTransferPayee?.id,
-                                date: transaction.date || currentDate,
-                                notes: 'Exchange transaction',
-                                transfer_id: submitArgs.fromTransactionId, // Link to from-transaction
-                                fx_rate_used: 1 / exchangeRate, // Inverse rate for to-transaction
-                                fx_source: fxSource,
-                                fx_as_of: currentDate,
-                              },
-                            ],
-                          });
+                          const result = await send(
+                            'transactions-batch-update',
+                            {
+                              added: [
+                                {
+                                  id: toTransactionId,
+                                  account: targetAccountId,
+                                  amount: toAmount,
+                                  payee: toTransferPayee?.id,
+                                  date: transaction.date || currentDate,
+                                  notes: 'Exchange transaction',
+                                  transfer_id: submitArgs.fromTransactionId, // Link to from-transaction
+                                  fx_rate_used: 1 / exchangeRate, // Inverse rate for to-transaction
+                                  fx_source: fxSource,
+                                  fx_as_of: currentDate,
+                                },
+                              ],
+                            },
+                          );
 
                           if (result?.added?.length > 0) {
                             // Update the from-transaction to complete the exchange link
@@ -928,7 +945,10 @@ function PayeeCell({
                             });
                           }
                         } catch (error) {
-                          console.error('Failed to create exchange transaction:', error);
+                          console.error(
+                            'Failed to create exchange transaction:',
+                            error,
+                          );
                         }
                       },
                     },
@@ -1378,7 +1398,8 @@ const Transaction = memo(function Transaction({
   const isBudgetTransfer = transferAcct && transferAcct.offbudget === 0;
   const isOffBudget = account && account.offbudget === 1;
   // Check if this is an exchange transaction
-  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+  const isExchange =
+    transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
 
   // Format debit/credit with account-specific currency if multi-currency is enabled
   // Note: These are already formatted by serializeTransaction, so we don't need to re-format them here
