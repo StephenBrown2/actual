@@ -392,20 +392,31 @@ export function PayeeAutocomplete({
   const hasAccountsWithDifferentCurrencies = useMemo(() => {
     const accountsWithCurrencies = accounts.filter(acc => acc.currency);
     const currentCurrency = currentAccountCurrency || 'USD'; // Default to USD if no currency
-    const result = accountsWithCurrencies.some(acc => acc.currency !== currentCurrency);
-    
+    const result = accountsWithCurrencies.some(
+      acc => acc.currency !== currentCurrency,
+    );
+
     console.log('PayeeAutocomplete exchange button check:', {
       currentAccount: currentAccount?.name,
       currentAccountCurrency,
       currentCurrency,
-      accountsWithCurrencies: accountsWithCurrencies.map(acc => ({ name: acc.name, currency: acc.currency })),
+      accountsWithCurrencies: accountsWithCurrencies.map(acc => ({
+        name: acc.name,
+        currency: acc.currency,
+      })),
       hasAccountsWithDifferentCurrencies: result,
       showMakeExchange,
-      isMultiCurrencyEnabled
+      isMultiCurrencyEnabled,
     });
-    
+
     return result;
-  }, [accounts, currentAccountCurrency, currentAccount?.name, showMakeExchange, isMultiCurrencyEnabled]);
+  }, [
+    accounts,
+    currentAccountCurrency,
+    currentAccount?.name,
+    showMakeExchange,
+    isMultiCurrencyEnabled,
+  ]);
   const [rawPayee, setRawPayee] = useState('');
   const hasPayeeInput = !!rawPayee;
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {

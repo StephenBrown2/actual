@@ -468,8 +468,11 @@ export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
 
 export function currencyToAmount(currencyAmount: string): Amount | null {
   // First, remove Unicode directional formatting characters that can be added by currency formatting
-  const cleanAmount = currencyAmount.replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
-  
+  const cleanAmount = currencyAmount.replace(
+    /[\u202A-\u202E\u2066-\u2069]/g,
+    '',
+  );
+
   let integer, fraction;
 
   // match the last dot or comma in the string

@@ -136,10 +136,11 @@ export function TransactionListItem({
 
   const isAdded = newTransactions.includes(id);
   const categoryName = lookupName(categories, categoryId);
-  
+
   // Check if this is an exchange transaction
-  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
-  
+  const isExchange =
+    transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+
   const specialCategory = account?.offbudget
     ? t('Off budget')
     : isExchange

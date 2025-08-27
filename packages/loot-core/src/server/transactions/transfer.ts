@@ -54,11 +54,24 @@ export async function addTransfer(transaction, transferredAccount) {
   }
 
   // Check if this is an exchange transaction that already has a linked transaction
-  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+  const isExchange =
+    transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
   if (isExchange && transaction.transfer_id) {
     // For exchange transactions with existing transfer_id, just update the link
     // The linked transaction should already exist with the correct converted amount
-    const categoryCleared = await clearCategory(transaction, transferredAccount);
+    const categoryCleared = await clearCategory(
+      transaction,
+      transferredAccount,
+    );
+    const linkedTransaction = await db.getTransaction(transaction.transfer_id);
+    let transferAmount = Math.abs(linkedTransaction.amount);
+    if (transaction.amount > 0) {
+      transferAmount = -transferAmount;
+    }
+    await db.updateTransaction({
+      id: transaction.transfer_id,
+      amount: transferAmount,
+    });
     return {
       id: transaction.id,
       transfer_id: transaction.transfer_id,
@@ -127,15 +140,18 @@ export async function updateTransfer(transaction, transferredAccount) {
   const payee = await getPayee(transaction.account);
 
   // Check if this is an exchange transaction
-  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+  const isExchange =
+    transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
 
   // For exchange transactions, preserve the existing amount on the linked transaction
   let updateAmount = -transaction.amount;
   if (isExchange && transaction.transfer_id) {
     const linkedTransaction = await db.getTransaction(transaction.transfer_id);
     if (linkedTransaction) {
-      // Keep the existing converted amount
-      updateAmount = -linkedTransaction.amount;
+      updateAmount = Math.abs(linkedTransaction.amount);
+      if (transaction.amount > 0) {
+        updateAmount = -linkedTransaction.amount;
+      }
     }
   }
 

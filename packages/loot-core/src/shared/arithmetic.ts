@@ -38,7 +38,10 @@ function parsePrimary(state) {
   }
 
   let numberStr = '';
-  while (char(state) && char(state).match(/[0-9,.'\xa0 \u202A-\u202E\u2066-\u2069]|\p{Sc}/u)) {
+  while (
+    char(state) &&
+    char(state).match(/[0-9,.'\xa0 \u202A-\u202E\u2066-\u2069]|\p{Sc}/u)
+  ) {
     numberStr += next(state);
   }
 
