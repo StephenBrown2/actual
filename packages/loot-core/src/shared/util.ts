@@ -673,25 +673,28 @@ export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
 }
 
 export function currencyToAmount(currencyAmount: string): Amount | null {
+  // Replace Unicode minus sign with regular minus
   currencyAmount = currencyAmount.replace(/\u2212/g, '-');
+  // Remove Unicode directional formatting characters that can be added by currency formatting
+  const cleanAmount = currencyAmount.replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
 
   let integer, fraction;
 
   // match the last dot or comma in the string
-  const match = currencyAmount.match(/[,.](?=[^.,]*$)/);
+  const match = cleanAmount.match(/[,.](?=[^.,]*$)/);
 
   if (
     !match ||
     (match[0] === getNumberFormat().thousandsSeparator &&
-      match.index + 4 <= currencyAmount.length)
+      match.index + 4 <= cleanAmount.length)
   ) {
     fraction = null;
-    integer = currencyAmount.replace(/[^\d-]/g, '');
+    integer = cleanAmount.replace(/[^\d-]/g, '');
   } else {
-    integer = currencyAmount.slice(0, match.index).replace(/[^\d-]/g, '');
+    integer = cleanAmount.slice(0, match.index).replace(/[^\d-]/g, '');
     // Strip all non-digit characters from fraction (including U+202F and other literals)
     // to preserve satoshi precision in formats like sat-comma
-    fraction = currencyAmount.slice(match.index + 1).replace(/[^\d]/g, '');
+    fraction = cleanAmount.slice(match.index + 1).replace(/[^\d]/g, '');
   }
 
   const amount = parseFloat(integer + '.' + fraction);

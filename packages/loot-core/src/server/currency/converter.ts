@@ -83,7 +83,11 @@ export class CurrencyConverter {
     toCurrency?: string,
     date?: string,
     manualRate?: number,
-  ): Promise<{ convertedAmount: number; rate: number; source: string } | null> {
+  ): Promise<{
+    convertedAmount: number;
+    rate: number;
+    source: 'api' | 'manual' | 'fixed';
+  } | null> {
     const targetCurrency = toCurrency || (await this.getBaseCurrency());
     const fromMonetary = new MonetaryUnit(amount, fromCurrency);
 
@@ -110,7 +114,11 @@ export class CurrencyConverter {
     fromCurrency: string,
     toCurrency?: string,
     date?: string,
-  ): Promise<{ convertedAmount: number; rate: number; source: string } | null> {
+  ): Promise<{
+    convertedAmount: number;
+    rate: number;
+    source: 'api' | 'manual' | 'fixed';
+  } | null> {
     const targetCurrency = toCurrency || (await this.getBaseCurrency());
     const fromCurrencyInfo = getCurrency(fromCurrency);
 

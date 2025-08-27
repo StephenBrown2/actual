@@ -46,6 +46,22 @@ export type Modal =
           toTransactionId: TransactionEntity['id'];
           exchangeRate: number;
           feeAmount: number;
+          fxSource?: 'api' | 'manual' | 'fixed';
+        }) => void;
+      };
+    }
+  | {
+      name: 'exchange';
+      options: {
+        fromTransactionId: TransactionEntity['id'];
+        toAccountId: AccountEntity['id'];
+        onSubmit?: (args: {
+          fromTransactionId: TransactionEntity['id'];
+          toAccountId: AccountEntity['id'];
+          toAmount: number;
+          exchangeRate: number;
+          feeAmount: number;
+          fxSource?: 'api' | 'manual' | 'fixed';
         }) => void;
       };
     }

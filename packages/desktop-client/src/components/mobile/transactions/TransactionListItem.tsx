@@ -144,13 +144,19 @@ export function TransactionListItem({
 
   const isAdded = newTransactions.includes(id);
   const categoryName = lookupName(categories, categoryId);
+  
+  // Check if this is an exchange transaction
+  const isExchange = transaction.fx_rate_used || transaction.fx_source || transaction.fx_as_of;
+  
   const specialCategory = account?.offbudget
     ? t('Off budget')
-    : transferAccount && !transferAccount.offbudget
-      ? t('Transfer')
-      : isParent
-        ? t('Split')
-        : null;
+    : isExchange
+      ? t('Exchange')
+      : transferAccount && !transferAccount.offbudget
+        ? t('Transfer')
+        : isParent
+          ? t('Split')
+          : null;
 
   const prettyCategory = specialCategory || categoryName;
   const textStyle = getTextStyle({ isPreview });

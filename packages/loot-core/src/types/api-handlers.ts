@@ -264,4 +264,16 @@ export interface ApiHandlers {
     categoryId: string;
   }) => Promise<{ amount: number; baseCurrency: string }>;
   'api/multi-currency-get-on-budget-currencies': () => Promise<string[]>;
+
+  // Utility endpoint for currency conversion of integer amounts (for Exchange modal, etc.)
+  'api/currency-convert-integer': (arg: {
+    integerAmount: number;
+    fromCurrency: string;
+    toCurrency: string;
+    date?: string;
+  }) => Promise<{
+    convertedAmount: number;
+    rate: number;
+    source: 'api' | 'manual' | 'fixed';
+  } | null>;
 }
