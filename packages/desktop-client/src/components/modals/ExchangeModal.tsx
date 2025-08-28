@@ -1,7 +1,8 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { SvgAdd, SvgSubtract } from '@actual-app/components/icons/v1';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
@@ -31,15 +32,6 @@ import { type Modal as ModalType } from '@desktop-client/modals/modalsSlice';
 
 type ExchangeModalProps = Extract<ModalType, { name: 'exchange' }>['options'];
 
-type ExchangeCalculation = {
-  fromAmount: number;
-  toAmount: number;
-  exchangeRate: number;
-  feeAmount: number;
-  fromCurrency: string;
-  toCurrency: string;
-};
-
 export function ExchangeModal(props: ExchangeModalProps) {
   const { fromTransactionId } = props;
 
@@ -53,7 +45,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
   const { t } = useTranslation();
   const accounts = useAccounts();
   const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
-  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+  const { formatFromIntegerAmount, unformat } = useMultiCurrencyFormat();
 
   const [fromTransaction, setFromTransaction] =
     useState<TransactionEntity | null>(null);
@@ -62,15 +54,38 @@ export function ExchangeModal(props: ExchangeModalProps) {
   );
   const [fromAccount, setFromAccount] = useState<AccountEntity | null>(null);
   const [toAccount, setToAccount] = useState<AccountEntity | null>(null);
-  const [exchangeRate, setExchangeRate] = useState<number | null>(null);
+  const [exchangeRate, setExchangeRate] = useState<number>(1);
   const [feeAmount, setFeeAmount] = useState<number>(0);
-  const [fromAmountOverride, setFromAmountOverride] = useState<number | null>(
+  const [fromAmount, setFromAmount] = useState<number>(0);
+  const [toAmount, setToAmount] = useState<number>(0);
+  const [lastEdited, setLastEdited] = useState<'from' | 'to' | 'rate' | null>(
     null,
   );
+  const [feeCurrency, setFeeCurrency] = useState<'from' | 'to'>('from');
+  const [fromAmountEditing, setFromAmountEditing] = useState<boolean>(false);
+  const [toAmountEditing, setToAmountEditing] = useState<boolean>(false);
+  const [feeAmountEditing, setFeeAmountEditing] = useState<boolean>(false);
+  const [fromAmountDisplay, setFromAmountDisplay] = useState<string>('');
+  const [toAmountDisplay, setToAmountDisplay] = useState<string>('');
+  const [feeAmountDisplay, setFeeAmountDisplay] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [fxSource, setFxSource] = useState<'api' | 'manual' | 'fixed'>(
     'manual',
   );
+
+  // Helper functions for currency conversion between integer and float
+  const integerToFloat = (integerAmount: number, currency: string): string => {
+    const decimalDigits = getCurrency(currency).decimalDigits;
+    const divisor = Math.pow(10, decimalDigits);
+    return (integerAmount / divisor).toString();
+  };
+
+  const floatToInteger = (floatValue: string, currency: string): number => {
+    const decimalDigits = getCurrency(currency).decimalDigits;
+    const multiplier = Math.pow(10, decimalDigits);
+    const numValue = parseFloat(floatValue) || 0;
+    return Math.round(Math.abs(numValue) * multiplier);
+  };
 
   // Fetch transaction details and calculate exchange rate
   useEffect(() => {
@@ -259,21 +274,25 @@ export function ExchangeModal(props: ExchangeModalProps) {
                 result,
               });
 
+              const initialFromAmount = Math.abs(fromTrans.amount);
+              setFromAmount(initialFromAmount);
+              setFromAmountDisplay(integerToFloat(initialFromAmount, fromCurrency));
+
               if (result && typeof result.rate === 'number') {
                 const { rate, source } = result;
 
-                // Handle BTC conversion - API returns rates in BTC terms but we store in satoshis
-                if (fromCurrency === 'BTC') {
-                  // Converting FROM BTC: API rate is already correct (satoshis to other currency)
-                  // No adjustment needed
-                } else if (toCurrency === 'BTC') {
-                  // Converting TO BTC: API returns BTC amount, but we need satoshis
-                  // The rate is already in BTC terms, calculation will handle the satoshi conversion
-                  // No adjustment to rate needed here
-                }
-
                 setExchangeRate(rate);
                 setFxSource(source ?? 'api');
+
+                const toCurrencyInfo = getCurrency(toCurrency);
+                const decimalFactor =
+                  Math.pow(10, toCurrencyInfo.decimalDigits) /
+                  Math.pow(10, fromCurrencyInfo.decimalDigits);
+                const initialToAmount =
+                  initialFromAmount * rate * decimalFactor;
+                const roundedToAmount = Math.round(initialToAmount);
+                setToAmount(roundedToAmount);
+                setToAmountDisplay(integerToFloat(roundedToAmount, toCurrency));
               } else if (toTransaction && !isNewTransactionFlow) {
                 // Use existing transaction amounts to calculate implicit rate
                 const implicitRate =
@@ -322,86 +341,75 @@ export function ExchangeModal(props: ExchangeModalProps) {
     isNewTransactionFlow,
   ]);
 
-  const calculation: ExchangeCalculation | null = useMemo(() => {
-    if (
-      !fromTransaction ||
-      !toTransaction ||
-      !fromAccount ||
-      !toAccount ||
-      exchangeRate === null
-    ) {
-      return null;
+  useEffect(() => {
+    if (lastEdited === null || !fromAccount || !toAccount) {
+      return;
     }
 
-    const fromTrans = fromTransaction as TransactionEntity;
-    const fromAcc = fromAccount as AccountEntity;
-    const toAcc = toAccount as AccountEntity;
-
-    // Use override amount if available, otherwise use transaction amount
-    // Preserve the sign to maintain deposit/payment distinction
-    const fromAmountSigned =
-      fromAmountOverride !== null ? fromAmountOverride : fromTrans.amount;
-    const fromAmountAbs = Math.abs(fromAmountSigned);
-
-    // Get currency information to handle decimal places properly
-    const fromCurrency = fromAcc.currency || defaultCurrencyCode || 'USD';
-    const toCurrency = toAcc.currency || defaultCurrencyCode || 'USD';
+    const fromCurrency = fromAccount.currency || defaultCurrencyCode || 'USD';
+    const toCurrency = toAccount.currency || defaultCurrencyCode || 'USD';
     const fromCurrencyInfo = getCurrency(fromCurrency);
     const toCurrencyInfo = getCurrency(toCurrency);
+    const decimalFactor =
+      Math.pow(10, toCurrencyInfo.decimalDigits) /
+      Math.pow(10, fromCurrencyInfo.decimalDigits);
 
-    // Calculate the expected amount in the target currency's integer format
-    // The exchange rate from the API is for actual amounts (not integer amounts)
-    // So we need to convert from integer -> actual -> apply rate -> back to integer
+    let newToAmount: number;
+    let newFromAmount: number;
 
-    // Convert from integer amount to actual amount
-    const fromAmountActual =
-      fromAmountAbs / Math.pow(10, fromCurrencyInfo.decimalDigits);
-
-    // Apply exchange rate to get actual amount in target currency
-    const toAmountActual = fromAmountActual * exchangeRate;
-
-    // Convert back to integer amount for target currency
-    const expectedToAmountAbs = Math.round(
-      toAmountActual * Math.pow(10, toCurrencyInfo.decimalDigits),
-    );
-
-    // Apply the opposite sign to the destination amount (transfers are opposite signs)
-    // Handle -0 case properly: Object.is(-0, 0) returns false, so we can detect -0
-    const isNegative = fromAmountSigned < 0 || Object.is(fromAmountSigned, -0);
-    const expectedToAmount = isNegative
-      ? expectedToAmountAbs
-      : -expectedToAmountAbs;
-
-    return {
-      fromAmount: fromAmountSigned, // Preserve original sign
-      toAmount: expectedToAmount, // Apply opposite sign
-      exchangeRate,
-      feeAmount,
-      fromCurrency,
-      toCurrency,
-    };
+    switch (lastEdited) {
+      case 'from':
+        newToAmount = fromAmount * exchangeRate * decimalFactor;
+        if (Math.round(newToAmount) !== toAmount) {
+          const roundedToAmount = Math.round(newToAmount);
+          setToAmount(roundedToAmount);
+          if (!toAmountEditing) {
+            setToAmountDisplay(integerToFloat(roundedToAmount, toCurrency));
+          }
+        }
+        break;
+      case 'to':
+        if (fromAmount > 0) {
+          const newExchangeRate = toAmount / (fromAmount * decimalFactor);
+          if (Math.abs(newExchangeRate - exchangeRate) > 0.000001) {
+            setExchangeRate(newExchangeRate);
+          }
+        }
+        break;
+      case 'rate':
+        newToAmount = fromAmount * exchangeRate * decimalFactor;
+        if (Math.round(newToAmount) !== toAmount) {
+          const roundedToAmount = Math.round(newToAmount);
+          setToAmount(roundedToAmount);
+          if (!toAmountEditing) {
+            setToAmountDisplay(integerToFloat(roundedToAmount, toCurrency));
+          }
+        }
+        break;
+      default:
+        break;
+    }
   }, [
-    fromTransaction,
-    toTransaction,
+    fromAmount,
+    toAmount,
+    exchangeRate,
+    lastEdited,
     fromAccount,
     toAccount,
-    exchangeRate,
-    feeAmount,
-    fromAmountOverride,
     defaultCurrencyCode,
   ]);
 
   const _onSubmit = async () => {
-    if (!calculation || !fromTransaction || !toTransaction) return;
+    if (!fromTransaction || !toTransaction) return;
 
     // Update the fromTransaction amount if the user entered a value
-    if (fromAmountOverride !== null) {
+    if (fromAmount !== Math.abs(fromTransaction.amount)) {
       try {
         await send('transactions-batch-update', {
           updated: [
             {
               id: fromTransaction.id,
-              amount: fromAmountOverride, // Use the user-entered amount (preserves sign)
+              amount: -Math.abs(fromAmount), // Enforce negative for from account
             },
           ],
         });
@@ -411,14 +419,15 @@ export function ExchangeModal(props: ExchangeModalProps) {
     }
 
     // Optionally create a separate fee transaction if feeAmount > 0
-    if (feeAmount > 0 && fromAccount?.id) {
+    const feeAccountId = feeCurrency === 'from' ? fromAccount.id : toAccount.id;
+    if (feeAmount > 0 && feeAccountId) {
       try {
         // Use a generic "Bank Fees" payee/category if available; otherwise leave uncategorized
         await send('transactions-batch-update', {
           added: [
             {
               id: uuidv4(),
-              account: fromAccount.id,
+              account: feeAccountId,
               amount: -Math.abs(feeAmount),
               payee: undefined,
               notes: 'Exchange fee',
@@ -440,9 +449,9 @@ export function ExchangeModal(props: ExchangeModalProps) {
       props.onSubmit?.({
         fromTransactionId,
         toAccountId,
-        toAmount: calculation.toAmount,
-        exchangeRate: calculation.exchangeRate,
-        feeAmount: calculation.feeAmount,
+        toAmount: Math.abs(toAmount), // Enforce positive for to account
+        exchangeRate,
+        feeAmount,
         fxSource,
       });
     } else if (toTransactionId && 'toTransactionId' in props) {
@@ -450,8 +459,8 @@ export function ExchangeModal(props: ExchangeModalProps) {
       props.onSubmit?.({
         fromTransactionId,
         toTransactionId,
-        exchangeRate: calculation.exchangeRate,
-        feeAmount: calculation.feeAmount,
+        exchangeRate,
+        feeAmount,
         fxSource,
       });
     }
@@ -475,7 +484,10 @@ export function ExchangeModal(props: ExchangeModalProps) {
     );
   }
 
-  if (!calculation) {
+  const fromCurrency = fromAccount?.currency || defaultCurrencyCode || 'USD';
+  const toCurrency = toAccount?.currency || defaultCurrencyCode || 'USD';
+
+  if (!fromAccount || !toAccount) {
     return (
       <Modal name="exchange">
         {({ state: { close } }) => (
@@ -507,8 +519,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
   return (
     <Modal name="exchange">
       {({ state: { close } }) => {
-        const calc = calculation!;
-
         return (
           <>
             <ModalHeader
@@ -518,21 +528,30 @@ export function ExchangeModal(props: ExchangeModalProps) {
             <View style={{ padding: 20 }}>
               {/* From Account Info */}
               <View style={{ marginBottom: 15 }}>
-                <Text style={{ fontWeight: 'bold', marginBottom: 5 }}>
+                <Text style={{ fontWeight: 'bold' }}>
                   <Trans>From Account:</Trans>
                 </Text>
-                <Text>
-                  {fromAccount?.name} ({calc.fromCurrency})
-                </Text>
-                <FieldLabel title={t('Amount:')} />
-                <AmountInput
-                  value={0}
-                  key="amount-input" // Stable key to prevent re-mounting
-                  onUpdate={amount => {
-                    setFromAmountOverride(amount);
+                <FieldLabel title={`${fromAccount?.name} (${fromCurrency})`} />
+                <InputField
+                  value={
+                    fromAmountEditing
+                      ? fromAmountDisplay
+                      : formatFromIntegerAmount(fromAmount, fromCurrency)
+                  }
+                  onFocus={() => {
+                    setFromAmountEditing(true);
+                    setFromAmountDisplay(integerToFloat(fromAmount, fromCurrency));
                   }}
-                  onBlur={_e => {
-                    // Ensure the value is captured when the input loses focus
+                  onBlur={() => {
+                    setFromAmountEditing(false);
+                  }}
+                  onChangeValue={value => {
+                    if (fromAmountEditing) {
+                      setFromAmountDisplay(value);
+                      const integerAmount = floatToInteger(value, fromCurrency);
+                      setLastEdited('from');
+                      setFromAmount(integerAmount);
+                    }
                   }}
                   style={{
                     borderWidth: 1,
@@ -546,68 +565,30 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
               {/* To Account Info */}
               <View style={{ marginBottom: 15 }}>
-                <Text style={{ fontWeight: 'bold', marginBottom: 5 }}>
+                <Text style={{ fontWeight: 'bold' }}>
                   <Trans>To Account:</Trans>
                 </Text>
-                <Text>
-                  {toAccount?.name} ({calc.toCurrency})
-                </Text>
-                <Text
-                  key={`expected-${calc.toAmount}-${calc.exchangeRate}-${calc.fromAmount}`}
-                >
-                  <Trans>Expected Amount:</Trans>{' '}
-                  {formatFromIntegerAmount(calc.toAmount, calc.toCurrency)}
-                </Text>
-              </View>
-
-              {/* Exchange Rate */}
-              <View style={{ marginBottom: 15 }}>
-                <FieldLabel
-                  title={
-                    calc.toCurrency === 'BTC'
-                      ? `${t('Exchange Rate:')} 1 ${calc.toCurrency} =`
-                      : `${t('Exchange Rate:')} 1 ${calc.fromCurrency} =`
+                <FieldLabel title={`${toAccount?.name} (${toCurrency})`} />
+                <InputField
+                  value={
+                    toAmountEditing
+                      ? toAmountDisplay
+                      : formatFromIntegerAmount(toAmount, toCurrency)
                   }
-                />
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <InputField
-                    key={`rate-${calc.exchangeRate}-${calc.toCurrency}-${calc.fromCurrency}`}
-                    value={
-                      calc.toCurrency === 'BTC'
-                        ? (1 / calc.exchangeRate).toFixed(2)
-                        : calc.exchangeRate.toFixed(8)
+                  onFocus={() => {
+                    setToAmountEditing(true);
+                    setToAmountDisplay(integerToFloat(toAmount, toCurrency));
+                  }}
+                  onBlur={() => {
+                    setToAmountEditing(false);
+                  }}
+                  onChangeValue={value => {
+                    if (toAmountEditing) {
+                      setToAmountDisplay(value);
+                      const integerAmount = floatToInteger(value, toCurrency);
+                      setLastEdited('to');
+                      setToAmount(integerAmount);
                     }
-                    onUpdate={value => {
-                      const rate = parseFloat(value);
-                      if (!isNaN(rate) && rate > 0) {
-                        // If we're showing inverted rate (BTC case), we need to invert it back for storage
-                        const actualRate =
-                          calc.toCurrency === 'BTC' ? 1 / rate : rate;
-                        setExchangeRate(actualRate);
-                        setFxSource('manual');
-                      }
-                    }}
-                    style={{
-                      flex: 1,
-                      marginRight: 8,
-                    }}
-                  />
-                  <Text style={{ fontSize: 14, color: '#666' }}>
-                    {calc.toCurrency === 'BTC'
-                      ? calc.fromCurrency
-                      : calc.toCurrency}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Fee Amount */}
-              <View style={{ marginBottom: 20 }}>
-                <FieldLabel title={t('Fee Amount (optional):')} />
-                <AmountInput
-                  key={`fee-${feeAmount}`}
-                  value={feeAmount}
-                  onUpdate={amount => {
-                    setFeeAmount(amount);
                   }}
                   style={{
                     borderWidth: 1,
@@ -617,6 +598,132 @@ export function ExchangeModal(props: ExchangeModalProps) {
                     height: 40,
                   }}
                 />
+              </View>
+
+              {/* Exchange Rate */}
+              <View style={{ marginBottom: 15 }}>
+                <FieldLabel
+                  title={`${t('Exchange Rate:')}`}
+                />
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 14 }}>
+                    {`1 ${toCurrency} =`}
+                  </Text>
+                  <InputField
+                    key={`rate-${exchangeRate}-${toCurrency}-${fromCurrency}`}
+                    value={
+                      exchangeRate > 0
+                        ? (1 / exchangeRate).toFixed(
+                            getCurrency(fromCurrency).decimalDigits,
+                          )
+                        : '0'
+                    }
+                    onChangeValue={value => {
+                      const rate = parseFloat(value);
+                      if (!isNaN(rate) && rate > 0) {
+                        const actualRate = 1 / rate;
+                        setLastEdited('rate');
+                        setExchangeRate(actualRate);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      marginRight: 8,
+                    }}
+                  />
+                  <Text style={{ fontSize: 14, color: '#666' }}>
+                    {fromCurrency}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Fee Amount */}
+              <View style={{ marginBottom: 20 }}>
+                <FieldLabel title={t('Fee Amount (optional):')} />
+                <InputField
+                  key={`fee-${feeAmount}`}
+                  value={
+                    feeAmountEditing
+                      ? feeAmountDisplay
+                      : formatFromIntegerAmount(
+                          feeAmount,
+                          feeCurrency === 'from' ? fromCurrency : toCurrency,
+                        )
+                  }
+                  onFocus={() => {
+                    setFeeAmountEditing(true);
+                    const feeCurrencyCode = feeCurrency === 'from' ? fromCurrency : toCurrency;
+                    setFeeAmountDisplay(integerToFloat(feeAmount, feeCurrencyCode));
+                  }}
+                  onBlur={() => {
+                    setFeeAmountEditing(false);
+                  }}
+                  onChangeValue={value => {
+                    if (feeAmountEditing) {
+                      setFeeAmountDisplay(value);
+                      const feeCurrencyCode = feeCurrency === 'from' ? fromCurrency : toCurrency;
+                      const fee = floatToInteger(value, feeCurrencyCode);
+                      setFeeAmount(fee);
+                    }
+                  }}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#d0d0d0',
+                    marginLeft: 8,
+                    marginRight: 8,
+                    height: 40,
+                  }}
+                />
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    marginTop: 5,
+                    marginLeft: 8,
+                  }}
+                >
+                  <Text>
+                    <Trans>Deduct fee in:</Trans>{' '}
+                  </Text>
+                  <Button
+                    variant="bare"
+                    onPress={() => {
+                      const newFeeCurrency = feeCurrency === 'from' ? 'to' : 'from';
+
+                      // Convert existing fee amount to new currency if there's a fee amount
+                      if (feeAmount > 0) {
+                        const oldCurrency = feeCurrency === 'from' ? fromCurrency : toCurrency;
+                        const newCurrency = newFeeCurrency === 'from' ? fromCurrency : toCurrency;
+
+                        // Convert to float, apply exchange rate, convert back to integer
+                        const oldFloatAmount = parseFloat(integerToFloat(feeAmount, oldCurrency));
+                        let newFloatAmount: number;
+
+                        if (feeCurrency === 'from' && newFeeCurrency === 'to') {
+                          // Converting from fromCurrency to toCurrency
+                          // Use the same logic as the main amount conversion
+                          newFloatAmount = oldFloatAmount * exchangeRate;
+                        } else {
+                          // Converting from toCurrency to fromCurrency
+                          // Reverse the exchange rate
+                          newFloatAmount = oldFloatAmount / exchangeRate;
+                        }
+
+                        const newFeeAmount = floatToInteger(newFloatAmount.toString(), newCurrency);
+                        setFeeAmount(newFeeAmount);
+
+                        // Update display if currently editing
+                        if (feeAmountEditing) {
+                          setFeeAmountDisplay(integerToFloat(newFeeAmount, newCurrency));
+                        }
+                      }
+
+                      setFeeCurrency(newFeeCurrency);
+                    }}
+                  >
+                    {feeCurrency === 'from' ? fromCurrency : toCurrency}
+                  </Button>
+                </View>
               </View>
 
               {/* Summary */}
@@ -631,27 +738,25 @@ export function ExchangeModal(props: ExchangeModalProps) {
                 <Text style={{ fontWeight: 'bold', marginBottom: 10 }}>
                   <Trans>Exchange Summary:</Trans>
                 </Text>
-                <Text key={`convert-${calc.fromAmount}-${calc.exchangeRate}`}>
+                <Text key={`convert-${fromAmount}-${exchangeRate}`}>
                   <Trans>Convert:</Trans>{' '}
-                  {formatFromIntegerAmount(calc.fromAmount, calc.fromCurrency)}
+                  {formatFromIntegerAmount(-Math.abs(fromAmount), fromCurrency)}
                 </Text>
-                <Text
-                  key={`receive-${calc.toAmount}-${calc.exchangeRate}-${calc.fromAmount}`}
-                >
+                <Text key={`receive-${toAmount}-${exchangeRate}-${fromAmount}`}>
                   <Trans>Receive:</Trans>{' '}
-                  {formatFromIntegerAmount(calc.toAmount, calc.toCurrency)}{' '}
-                  {/* calc.toAmount = ${calc.toAmount} */}
+                  {formatFromIntegerAmount(Math.abs(toAmount), toCurrency)}{' '}
                 </Text>
                 <Text>
                   <Trans>Rate:</Trans>{' '}
-                  {calc.toCurrency === 'BTC'
-                    ? `1 ${calc.toCurrency} = ${(1 / calc.exchangeRate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${calc.fromCurrency}`
-                    : `1 ${calc.fromCurrency} = ${calc.exchangeRate.toLocaleString('en-US', { minimumFractionDigits: 6, maximumFractionDigits: 8 })} ${calc.toCurrency}`}
+                  {`1 ${toCurrency} = ${(1 / exchangeRate).toLocaleString()} ${fromCurrency}`}
                 </Text>
                 {feeAmount > 0 && (
                   <Text>
                     <Trans>Fee:</Trans>{' '}
-                    {formatFromIntegerAmount(feeAmount, calc.fromCurrency)}
+                    {formatFromIntegerAmount(
+                      feeAmount,
+                      feeCurrency === 'from' ? fromCurrency : toCurrency,
+                    )}
                   </Text>
                 )}
               </View>

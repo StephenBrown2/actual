@@ -786,7 +786,14 @@ function PayeeCell({
                         options: {
                           fromTransactionId: newTransactionId,
                           toAccountId: targetAccountId,
-                          onSubmit: async submitArgs => {
+                          onSubmit: async (submitArgs: {
+                            fromTransactionId: string;
+                            toAccountId: string;
+                            toAmount: number;
+                            exchangeRate: number;
+                            feeAmount: number;
+                            fxSource?: 'fixed' | 'api' | 'manual';
+                          }) => {
                             // Handle exchange completion - this will create the target transaction
                             const {
                               toAmount,
@@ -879,7 +886,14 @@ function PayeeCell({
                     options: {
                       fromTransactionId: transaction.id,
                       toAccountId: targetAccountId,
-                      onSubmit: async submitArgs => {
+                      onSubmit: async (submitArgs: {
+                        fromTransactionId: string;
+                        toAccountId: string;
+                        toAmount: number;
+                        exchangeRate: number;
+                        feeAmount: number;
+                        fxSource?: 'fixed' | 'api' | 'manual';
+                      }) => {
                         // Handle both flow types
                         const {
                           toAmount,
