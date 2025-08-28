@@ -1,8 +1,7 @@
-import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
-import { SvgAdd, SvgSubtract } from '@actual-app/components/icons/v1';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
@@ -10,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { send } from 'loot-core/platform/client/fetch';
 import { getCurrency } from 'loot-core/shared/currency';
+import { splitTransaction } from 'loot-core/shared/transactions';
 import {
   type TransactionEntity,
   type AccountEntity,
@@ -24,7 +24,6 @@ import {
   FieldLabel,
   InputField,
 } from '@desktop-client/components/mobile/MobileForms';
-import { AmountInput } from '@desktop-client/components/util/AmountInput';
 import { useAccounts } from '@desktop-client/hooks/useAccounts';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
@@ -45,7 +44,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
   const { t } = useTranslation();
   const accounts = useAccounts();
   const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
-  const { formatFromIntegerAmount, unformat } = useMultiCurrencyFormat();
+  const { formatFromIntegerAmount } = useMultiCurrencyFormat();
 
   const [fromTransaction, setFromTransaction] =
     useState<TransactionEntity | null>(null);
@@ -139,7 +138,8 @@ export function ExchangeModal(props: ExchangeModalProps) {
                     amountType: typeof foundTrans.amount,
                     allFields: Object.keys(foundTrans),
                     fullTransaction: foundTrans,
-                    hasSubtransactions: foundTrans.subtransactions?.length > 0,
+                    hasSubtransactions:
+                      (foundTrans.subtransactions?.length ?? 0) > 0,
                     subtransactions: foundTrans.subtransactions,
                   });
                   fromTrans = foundTrans;
@@ -276,7 +276,9 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
               const initialFromAmount = Math.abs(fromTrans.amount);
               setFromAmount(initialFromAmount);
-              setFromAmountDisplay(integerToFloat(initialFromAmount, fromCurrency));
+              setFromAmountDisplay(
+                integerToFloat(initialFromAmount, fromCurrency),
+              );
 
               if (result && typeof result.rate === 'number') {
                 const { rate, source } = result;
@@ -355,7 +357,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
       Math.pow(10, fromCurrencyInfo.decimalDigits);
 
     let newToAmount: number;
-    let newFromAmount: number;
 
     switch (lastEdited) {
       case 'from':
@@ -397,59 +398,115 @@ export function ExchangeModal(props: ExchangeModalProps) {
     fromAccount,
     toAccount,
     defaultCurrencyCode,
+    toAmountEditing,
   ]);
 
   const _onSubmit = async () => {
     if (!fromTransaction || !toTransaction) return;
 
-    // Update the fromTransaction amount if the user entered a value
-    if (fromAmount !== Math.abs(fromTransaction.amount)) {
-      try {
-        await send('transactions-batch-update', {
-          updated: [
-            {
-              id: fromTransaction.id,
-              amount: -Math.abs(fromAmount), // Enforce negative for from account
-            },
-          ],
-        });
-      } catch (e) {
-        console.warn('Failed to update from transaction amount:', e);
-      }
-    }
+    try {
+      // Step 1: Update the main transaction amounts
+      const updates = [];
 
-    // Optionally create a separate fee transaction if feeAmount > 0
-    const feeAccountId = feeCurrency === 'from' ? fromAccount.id : toAccount.id;
-    if (feeAmount > 0 && feeAccountId) {
-      try {
-        // Use a generic "Bank Fees" payee/category if available; otherwise leave uncategorized
-        await send('transactions-batch-update', {
-          added: [
-            {
-              id: uuidv4(),
-              account: feeAccountId,
-              amount: -Math.abs(feeAmount),
-              payee: undefined,
-              notes: 'Exchange fee',
-              date: (fromTransaction.date || new Date().toISOString()).split(
-                'T',
-              )[0],
-            },
-          ],
+      // Calculate adjusted amounts including fees
+      const adjustedFromAmount =
+        feeCurrency === 'from' && feeAmount > 0
+          ? fromAmount + feeAmount
+          : fromAmount;
+
+      // Update fromTransaction amount
+      if (adjustedFromAmount !== Math.abs(fromTransaction.amount)) {
+        updates.push({
+          id: fromTransaction.id,
+          amount: -Math.abs(adjustedFromAmount), // Enforce negative for from account
         });
-      } catch (e) {
-        // If fee creation fails, continue with main submit
-        console.warn('Failed to create fee transaction', e);
       }
+
+      // Apply main transaction updates first
+      if (updates.length > 0) {
+        await send('transactions-batch-update', {
+          updated: updates,
+        });
+      }
+
+      // Step 2: If there's a fee, convert the appropriate transaction to a split transaction
+      if (feeAmount > 0 && fromAccount && toAccount) {
+        const feeTransactionId =
+          feeCurrency === 'from' ? fromTransaction.id : toTransaction.id;
+        const feeAccountId =
+          feeCurrency === 'from' ? fromAccount.id : toAccount.id;
+
+        // Get the updated transaction
+        const currentTransactions = await send('api/transactions-get', {
+          accountId: feeAccountId,
+          startDate: '1900-01-01',
+          endDate: '2100-12-31',
+        });
+
+        const targetTransaction = currentTransactions?.find(
+          t => t.id === feeTransactionId,
+        );
+
+        if (targetTransaction && !targetTransaction.is_parent) {
+          // Use splitTransaction to create the split structure
+          const splitResult = splitTransaction(
+            [targetTransaction],
+            feeTransactionId,
+            parentTransaction => [
+              {
+                id: uuidv4(),
+                amount: -Math.abs(feeAmount), // Fee is always negative (expense)
+                payee: undefined,
+                category: undefined, // Let user categorize later
+                notes: 'Exchange fee',
+                account: parentTransaction.account,
+                date: parentTransaction.date,
+                cleared: parentTransaction.cleared,
+                reconciled: parentTransaction.reconciled,
+                is_child: true,
+                parent_id: parentTransaction.id,
+                error: null,
+                sort_order: -1,
+              },
+            ],
+          );
+
+          if (
+            splitResult.newTransaction &&
+            splitResult.newTransaction.subtransactions
+          ) {
+            // Prepare the parent transaction update (without subtransactions field)
+            const { subtransactions, ...parentUpdate } =
+              splitResult.newTransaction;
+
+            // Send parent and child transactions separately
+            await send('transactions-batch-update', {
+              updated: [
+                {
+                  ...parentUpdate,
+                  is_parent: true,
+                },
+              ],
+              added: subtransactions, // Add child transactions separately
+            });
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to process exchange with fees:', e);
     }
 
     // Call the appropriate onSubmit based on the flow type
     if (isNewTransactionFlow && toAccountId && 'toAccountId' in props) {
       // New flow: fromTransaction + toAccount
+      // Calculate adjusted toAmount if fee is applied to "to" currency
+      const adjustedToAmount =
+        feeCurrency === 'to' && feeAmount > 0 ? toAmount + feeAmount : toAmount;
+
       props.onSubmit?.({
         fromTransactionId,
         toAccountId,
-        toAmount: Math.abs(toAmount), // Enforce positive for to account
+        toAmount: Math.abs(adjustedToAmount), // Use adjusted amount that includes fee if applicable
         exchangeRate,
         feeAmount,
         fxSource,
@@ -540,7 +597,9 @@ export function ExchangeModal(props: ExchangeModalProps) {
                   }
                   onFocus={() => {
                     setFromAmountEditing(true);
-                    setFromAmountDisplay(integerToFloat(fromAmount, fromCurrency));
+                    setFromAmountDisplay(
+                      integerToFloat(fromAmount, fromCurrency),
+                    );
                   }}
                   onBlur={() => {
                     setFromAmountEditing(false);
@@ -602,13 +661,9 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
               {/* Exchange Rate */}
               <View style={{ marginBottom: 15 }}>
-                <FieldLabel
-                  title={`${t('Exchange Rate:')}`}
-                />
+                <FieldLabel title={`${t('Exchange Rate:')}`} />
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 14 }}>
-                    {`1 ${toCurrency} =`}
-                  </Text>
+                  <Text style={{ fontSize: 14 }}>{`1 ${toCurrency} =`}</Text>
                   <InputField
                     key={`rate-${exchangeRate}-${toCurrency}-${fromCurrency}`}
                     value={
@@ -652,8 +707,11 @@ export function ExchangeModal(props: ExchangeModalProps) {
                   }
                   onFocus={() => {
                     setFeeAmountEditing(true);
-                    const feeCurrencyCode = feeCurrency === 'from' ? fromCurrency : toCurrency;
-                    setFeeAmountDisplay(integerToFloat(feeAmount, feeCurrencyCode));
+                    const feeCurrencyCode =
+                      feeCurrency === 'from' ? fromCurrency : toCurrency;
+                    setFeeAmountDisplay(
+                      integerToFloat(feeAmount, feeCurrencyCode),
+                    );
                   }}
                   onBlur={() => {
                     setFeeAmountEditing(false);
@@ -661,7 +719,8 @@ export function ExchangeModal(props: ExchangeModalProps) {
                   onChangeValue={value => {
                     if (feeAmountEditing) {
                       setFeeAmountDisplay(value);
-                      const feeCurrencyCode = feeCurrency === 'from' ? fromCurrency : toCurrency;
+                      const feeCurrencyCode =
+                        feeCurrency === 'from' ? fromCurrency : toCurrency;
                       const fee = floatToInteger(value, feeCurrencyCode);
                       setFeeAmount(fee);
                     }
@@ -688,15 +747,20 @@ export function ExchangeModal(props: ExchangeModalProps) {
                   <Button
                     variant="bare"
                     onPress={() => {
-                      const newFeeCurrency = feeCurrency === 'from' ? 'to' : 'from';
+                      const newFeeCurrency =
+                        feeCurrency === 'from' ? 'to' : 'from';
 
                       // Convert existing fee amount to new currency if there's a fee amount
                       if (feeAmount > 0) {
-                        const oldCurrency = feeCurrency === 'from' ? fromCurrency : toCurrency;
-                        const newCurrency = newFeeCurrency === 'from' ? fromCurrency : toCurrency;
+                        const oldCurrency =
+                          feeCurrency === 'from' ? fromCurrency : toCurrency;
+                        const newCurrency =
+                          newFeeCurrency === 'from' ? fromCurrency : toCurrency;
 
                         // Convert to float, apply exchange rate, convert back to integer
-                        const oldFloatAmount = parseFloat(integerToFloat(feeAmount, oldCurrency));
+                        const oldFloatAmount = parseFloat(
+                          integerToFloat(feeAmount, oldCurrency),
+                        );
                         let newFloatAmount: number;
 
                         if (feeCurrency === 'from' && newFeeCurrency === 'to') {
@@ -709,12 +773,17 @@ export function ExchangeModal(props: ExchangeModalProps) {
                           newFloatAmount = oldFloatAmount / exchangeRate;
                         }
 
-                        const newFeeAmount = floatToInteger(newFloatAmount.toString(), newCurrency);
+                        const newFeeAmount = floatToInteger(
+                          newFloatAmount.toString(),
+                          newCurrency,
+                        );
                         setFeeAmount(newFeeAmount);
 
                         // Update display if currently editing
                         if (feeAmountEditing) {
-                          setFeeAmountDisplay(integerToFloat(newFeeAmount, newCurrency));
+                          setFeeAmountDisplay(
+                            integerToFloat(newFeeAmount, newCurrency),
+                          );
                         }
                       }
 
@@ -724,6 +793,21 @@ export function ExchangeModal(props: ExchangeModalProps) {
                     {feeCurrency === 'from' ? fromCurrency : toCurrency}
                   </Button>
                 </View>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: '#666',
+                    marginTop: 8,
+                    marginLeft: 8,
+                    marginRight: 8,
+                    fontStyle: 'italic',
+                  }}
+                >
+                  <Trans>
+                    Note: The fee will be added to the selected currency
+                    transaction and recorded as a separate split transaction.
+                  </Trans>
+                </Text>
               </View>
 
               {/* Summary */}
@@ -741,10 +825,22 @@ export function ExchangeModal(props: ExchangeModalProps) {
                 <Text key={`convert-${fromAmount}-${exchangeRate}`}>
                   <Trans>Convert:</Trans>{' '}
                   {formatFromIntegerAmount(-Math.abs(fromAmount), fromCurrency)}
+                  {feeAmount > 0 && feeCurrency === 'from' && (
+                    <Text style={{ color: '#666', fontSize: 12 }}>
+                      {' '}
+                      + {formatFromIntegerAmount(feeAmount, fromCurrency)} fee
+                    </Text>
+                  )}
                 </Text>
                 <Text key={`receive-${toAmount}-${exchangeRate}-${fromAmount}`}>
                   <Trans>Receive:</Trans>{' '}
-                  {formatFromIntegerAmount(Math.abs(toAmount), toCurrency)}{' '}
+                  {formatFromIntegerAmount(Math.abs(toAmount), toCurrency)}
+                  {feeAmount > 0 && feeCurrency === 'to' && (
+                    <Text style={{ color: '#666', fontSize: 12 }}>
+                      {' '}
+                      + {formatFromIntegerAmount(feeAmount, toCurrency)} fee
+                    </Text>
+                  )}
                 </Text>
                 <Text>
                   <Trans>Rate:</Trans>{' '}
@@ -756,7 +852,16 @@ export function ExchangeModal(props: ExchangeModalProps) {
                     {formatFromIntegerAmount(
                       feeAmount,
                       feeCurrency === 'from' ? fromCurrency : toCurrency,
-                    )}
+                    )}{' '}
+                    <Text
+                      style={{
+                        color: '#666',
+                        fontSize: 12,
+                        fontStyle: 'italic',
+                      }}
+                    >
+                      (added to {feeCurrency === 'from' ? 'from' : 'to'} amount)
+                    </Text>
                   </Text>
                 )}
               </View>
