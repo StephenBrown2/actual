@@ -254,7 +254,13 @@ export function TransactionMenu({
                         toTransactionId,
                         exchangeRate,
                         feeAmount,
-                        fxSource,
+                        fxSource = 'manual',
+                      }: {
+                        fromTransactionId: string;
+                        toTransactionId: string;
+                        exchangeRate: number;
+                        feeAmount: number;
+                        fxSource?: 'fixed' | 'api' | 'manual';
                       }) => {
                         // Fetch the two transactions fresh and link them, set fx fields
                         const { data } = await aqlQuery(
