@@ -63,10 +63,6 @@ export function MultiCurrencyButton({
         }),
       )}
       onPress={() => {
-        console.log(
-          'MultiCurrencyButton: Button clicked for category:',
-          category.id,
-        );
         onToggleMultiCurrency?.(category.id);
       }}
     >

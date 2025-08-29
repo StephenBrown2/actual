@@ -332,15 +332,6 @@ async function createAccount({
   closed?: boolean | undefined;
   currency?: string | undefined;
 }) {
-  console.log('ACCOUNTS DEBUG: createAccount called with:', {
-    name,
-    balance,
-    balanceType: typeof balance,
-    offBudget,
-    closed,
-    currency,
-  });
-
   const id: AccountEntity['id'] = await db.insertAccount({
     name,
     offbudget: offBudget ? 1 : 0,
@@ -356,25 +347,6 @@ async function createAccount({
   });
 
   if (balance != null && balance !== 0) {
-    console.log('ACCOUNTS DEBUG: Creating starting balance transaction:', {
-      balance,
-      balanceType: typeof balance,
-      currency,
-      condition: 'balance != null && balance !== 0',
-      balanceNotNull: balance != null,
-      balanceNotZero: balance !== 0,
-    });
-
-    // Balance is already in integer format from frontend conversion
-    // No need to convert again as frontend handles currency-specific conversion
-    console.log(
-      'ACCOUNTS DEBUG: Using balance as integer amount (already converted by frontend):',
-      {
-        balance,
-        currency,
-      },
-    );
-
     const payee = await getStartingBalancePayee();
 
     await db.insertTransaction({
@@ -385,17 +357,6 @@ async function createAccount({
       date: monthUtils.currentDay(),
       cleared: true,
       starting_balance_flag: true,
-    });
-  } else {
-    console.log('ACCOUNTS DEBUG: NOT creating starting balance transaction:', {
-      balance,
-      balanceType: typeof balance,
-      currency,
-      condition: 'balance == null || balance === 0',
-      balanceIsNull: balance == null,
-      balanceIsZero: balance === 0,
-      balanceStrictZero: balance === 0,
-      balanceLooseZero: balance === 0,
     });
   }
 

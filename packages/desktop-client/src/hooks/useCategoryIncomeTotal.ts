@@ -13,11 +13,6 @@ export function useCategoryIncomeTotal(
   isLoading: boolean;
   error: string;
 } {
-  console.log('useCategoryIncomeTotal hook called with:', {
-    month,
-    categoryId,
-  });
-
   const [total, setTotal] = useState<{
     amount: number;
     baseCurrency: string;
@@ -27,25 +22,14 @@ export function useCategoryIncomeTotal(
 
   useEffect(() => {
     if (!month || !categoryId) {
-      console.log(
-        'useCategoryIncomeTotal: Missing month or categoryId, skipping API call',
-      );
       return;
     }
 
-    console.log('useCategoryIncomeTotal: Making API call for:', {
-      month,
-      categoryId,
-    });
     setIsLoading(true);
     setError('');
 
     send('api/multi-currency-get-category-income-total', { month, categoryId })
       .then((result: { amount: number; baseCurrency: string }) => {
-        console.log(
-          'useCategoryIncomeTotal: API call successful, result:',
-          result,
-        );
         setTotal(result);
       })
       .catch((err: Error) => {
@@ -58,10 +42,5 @@ export function useCategoryIncomeTotal(
       });
   }, [month, categoryId]);
 
-  console.log('useCategoryIncomeTotal: Returning state:', {
-    total,
-    isLoading,
-    error,
-  });
   return { total, isLoading, error };
 }

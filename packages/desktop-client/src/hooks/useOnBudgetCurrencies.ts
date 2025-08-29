@@ -20,16 +20,11 @@ export function useOnBudgetCurrencies(): {
     let isMounted = true;
 
     const fetchCurrencies = () => {
-      console.log('useOnBudgetCurrencies: Making API call...');
       setIsLoading(true);
       setError('');
 
       send('api/multi-currency-get-on-budget-currencies')
         .then((result: string[]) => {
-          console.log(
-            'useOnBudgetCurrencies: API call successful, result:',
-            result,
-          );
           if (isMounted) {
             setCurrencies(result || []);
           }
@@ -82,10 +77,5 @@ export function useOnBudgetCurrencies(): {
     };
   }, []);
 
-  // console.log('useOnBudgetCurrencies: Returning state:', {
-  //   currencies,
-  //   isLoading,
-  //   error,
-  // });
   return { currencies, isLoading, error };
 }

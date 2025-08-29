@@ -65,17 +65,8 @@ export function MultiCurrencyExpenseCategory({
   onShowActivity,
   onToggleMultiCurrency,
 }: MultiCurrencyExpenseCategoryProps) {
-  const { isMultiCurrencyEnabled } = useMultiCurrency();
   const { currencies, isLoading, error } = useOnBudgetCurrencies();
   const [_budgetType = 'envelope'] = useSyncedPref('budgetType');
-
-  console.log('MultiCurrencyExpenseCategory - Currency data:', {
-    isMultiCurrencyEnabled,
-    currencies,
-    isLoading,
-    error,
-    shouldShowMultiCurrency: currencies && currencies.length > 1,
-  });
 
   // For fallback to regular single-currency display
   let dragging = dragState && dragState.item === category;
@@ -147,12 +138,6 @@ export function MultiCurrencyExpenseCategory({
       </Row>
     );
   }
-
-  // Multi-currency mode: render total row first, then currency-specific rows
-  console.log(
-    'MultiCurrencyExpenseCategory: Rendering currencies:',
-    currencies,
-  );
 
   return (
     <>

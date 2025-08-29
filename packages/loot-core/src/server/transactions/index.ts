@@ -49,12 +49,6 @@ export async function batchUpdateTransactions({
   detectOrphanPayees?: boolean;
   runTransfers?: boolean;
 }) {
-  console.log('batchUpdateTransactions:', {
-    addedCount: added?.length || 0,
-    updatedCount: updated?.length || 0,
-    deletedCount: deleted?.length || 0,
-    runTransfers,
-  });
   // Track the ids of each type of transaction change (see below for why)
   let addedIds = [];
   const updatedIds = updated ? updated.map(u => u.id) : [];

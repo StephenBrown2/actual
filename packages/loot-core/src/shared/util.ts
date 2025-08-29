@@ -629,6 +629,14 @@ export function integerToCurrency(
   formatter = getNumberFormat().formatter,
   decimalPlaces: number = 2,
 ) {
+  // Handle invalid values: null, undefined, or NaN
+  if (
+    integerAmount == null ||
+    typeof integerAmount !== 'number' ||
+    isNaN(integerAmount)
+  ) {
+    return formatter.format(0);
+  }
   // If using SatNumberFormat, we need 8 decimal places
   if (formatter instanceof SatNumberFormat) {
     decimalPlaces = 8;

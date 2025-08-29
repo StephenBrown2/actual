@@ -297,11 +297,6 @@ function CurrencySpecificRow({
   // Create a simplified MonthComponent that only shows transactions (no menu popup)
   const CurrencyAwareMonthComponent = useCallback(
     (props: { month: string; editing: boolean; [key: string]: unknown }) => {
-      console.log(
-        'CurrencyAwareMonthComponent - Simplified view for currency:',
-        currency,
-      );
-
       // Create a simplified component that only handles clicking to show activity
       const { month, editing, category, isLast, onShowActivity, ...rest } =
         props as {
@@ -525,22 +520,9 @@ function SimpleCurrencyIncomeCategoryMonth({
   // Get the actual currency-specific amount from the spreadsheet system
   const income = useCurrencySpecificAmount(category.id, currency);
 
-  console.log('SimpleCurrencyIncomeCategoryMonth - Values:', {
-    categoryId: category.id,
-    currency,
-    income,
-    month,
-  });
-
   // Format the amount in the specific currency
   const formatAmount = (value: number) => {
-    const formatted = formatFromIntegerAmount(value, currency);
-    console.log('SimpleCurrencyIncomeCategoryMonth - Formatting amount:', {
-      integerValue: value,
-      currency,
-      formatted,
-    });
-    return formatted;
+    return formatFromIntegerAmount(value, currency);
   };
 
   // Create a currency-aware activity handler
@@ -637,15 +619,6 @@ function TotalIncomeCategoryMonth({
   const { formatFromIntegerAmount } = useMultiCurrencyFormat();
   const [baseCurrency] = useSyncedPref('baseCurrency');
 
-  console.log('TotalIncomeCategoryMonth - Values:', {
-    categoryId: category.id,
-    total,
-    isLoading,
-    error,
-    month,
-    baseCurrency,
-  });
-
   // For the total row, we want full functionality like the original income component
   // but we display the converted total amount instead of the raw spreadsheet value
 
@@ -661,14 +634,7 @@ function TotalIncomeCategoryMonth({
     const safeValue = typeof value === 'number' && !isNaN(value) ? value : 0;
 
     // Format in the default currency since this is the converted total
-    const formatted = formatFromIntegerAmount(safeValue, baseCurrency || 'USD');
-    console.log('TotalIncomeCategoryMonth - Formatting total:', {
-      originalValue: value,
-      safeValue,
-      baseCurrency,
-      formatted,
-    });
-    return formatted;
+    return formatFromIntegerAmount(safeValue, baseCurrency || 'USD');
   };
 
   return (

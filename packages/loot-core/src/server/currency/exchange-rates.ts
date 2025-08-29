@@ -250,12 +250,6 @@ class CoinGeckoProvider implements ExchangeRateProvider {
           this.cryptoIdMap[upperSymbol] = coin.id;
         }
       }
-
-      console.log(
-        'Updated CoinGecko crypto ID mapping with',
-        coins.length,
-        'coins',
-      );
     } catch (error) {
       console.error('Failed to fetch CoinGecko coins list:', error);
     }
@@ -466,11 +460,15 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
       // Handle conversions using exchange rates
       if (from === 'BTC' && to !== 'USD') {
         const usdToTargetKey = `USD${to}`;
-        return exchangeRates[usdToTargetKey] ? btcPriceUSD * exchangeRates[usdToTargetKey] : null;
+        return exchangeRates[usdToTargetKey]
+          ? btcPriceUSD * exchangeRates[usdToTargetKey]
+          : null;
       }
       if (from !== 'BTC' && to === 'BTC') {
         const usdToFromKey = `USD${from}`;
-        return exchangeRates[usdToFromKey] ? 1 / (btcPriceUSD * exchangeRates[usdToFromKey]) : null;
+        return exchangeRates[usdToFromKey]
+          ? 1 / (btcPriceUSD * exchangeRates[usdToFromKey])
+          : null;
       }
 
       // Handle cross-currency conversions (neither is BTC)
@@ -480,7 +478,9 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
       }
       if (to === 'USD') {
         const usdToFromKey = `USD${from}`;
-        return exchangeRates[usdToFromKey] ? 1 / exchangeRates[usdToFromKey] : null;
+        return exchangeRates[usdToFromKey]
+          ? 1 / exchangeRates[usdToFromKey]
+          : null;
       }
 
       // Cross-currency conversion (neither is USD or BTC)
