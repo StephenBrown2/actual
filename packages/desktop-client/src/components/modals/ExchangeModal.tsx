@@ -485,7 +485,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
   if (isLoading) {
     return (
-      <Modal name="exchange">
+      <Modal name="exchange" onClose={props.onDismiss}>
         {({ state: { close } }) => (
           <>
             <ModalHeader
@@ -506,7 +506,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
   if (!fromAccount || !toAccount) {
     return (
-      <Modal name="exchange">
+      <Modal name="exchange" onClose={props.onDismiss}>
         {({ state: { close } }) => (
           <>
             <ModalHeader
@@ -534,7 +534,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
   }
 
   return (
-    <Modal name="exchange">
+    <Modal name="exchange" onClose={props.onDismiss}>
       {({ state: { close } }) => {
         return (
           <>

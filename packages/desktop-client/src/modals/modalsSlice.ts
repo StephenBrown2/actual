@@ -48,6 +48,7 @@ export type Modal =
           feeAmount: number;
           fxSource?: 'api' | 'manual' | 'fixed';
         }) => void;
+        onDismiss?: () => void;
       };
     }
   | {
@@ -63,6 +64,7 @@ export type Modal =
           feeAmount: number;
           fxSource?: 'api' | 'manual' | 'fixed';
         }) => void;
+        onDismiss?: () => void;
       };
     }
   | {
