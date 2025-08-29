@@ -600,7 +600,7 @@ function TotalIncomeCategoryMonth({
   month,
   total,
   isLoading,
-  error,
+  error: _error,
   onShowActivity,
   onBudgetAction,
 }: {
