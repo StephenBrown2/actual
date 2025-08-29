@@ -328,7 +328,9 @@ class CoinGeckoProvider implements ExchangeRateProvider {
   }
 }
 
-// Mempool.space API for Bitcoin rates (free, no auth required)
+// Mempool.space API for multiple currency rates (free, no auth required)
+// Provides current rates for major fiat currencies relative to Bitcoin, which allows cross-currency calculations
+// Also supports historical rates for all supported currencies using exchangeRates data
 class MempoolSpaceProvider implements ExchangeRateProvider {
   name = 'mempool.space';
   supportsHistory = true;
@@ -339,59 +341,69 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
-    // Only handle Bitcoin rates
-    const bitcoinTargets = targetCurrencies.filter(curr => curr === 'BTC');
-    const bitcoinBase = baseCurrency === 'BTC';
-
-    if (bitcoinTargets.length === 0 && !bitcoinBase) {
-      return [];
-    }
-
     try {
       const response = await fetch(`${this.baseUrl}/prices`);
       const data = await response.json();
 
-      const today = new Date().toISOString().split('T')[0];
+      // Convert currencies to uppercase
+      baseCurrency = baseCurrency.toUpperCase();
+      targetCurrencies = targetCurrencies.map(curr => curr.toUpperCase());
+
+      // Extract timestamp and convert to date string
+      const timestamp = data.time ? data.time * 1000 : Date.now(); // Convert seconds to milliseconds
+      const timestampISO = new Date(timestamp).toISOString();
+      const rateDate = timestampISO.split('T')[0];
+
       const results: ExchangeRateData[] = [];
 
-      if (bitcoinBase) {
-        // BTC as base currency - convert to target currencies
-        for (const targetCurrency of targetCurrencies) {
-          if (targetCurrency === 'BTC') {
-            continue; // Skip BTC to BTC
-          }
+      // Check if base currency is available in the data
+      const baseRate = data[baseCurrency];
 
-          const btcPrice = data[targetCurrency.toUpperCase()];
-          if (btcPrice) {
-            results.push({
-              from_currency: 'BTC',
-              to_currency: targetCurrency,
-              rate: btcPrice,
-              date: today,
-              source: this.name,
-            });
-          }
+      for (const targetCurrency of targetCurrencies) {
+        if (targetCurrency === baseCurrency) {
+          continue; // Skip same currency - handled elsewhere
         }
-      } else {
-        // BTC as target currency - convert from base currency
-        for (const _targetCurrency of bitcoinTargets) {
-          const btcPrice = data[baseCurrency.toUpperCase()];
-          if (btcPrice) {
-            // Rate to convert FROM base currency TO BTC
-            results.push({
-              from_currency: baseCurrency,
-              to_currency: 'BTC',
-              rate: 1 / btcPrice,
-              date: today,
-              source: this.name,
-            });
-          }
+
+        const targetRate = data[targetCurrency];
+
+        if (baseRate && targetRate) {
+          // Both currencies are available - calculate cross rate
+          // All rates in data are relative to BTC, so we need to calculate the ratio
+          const crossRate = targetRate / baseRate;
+          results.push({
+            from_currency: baseCurrency,
+            to_currency: targetCurrency,
+            rate: crossRate,
+            date: rateDate,
+            source: this.name,
+            timestamp: timestampISO,
+          });
+        } else if (baseCurrency === 'BTC' && targetRate) {
+          // BTC as base currency - direct conversion
+          results.push({
+            from_currency: baseCurrency,
+            to_currency: targetCurrency,
+            rate: targetRate,
+            date: rateDate,
+            source: this.name,
+            timestamp: timestampISO,
+          });
+        } else if (targetCurrency === 'BTC' && baseRate) {
+          // BTC as target currency - inverse conversion
+          results.push({
+            from_currency: baseCurrency,
+            to_currency: targetCurrency,
+            rate: 1 / baseRate,
+            date: rateDate,
+            source: this.name,
+            timestamp: timestampISO,
+          });
         }
       }
 
       return results;
     } catch (error) {
-      console.error('Failed to fetch Bitcoin rates from mempool.space:', error);
+      console.error('Failed to fetch rates from mempool.space:', error);
       return [];
     }
   }
