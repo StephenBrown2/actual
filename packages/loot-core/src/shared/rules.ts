@@ -304,22 +304,14 @@ export function sortNumbers(num1, num2) {
 export function parse(item) {
   if (item.op === 'set-split-amount') {
     if (item.options.method === 'fixed-amount') {
-      return { ...item, value: item.value && integerToAmount(item.value) };
+      return { ...item };
     }
     return item;
   }
 
   switch (item.type) {
     case 'number': {
-      let parsed = item.value;
-      if (
-        item.field === 'amount' &&
-        item.op !== 'isbetween' &&
-        parsed != null
-      ) {
-        parsed = integerToAmount(parsed);
-      }
-      return { ...item, value: parsed };
+      return { ...item };
     }
     case 'string': {
       const parsed = item.value == null ? '' : item.value;
@@ -340,7 +332,6 @@ export function unparse({ error, inputKey, ...item }) {
     if (item.options.method === 'fixed-amount') {
       return {
         ...item,
-        value: item.value && amountToInteger(item.value),
       };
     }
     if (item.options.method === 'fixed-percent') {
@@ -354,23 +345,7 @@ export function unparse({ error, inputKey, ...item }) {
 
   switch (item.type) {
     case 'number': {
-      let unparsed = item.value;
-      if (item.field === 'amount' && item.op !== 'isbetween') {
-        // Handle both string (formatted) and number inputs
-        if (typeof unparsed === 'string') {
-          // Convert formatted string back to number first
-          unparsed = currencyToAmount(unparsed);
-          if (unparsed !== null && !isNaN(unparsed)) {
-            unparsed = amountToInteger(unparsed);
-          } else {
-            unparsed = null;
-          }
-        } else {
-          unparsed = amountToInteger(unparsed);
-        }
-      }
-
-      return { ...item, value: unparsed };
+      return { ...item };
     }
     case 'string': {
       const unparsed = item.value == null ? '' : item.value;
@@ -417,6 +392,10 @@ export function makeValue(value, cond) {
 
   if (isMulti) {
     return { ...cond, error: null, value: value || [] };
+  }
+
+  if (cond.type === 'number' && value == null) {
+    return { ...cond, error: null, value: 0 };
   }
 
   return { ...cond, error: null, value };
