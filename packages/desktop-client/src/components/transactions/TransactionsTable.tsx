@@ -494,12 +494,15 @@ type PayeeCellProps = {
   payee?: PayeeEntity;
   focused: boolean;
   payees: PayeeEntity[];
-  accounts: AccountEntity[];
+  accounts: AccountEntity[]; // Filtered accounts for transfers (excludes current account)
+  allAccounts: AccountEntity[]; // Unfiltered accounts for currency detection
   transferAccountsByTransaction: {
     [id: TransactionEntity['id']]: AccountEntity | null;
   };
   valueStyle: CSSProperties | null;
   transaction: SerializedTransaction;
+  accountId: AccountEntity['id']; // Current account ID for fallback
+  currentAccountId?: AccountEntity['id']; // Parent component's current account ID for exchange filtering
   importedPayee?: PayeeEntity['id'];
   isPreview: boolean;
   onEdit: TransactionEditFunction;
@@ -508,6 +511,7 @@ type PayeeCellProps = {
   onManagePayees: (id: PayeeEntity['id'] | undefined) => void;
   onNavigateToTransferAccount: (id: AccountEntity['id']) => void;
   onNavigateToSchedule: (id: ScheduleEntity['id']) => void;
+  onCloseAddTransaction?: () => void;
 };
 
 function PayeeCell({
@@ -516,9 +520,12 @@ function PayeeCell({
   focused,
   payees,
   accounts,
+  allAccounts,
   transferAccountsByTransaction,
   valueStyle,
   transaction,
+  accountId,
+  currentAccountId,
   importedPayee,
   isPreview,
   onEdit,
@@ -527,6 +534,7 @@ function PayeeCell({
   onManagePayees,
   onNavigateToTransferAccount,
   onNavigateToSchedule,
+  onCloseAddTransaction,
 }: PayeeCellProps) {
   const isCreatingPayee = useRef(false);
   const { t } = useTranslation();
@@ -730,7 +738,7 @@ function PayeeCell({
       }) => (
         <PayeeAutocomplete
           payees={payees}
-          accounts={accounts}
+          accounts={allAccounts} // Use unfiltered accounts for currency detection
           value={payee?.id ?? null}
           shouldSaveFromKey={shouldSaveFromKey}
           inputProps={{
@@ -740,15 +748,21 @@ function PayeeCell({
           }}
           showManagePayees={true}
           showMakeExchange={true}
-          currentAccountId={transaction.account}
+          currentAccountId={accountId || transaction.account}
           clearOnBlur={false}
           focused={true}
           onUpdate={(_, value) => onUpdate?.(value)}
           onSelect={onSave}
           onExchange={async targetAccountId => {
+            // Always close the add transaction row if this function is available
+            // This handles both temp transactions and the new transaction add row
+            if (onCloseAddTransaction) {
+              onCloseAddTransaction();
+            }
+            
             // Handle exchange transaction creation using the new account-based flow
             // Find target account to get currency info
-            const targetAccount = accounts.find(
+            const targetAccount = allAccounts.find( // Also use allAccounts here
               acc => acc.id === targetAccountId,
             );
             if (!targetAccount) {
@@ -1142,6 +1156,9 @@ type TransactionProps = {
   showSelection?: boolean;
   allowSplitTransaction?: boolean;
   showHiddenCategories?: boolean;
+  allAccounts?: AccountEntity[]; // Unfiltered accounts for currency detection
+  currentAccountId?: AccountEntity['id']; // Current account context for new transactions
+  onCloseAddTransaction?: () => void; // Function to close the new transaction row
 };
 
 const Transaction = memo(function Transaction({
@@ -1191,6 +1208,8 @@ const Transaction = memo(function Transaction({
   showSelection,
   allowSplitTransaction,
   showHiddenCategories,
+  currentAccountId,
+  onCloseAddTransaction,
 }: TransactionProps) {
   // Acknowledge unused parameters
   void _showCategory;
@@ -1681,11 +1700,14 @@ const Transaction = memo(function Transaction({
           focused={focusedField === 'payee'}
           /* Filter out the account we're currently in as it is not a valid transfer */
           accounts={accounts.filter(account => account.id !== accountId)}
+          allAccounts={accounts} /* Unfiltered accounts for currency detection */
           payees={payees.filter(
             payee => !payee.transfer_acct || payee.transfer_acct !== accountId,
           )}
           valueStyle={valueStyle}
           transaction={transaction}
+          accountId={accountId}
+          currentAccountId={currentAccountId}
           transferAccountsByTransaction={transferAccountsByTransaction}
           importedPayee={importedPayee}
           isPreview={isPreview}
@@ -1695,6 +1717,7 @@ const Transaction = memo(function Transaction({
           onManagePayees={onManagePayees}
           onNavigateToTransferAccount={onNavigateToTransferAccount}
           onNavigateToSchedule={onNavigateToSchedule}
+          onCloseAddTransaction={onCloseAddTransaction}
         />
       ))()}
 
@@ -2159,6 +2182,8 @@ type NewTransactionProps = {
     [id: TransactionEntity['id']]: AccountEntity | null;
   };
   showHiddenCategories?: boolean;
+  allAccounts?: AccountEntity[];
+  currentAccountId?: AccountEntity['id'];
 };
 function NewTransaction({
   transactions,
@@ -2192,6 +2217,8 @@ function NewTransaction({
   onNotesTagClick,
   balance,
   showHiddenCategories,
+  allAccounts,
+  currentAccountId,
 }: NewTransactionProps) {
   const error = transactions[0].error;
   const isDeposit = transactions[0].amount > 0;
@@ -2268,6 +2295,9 @@ function NewTransaction({
           showSelection={true}
           allowSplitTransaction={true}
           showHiddenCategories={showHiddenCategories}
+          allAccounts={allAccounts}
+          currentAccountId={currentAccountId}
+          onCloseAddTransaction={onClose}
         />
       ))}
       <View
@@ -2333,6 +2363,7 @@ type TransactionTableInnerProps = {
   transactions: TransactionEntity[];
   loadMoreTransactions: () => void;
   accounts: AccountEntity[];
+  allAccounts?: AccountEntity[]; // Unfiltered accounts for currency detection
   categoryGroups: CategoryGroupEntity[];
   payees: PayeeEntity[];
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
@@ -2540,6 +2571,7 @@ function TransactionTableInner({
         payees={payees}
         dateFormat={dateFormat}
         hideFraction={hideFraction}
+        currentAccountId={props.currentAccountId}
         onEdit={tableNavigator.onEdit}
         onSave={props.onSave}
         onDelete={props.onDelete}
@@ -2557,6 +2589,7 @@ function TransactionTableInner({
         onNavigateToTransferAccount={onNavigateToTransferAccount}
         onNavigateToSchedule={onNavigateToSchedule}
         onNotesTagClick={onNotesTagClick}
+        onCloseAddTransaction={isTemporaryId(trans.id) ? props.onCloseAddTransaction : undefined}
         splitError={
           hasSplitError && (
             <TransactionError
@@ -2642,6 +2675,8 @@ function TransactionTableInner({
               onNotesTagClick={onNotesTagClick}
               onDistributeRemainder={props.onDistributeRemainder}
               showHiddenCategories={showHiddenCategories}
+              allAccounts={props.allAccounts}
+              currentAccountId={props.currentAccountId}
             />
           </View>
         )}
@@ -2696,6 +2731,7 @@ export type TransactionTableProps = {
   transactions: readonly TransactionEntity[];
   loadMoreTransactions: () => void;
   accounts: AccountEntity[];
+  allAccounts?: AccountEntity[]; // Unfiltered accounts for currency detection
   categoryGroups: CategoryGroupEntity[];
   payees: PayeeEntity[];
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;

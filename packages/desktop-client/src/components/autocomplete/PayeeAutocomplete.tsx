@@ -35,6 +35,7 @@ import { ItemHeader } from './ItemHeader';
 import { useAccounts } from '@desktop-client/hooks/useAccounts';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 import { useCommonPayees, usePayees } from '@desktop-client/hooks/usePayees';
+import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 import {
   createPayee,
   getActivePayees,
@@ -102,14 +103,23 @@ function filterExchangePayees(
   payees: PayeeAutocompleteItem[],
   accounts: AccountEntity[],
   currentAccountCurrency?: string,
+  defaultCurrency?: string,
 ) {
   // Only show accounts with different currencies for exchange
-  const currentCurrency = currentAccountCurrency || 'USD'; // Default to USD if no currency set
+  // Use actual default currency, fallback to USD only if no default is set
+  const fallbackCurrency = defaultCurrency || 'USD';
+  const currentCurrency = currentAccountCurrency || fallbackCurrency;
+
   return payees.filter(payee => {
     if (!payee.transfer_acct) return false;
     const account = accounts.find(acc => acc.id === payee.transfer_acct);
-    // Show accounts that have a currency set and it's different from current
-    return account?.currency && account.currency !== currentCurrency;
+    if (!account) return false;
+
+    // Get account currency, defaulting to user's default currency if not set
+    const accountCurrency = account.currency || fallbackCurrency;
+
+    // Show accounts that have a different currency from current account
+    return accountCurrency !== currentCurrency;
   });
 }
 
@@ -371,6 +381,7 @@ export function PayeeAutocomplete({
 }: PayeeAutocompleteProps) {
   const { t } = useTranslation();
   const { isMultiCurrencyEnabled } = useMultiCurrency();
+  const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
 
   const commonPayees = useCommonPayees();
   const retrievedPayees = usePayees();
@@ -400,10 +411,15 @@ export function PayeeAutocomplete({
   // but filter based on accounts that do have different currencies
   const currentAccountCurrency = currentAccount?.currency;
   const hasAccountsWithDifferentCurrencies = useMemo(() => {
-    const accountsWithCurrencies = accounts.filter(acc => acc.currency);
-    const currentCurrency = currentAccountCurrency || 'USD'; // Default to USD if no currency
-    return accountsWithCurrencies.some(acc => acc.currency !== currentCurrency);
-  }, [accounts, currentAccountCurrency]);
+    const defaultCurrency = defaultCurrencyCode || 'USD';
+    const currentCurrency = currentAccountCurrency || defaultCurrency;
+
+    // Check if any account has a different effective currency
+    return accounts.some(acc => {
+      const accountCurrency = acc.currency || defaultCurrency;
+      return accountCurrency !== currentCurrency;
+    });
+  }, [accounts, currentAccountCurrency, defaultCurrencyCode]);
   const [rawPayee, setRawPayee] = useState('');
   const hasPayeeInput = !!rawPayee;
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {
@@ -422,6 +438,7 @@ export function PayeeAutocomplete({
         filteredSuggestions,
         accounts,
         currentAccountCurrency,
+        defaultCurrencyCode,
       );
     }
 
@@ -442,6 +459,7 @@ export function PayeeAutocomplete({
     hasPayeeInput,
     showInactivePayees,
     currentAccountCurrency,
+    defaultCurrencyCode,
   ]);
 
   const dispatch = useDispatch();
@@ -454,10 +472,12 @@ export function PayeeAutocomplete({
         const targetAccount = accounts.find(
           acc => acc.id === selectedPayee.transfer_acct,
         );
-        if (
-          targetAccount?.currency &&
-          targetAccount.currency !== (currentAccountCurrency || 'USD')
-        ) {
+
+        const defaultCurrency = defaultCurrencyCode || 'USD';
+        const currentCurrency = currentAccountCurrency || defaultCurrency;
+        const targetCurrency = targetAccount?.currency || defaultCurrency;
+
+        if (targetCurrency !== currentCurrency) {
           // This is an exchange selection - call the exchange handler instead of regular onSelect
           if (onExchange) {
             onExchange(selectedPayee.transfer_acct);

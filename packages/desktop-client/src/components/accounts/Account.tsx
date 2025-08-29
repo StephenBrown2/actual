@@ -1935,6 +1935,7 @@ class AccountInternal extends PureComponent<
                     this.paged && this.paged.fetchNext()
                   }
                   accounts={accounts}
+                  allAccounts={accounts} // Pass unfiltered accounts for currency detection
                   category={category}
                   categoryGroups={categoryGroups}
                   payees={payees}
