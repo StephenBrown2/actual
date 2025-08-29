@@ -81,6 +81,7 @@ async function saveDiffAndApply(diff, changes, onChange, learnCategories) {
 type TransactionListProps = Pick<
   TransactionTableProps,
   | 'accounts'
+  | 'allAccounts'
   | 'allowSplitTransaction'
   | 'ascDesc'
   | 'balances'
@@ -132,6 +133,7 @@ export function TransactionList({
   loadMoreTransactions,
   account,
   accounts,
+  allAccounts,
   category,
   categoryGroups,
   payees,
@@ -330,6 +332,7 @@ export function TransactionList({
       transactions={allTransactions}
       loadMoreTransactions={loadMoreTransactions}
       accounts={accounts}
+      allAccounts={allAccounts}
       categoryGroups={categoryGroups}
       payees={payees}
       balances={balances}
