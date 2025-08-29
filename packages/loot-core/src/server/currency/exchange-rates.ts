@@ -24,6 +24,7 @@ export interface ExchangeRateData {
   rate: number;
   date: string;
   source: string;
+  timestamp?: string; // Optional provider-specific timestamp
 }
 
 // ExchangeRate-API v6 response interfaces
@@ -498,7 +499,7 @@ class ExchangeRateService {
       await this.initializeProviders();
     }
 
-    const timestamp = new Date().toISOString();
+    const fallbackTimestamp = new Date().toISOString();
 
     for (const provider of this.providers) {
       try {
@@ -507,7 +508,7 @@ class ExchangeRateService {
         for (const rateData of rates) {
           await this.cacheRate({
             ...rateData,
-            timestamp,
+            timestamp: rateData.timestamp || fallbackTimestamp,
           });
         }
       } catch (error) {
