@@ -356,17 +356,20 @@ function ConditionEditor({
   );
 }
 
-function formatAmount(amount, format) {
-  if (!amount) {
-    return format(0, 'financial');
-  } else if (typeof amount === 'number') {
-    return format(amount, 'financial');
-  } else {
-    return `${format(amount.num1, 'financial')} to ${format(
-      amount.num2,
-      'financial',
-    )}`;
+function formatAmount(
+  amount: number | { num1: number; num2: number } | null | undefined,
+  fmt: ReturnType<typeof useFormat>,
+) {
+  if (amount == null) {
+    return fmt(0, 'financial');
   }
+  if (typeof amount === 'number' && Number.isFinite(amount)) {
+    return fmt(amount, 'financial');
+  }
+  const { num1, num2 } = amount as { num1?: number; num2?: number };
+  const a = Number.isFinite(num1) ? (num1 as number) : 0;
+  const b = Number.isFinite(num2) ? (num2 as number) : 0;
+  return `${fmt(a, 'financial')} to ${fmt(b, 'financial')}`;
 }
 
 function ScheduleDescription({ id }) {
