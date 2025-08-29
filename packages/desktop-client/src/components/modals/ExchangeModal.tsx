@@ -87,13 +87,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
   // Fetch transaction details and calculate exchange rate
   useEffect(() => {
     const fetchTransactionDetails = async () => {
-      console.log('fetchTransactionDetails called with:', {
-        fromTransactionId,
-        toTransactionId,
-        toAccountId,
-        isNewTransactionFlow,
-      });
-
       try {
         setIsLoading(true);
 
@@ -102,51 +95,28 @@ export function ExchangeModal(props: ExchangeModalProps) {
         let fromTrans = null;
         let fromAccount = null;
 
-        console.log('Searching for transaction in accounts:', {
-          fromTransactionId,
-          accountCount: accounts.length,
-        });
-
         // Find the account that contains this transaction
         for (const account of accounts) {
           if (account.id) {
             try {
-              console.log('Checking account:', account.name, account.id);
               const transactions = await send('api/transactions-get', {
                 accountId: account.id,
                 startDate: '1900-01-01',
                 endDate: '2100-12-31',
               });
 
-              console.log(
-                'Transactions in account:',
-                account.name,
-                ':',
-                transactions?.length || 0,
-              );
-
               if (transactions && Array.isArray(transactions)) {
                 const foundTrans = transactions.find(
                   t => t.id === fromTransactionId,
                 );
                 if (foundTrans) {
-                  console.log('Found transaction - DETAILED:', {
-                    id: foundTrans.id,
-                    amount: foundTrans.amount,
-                    amountType: typeof foundTrans.amount,
-                    allFields: Object.keys(foundTrans),
-                    fullTransaction: foundTrans,
-                    hasSubtransactions:
-                      (foundTrans.subtransactions?.length ?? 0) > 0,
-                    subtransactions: foundTrans.subtransactions,
-                  });
                   fromTrans = foundTrans;
                   fromAccount = account;
                   break;
                 }
               }
             } catch (e) {
-              console.log(
+              console.error(
                 'Error fetching transactions for account:',
                 account.name,
                 e,
@@ -165,9 +135,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
           return;
         }
 
-        console.log('Found from transaction:', fromTrans);
-        console.log('From account:', fromAccount);
-
         setFromTransaction(fromTrans);
 
         if (isNewTransactionFlow && toAccountId) {
@@ -178,8 +145,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
             return;
           }
 
-          console.log('Target account:', toAccount);
-
           // Create a placeholder transaction for the target account
           const placeholderToTransaction = {
             id: 'placeholder-to',
@@ -189,10 +154,6 @@ export function ExchangeModal(props: ExchangeModalProps) {
             notes: `Exchange from ${fromAccount?.name || 'Unknown Account'}`,
           };
 
-          console.log(
-            'Created placeholder transaction:',
-            placeholderToTransaction,
-          );
           setToTransaction(placeholderToTransaction);
         } else if (toTransactionId) {
           // Original flow: fetch the existing toTransaction (would need similar logic)
@@ -216,23 +177,10 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
         setToAccount(toAcc || null);
 
-        console.log('Account currencies:', {
-          fromAccount: fromAccount?.currency,
-          toAccount: toAcc?.currency,
-          fromAccountName: fromAccount?.name,
-          toAccountName: toAcc?.name,
-        });
-
         // Handle missing currencies - accounts without currency should default to user's default currency
         const fromCurrency =
           fromAccount?.currency || defaultCurrencyCode || 'USD';
         const toCurrency = toAcc?.currency || defaultCurrencyCode || 'USD';
-
-        console.log('Resolved currencies:', {
-          fromCurrency,
-          toCurrency,
-          currenciesDifferent: fromCurrency !== toCurrency,
-        });
 
         // If currencies differ, try to auto-fetch a rate; fall back to implicit/manual
         if (fromCurrency && toCurrency) {

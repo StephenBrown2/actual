@@ -69,39 +69,14 @@ export function serializeTransaction(
   if (currency) {
     try {
       const currencyInfo = getCurrency(currency);
-      console.log('serializeTransaction - getCurrency result:', {
-        currency,
-        currencyInfo,
-        decimalPlaces: currencyInfo?.decimalDigits,
-      }); // DEBUG
-
       if (currencyInfo && typeof currencyInfo.decimalDigits === 'number') {
         decimalPlaces = currencyInfo.decimalDigits;
         // Create a formatter with the correct decimal places for this currency
         formatter = getNumberFormat({ decimalPlaces }).formatter;
-        console.log('serializeTransaction - currency info:', {
-          currency,
-          decimalPlaces: currencyInfo.decimalDigits,
-          amount,
-          transactionAccount: transaction.account,
-        }); // DEBUG
-      } else {
-        console.log(
-          'serializeTransaction - invalid currencyInfo or decimalPlaces:',
-          currencyInfo,
-        ); // DEBUG
       }
     } catch (error) {
       // Fall back to default if currency lookup fails
-      console.log(
-        'serializeTransaction fallback: currency lookup failed for',
-        currency,
-        'Error:',
-        error,
-      ); // DEBUG
     }
-  } else {
-    console.log('serializeTransaction: no currency provided'); // DEBUG
   }
 
   return {

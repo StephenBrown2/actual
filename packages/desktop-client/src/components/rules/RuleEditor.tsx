@@ -356,7 +356,10 @@ function ConditionEditor({
   );
 }
 
-function formatAmount(amount: number | { num1: number; num2: number } | null | undefined, fmt: ReturnType<typeof useFormat>) {
+function formatAmount(
+  amount: number | { num1: number; num2: number } | null | undefined,
+  fmt: ReturnType<typeof useFormat>,
+) {
   if (amount == null) {
     return fmt(0, 'financial');
   }

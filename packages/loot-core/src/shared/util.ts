@@ -430,22 +430,6 @@ export function integerToCurrency(
     typeof integerAmount !== 'number' ||
     isNaN(integerAmount)
   ) {
-    // Get stack trace for debugging
-    const stack = new Error().stack;
-    const callingFunctions = stack
-      ?.split('\n')
-      .slice(1, 6) // Get first 5 stack frames (excluding this line)
-      .map(line => line.trim())
-      .join('\n    ');
-
-    console.log('integerToCurrency: Invalid value detected:', {
-      value: integerAmount,
-      type: typeof integerAmount,
-      isNull: integerAmount === null,
-      isUndefined: integerAmount === undefined,
-      isNaN: isNaN(integerAmount),
-      callingStack: callingFunctions,
-    });
     return formatter.format(0);
   }
 

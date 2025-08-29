@@ -34,12 +34,6 @@ export function CurrencySpecificEnvelopeIncomeCategoryMonth({
   onShowActivity,
   onBudgetAction,
 }: CurrencySpecificEnvelopeIncomeCategoryMonthProps) {
-  console.log('CurrencySpecificEnvelopeIncomeCategoryMonth - Rendering:', {
-    categoryId: category.id,
-    currency,
-    month,
-  });
-
   // Get currency-specific amount instead of total amount
   const currencySpecificAmount = useCurrencySpecificAmount(
     category.id,
@@ -47,12 +41,6 @@ export function CurrencySpecificEnvelopeIncomeCategoryMonth({
   );
   const formatCurrency = useMultiCurrencyFormat();
   const { formatFromIntegerAmount } = formatCurrency;
-
-  console.log('CurrencySpecificEnvelopeIncomeCategoryMonth - Values:', {
-    categoryId: category.id,
-    currency,
-    currencySpecificAmount,
-  });
   const incomeMenuTriggerRef = useRef(null);
   const {
     setMenuOpen: setIncomeMenuOpen,
@@ -117,16 +105,7 @@ export function CurrencySpecificEnvelopeIncomeCategoryMonth({
               }}
               formatter={value => {
                 // Convert integer amount to proper decimal value using formatFromIntegerAmount
-                const formatted = formatFromIntegerAmount(value || 0, currency);
-                console.log(
-                  'CurrencySpecificEnvelopeIncomeCategoryMonth - Formatting value:',
-                  {
-                    integerValue: value,
-                    currency,
-                    formatted,
-                  },
-                );
-                return formatted;
+                return formatFromIntegerAmount(value || 0, currency);
               }}
             />
           </span>

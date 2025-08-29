@@ -29,7 +29,8 @@ type AmountInputProps = {
   onChangeValue?: (value: string) => void;
   onFocus?: FocusEventHandler<HTMLInputElement>;
   onBlur?: FocusEventHandler<HTMLInputElement>;
-  onEnter?: (event: KeyboardEvent<HTMLInputElement>, amount?: number) => void;  onUpdate?: (amount: number) => void;
+  onEnter?: (event: KeyboardEvent<HTMLInputElement>, amount?: number) => void;
+  onUpdate?: (amount: number) => void;
   style?: CSSProperties;
   inputStyle?: CSSProperties;
   inputClassName?: string;

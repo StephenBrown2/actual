@@ -187,14 +187,6 @@ export async function ensureCurrencySpecificFields(
   start,
   end,
 ) {
-  console.log('ensureCurrencySpecificFields called with:', {
-    currencies,
-    categoryId,
-    sheetName,
-    start,
-    end,
-  });
-
   // Validate required parameters
   if (!sheetName) {
     console.error('sheetName is required but was undefined');
@@ -223,11 +215,8 @@ export async function ensureCurrencySpecificFields(
     // Create currency-specific amount field (for transactions)
     const amountFieldName = `sum-amount-by-currency-${currency}-${categoryId}`;
     const amountFullName = `${sheetName}!${amountFieldName}`;
-    console.log('Checking amount field:', amountFullName);
     const hasAmountField = sheet.get().hasCell(amountFullName);
-    console.log('Amount field exists:', hasAmountField);
     if (!hasAmountField) {
-      console.log('Creating currency-specific amount field:', amountFullName);
       await createCurrencySpecificAmountField(
         currency,
         categoryId,
@@ -241,11 +230,8 @@ export async function ensureCurrencySpecificFields(
     if (month) {
       const budgetFieldName = `budget-by-currency-${currency}-${categoryId}`;
       const budgetFullName = `${sheetName}!${budgetFieldName}`;
-      console.log('Checking budget field:', budgetFullName);
       const hasBudgetField = sheet.get().hasCell(budgetFullName);
-      console.log('Budget field exists:', hasBudgetField);
       if (!hasBudgetField) {
-        console.log('Creating currency-specific budget field:', budgetFullName);
         await createCurrencySpecificBudgetField(
           currency,
           categoryId,

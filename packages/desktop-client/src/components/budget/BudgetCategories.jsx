@@ -44,12 +44,6 @@ export const BudgetCategories = memo(
     const currentMonth = months?.[0] || monthUtils.currentMonth();
     const { isMultiCurrencyEnabled } = useMultiCurrency();
 
-    console.log('BudgetCategories - Context debug:', {
-      months,
-      currentMonth,
-      isMultiCurrencyEnabled,
-      monthsLength: months?.length,
-    });
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
@@ -64,27 +58,13 @@ export const BudgetCategories = memo(
     );
 
     const onToggleMultiCurrency = useCallback(categoryId => {
-      console.log(
-        'BudgetCategories: onToggleMultiCurrency called for category:',
-        categoryId,
-      );
       setMultiCurrencyCategories(prev => {
         const newSet = new Set(prev);
         if (newSet.has(categoryId)) {
-          console.log(
-            'BudgetCategories: Removing category from multi-currency set',
-          );
           newSet.delete(categoryId);
         } else {
-          console.log(
-            'BudgetCategories: Adding category to multi-currency set',
-          );
           newSet.add(categoryId);
         }
-        console.log(
-          'BudgetCategories: New multi-currency set:',
-          Array.from(newSet),
-        );
         return newSet;
       });
     }, []);
@@ -365,10 +345,6 @@ export const BudgetCategories = memo(
               );
               break;
             case 'income-category':
-              console.log(
-                'BudgetCategories - income-category detected, isMultiCurrencyEnabled:',
-                isMultiCurrencyEnabled,
-              );
               content = isMultiCurrencyEnabled ? (
                 <MultiCurrencyIncomeCategory
                   category={item.value}

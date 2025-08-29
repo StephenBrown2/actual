@@ -409,11 +409,7 @@ export function PayeeAutocomplete({
       const accountCurrency = acc.currency || defaultCurrency;
       return accountCurrency !== currentCurrency;
     });
-  }, [
-    accounts,
-    currentAccountCurrency,
-    defaultCurrencyCode,
-  ]);
+  }, [accounts, currentAccountCurrency, defaultCurrencyCode]);
   const [rawPayee, setRawPayee] = useState('');
   const hasPayeeInput = !!rawPayee;
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {

@@ -600,16 +600,10 @@ export async function handleAccountChange(months, oldValue, newValue) {
   if (shouldUpdate) {
     // Start a new memoization cycle for currency list used in this update
     beginCurrencyUpdateCycle();
-    console.log('DEBUG: Account change affects budget', {
-      oldValue,
-      newValue,
-    });
 
     // For new accounts being added, we only need to update Available Funds
     // since that's the only field that depends on the currency list
     if (!oldValue) {
-      console.log('DEBUG: New account added, updating only Available Funds');
-
       // Get all categories for the update
       const allCategories = db.runQuery(
         'SELECT * FROM categories WHERE tombstone = 0',
@@ -699,7 +693,6 @@ export async function handleAccountChange(months, oldValue, newValue) {
 
     // For existing account changes, do full update
     beginCurrencyUpdateCycle();
-    console.log('DEBUG: Existing account changed, doing full update');
 
     // Get all categories for the update
     const allCategories = db.runQuery(
@@ -992,18 +985,9 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
       );
       const value = sheet.get().getValue(sumAmountByCurrencyFieldName);
 
-      console.log(`DEBUG: Category ${cat.name} (${cat.id}):`, {
-        field: sumAmountByCurrencyFieldName,
-        value,
-      });
-
       if (value && typeof value === 'string') {
         try {
           const categoryAmounts = JSON.parse(value);
-          console.log(
-            `DEBUG: Parsed amounts for ${cat.name}:`,
-            categoryAmounts,
-          );
 
           Object.entries(categoryAmounts).forEach(([currency, amount]) => {
             if (typeof amount === 'number' && amount !== 0) {
@@ -1021,9 +1005,6 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
               const decimalAmount = amount / Math.pow(10, decimalPlaces);
               currencyAmounts[currency] =
                 (currencyAmounts[currency] || 0) + decimalAmount;
-              console.log(
-                `DEBUG: Added ${decimalAmount} ${currency} from category ${cat.name} (${amount} / ${Math.pow(10, decimalPlaces)})`,
-              );
             }
           });
         } catch (e) {
@@ -1035,17 +1016,10 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
       }
     });
 
-  console.log('DEBUG: Income totals before from-last-month:', currencyAmounts);
-
   // Add from-last-month amounts
   const fromLastMonthValue = sheet
     .get()
     .getValue(resolveName(sheetName, 'from-last-month'));
-  console.log(
-    'DEBUG: from-last-month value:',
-    fromLastMonthValue,
-    typeof fromLastMonthValue,
-  );
 
   if (fromLastMonthValue && typeof fromLastMonthValue === 'number') {
     // from-last-month amounts are stored as integers, convert to decimal
@@ -1063,19 +1037,10 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
       fromLastMonthValue / Math.pow(10, decimalPlaces);
     currencyAmounts[defaultCurrency] =
       (currencyAmounts[defaultCurrency] || 0) + decimalFromLastMonth;
-    console.log(
-      `DEBUG: Added ${decimalFromLastMonth} ${defaultCurrency} from last month (${fromLastMonthValue} / ${Math.pow(10, decimalPlaces)})`,
-    );
   }
-
-  console.log('DEBUG: Final available funds by currency:', currencyAmounts);
 
   // Clean up unused currencies and ensure all valid currencies are included
   const finalCurrencyAmounts = cleanupUnusedCurrencies(currencyAmounts);
-  console.log(
-    'DEBUG: Final available funds with all currencies:',
-    finalCurrencyAmounts,
-  );
 
   sheet
     .get()

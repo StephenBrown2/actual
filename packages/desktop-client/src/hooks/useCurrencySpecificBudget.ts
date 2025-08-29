@@ -16,14 +16,6 @@ export function useCurrencySpecificBudget(
     name: fieldName as any, // TypeScript doesn't know about dynamic field names
   });
 
-  console.log('useCurrencySpecificBudget - Reading field:', {
-    categoryId,
-    currency,
-    field: fieldName,
-    budgetValue,
-    budgetValueType: typeof budgetValue,
-  });
-
   // Return the budget amount (should be an integer amount in the currency's precision)
   return typeof budgetValue === 'number' ? budgetValue : 0;
 }

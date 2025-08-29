@@ -758,7 +758,8 @@ function PayeeCell({
 
             // Handle exchange transaction creation using the new account-based flow
             // Find target account to get currency info
-            const targetAccount = allAccounts.find( // Also use allAccounts here
+            const targetAccount = allAccounts.find(
+              // Also use allAccounts here
               acc => acc.id === targetAccountId,
             );
             if (!targetAccount) {
@@ -818,7 +819,7 @@ function PayeeCell({
                               }
                             } catch (error) {
                               console.error(
-                                'Failed to check/delete transaction on dismiss:',
+                                'Failed to delete transaction on dismiss:',
                                 error,
                               );
                             }
@@ -1720,7 +1721,9 @@ const Transaction = memo(function Transaction({
           focused={focusedField === 'payee'}
           /* Filter out the account we're currently in as it is not a valid transfer */
           accounts={accounts.filter(account => account.id !== accountId)}
-          allAccounts={accounts} /* Unfiltered accounts for currency detection */
+          allAccounts={
+            accounts
+          } /* Unfiltered accounts for currency detection */
           payees={payees.filter(
             payee => !payee.transfer_acct || payee.transfer_acct !== accountId,
           )}
@@ -2590,7 +2593,9 @@ function TransactionTableInner({
         onNavigateToTransferAccount={onNavigateToTransferAccount}
         onNavigateToSchedule={onNavigateToSchedule}
         onNotesTagClick={onNotesTagClick}
-        onCloseAddTransaction={isTemporaryId(trans.id) ? props.onCloseAddTransaction : undefined}
+        onCloseAddTransaction={
+          isTemporaryId(trans.id) ? props.onCloseAddTransaction : undefined
+        }
         splitError={
           hasSplitError && (
             <TransactionError

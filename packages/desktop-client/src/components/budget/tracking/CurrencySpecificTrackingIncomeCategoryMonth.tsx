@@ -40,12 +40,6 @@ export function CurrencySpecificTrackingIncomeCategoryMonth({
   const formatCurrency = useMultiCurrencyFormat();
   const { formatFromIntegerAmount } = formatCurrency;
 
-  console.log('CurrencySpecificTrackingIncomeCategoryMonth - Values:', {
-    categoryId: category.id,
-    currency,
-    currencySpecificAmount,
-  });
-
   return (
     <View
       style={{
@@ -84,16 +78,7 @@ export function CurrencySpecificTrackingIncomeCategoryMonth({
             })}
             formatter={value => {
               // Convert integer amount to proper decimal value using formatFromIntegerAmount
-              const formatted = formatFromIntegerAmount(value || 0, currency);
-              console.log(
-                'CurrencySpecificTrackingIncomeCategoryMonth - Formatting value:',
-                {
-                  integerValue: value,
-                  currency,
-                  formatted,
-                },
-              );
-              return formatted;
+              return formatFromIntegerAmount(value || 0, currency);
             }}
           />
         </View>
