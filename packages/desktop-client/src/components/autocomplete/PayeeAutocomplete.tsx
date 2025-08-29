@@ -95,8 +95,18 @@ function filterActivePayees<T extends PayeeEntity>(
   return accounts ? (getActivePayees(payees, accounts) as T[]) : payees;
 }
 
-function filterTransferPayees<T extends PayeeEntity>(payees: T[]): T[] {
-  return payees.filter(payee => !!payee.transfer_acct);
+function filterTransferPayees(
+  payees: PayeeAutocompleteItem[],
+  currentAccountId?: string,
+) {
+  return payees.filter(payee => {
+    if (!payee.transfer_acct) return false;
+    // Exclude the current account from transfer options
+    if (currentAccountId && payee.transfer_acct === currentAccountId) {
+      return false;
+    }
+    return true;
+  });
 }
 
 function filterExchangePayees(
@@ -104,6 +114,7 @@ function filterExchangePayees(
   accounts: AccountEntity[],
   currentAccountCurrency?: string,
   defaultCurrency?: string,
+  currentAccountId?: string,
 ) {
   // Only show accounts with different currencies for exchange
   // Use actual default currency, fallback to USD only if no default is set
@@ -112,6 +123,11 @@ function filterExchangePayees(
 
   return payees.filter(payee => {
     if (!payee.transfer_acct) return false;
+    // Exclude the current account from exchange options
+    if (currentAccountId && payee.transfer_acct === currentAccountId) {
+      return false;
+    }
+
     const account = accounts.find(acc => acc.id === payee.transfer_acct);
     if (!account) return false;
 
@@ -432,13 +448,17 @@ export function PayeeAutocomplete({
     }
 
     if (focusTransferPayees) {
-      filteredSuggestions = filterTransferPayees(filteredSuggestions);
+      filteredSuggestions = filterTransferPayees(
+        filteredSuggestions,
+        currentAccountId,
+      );
     } else if (focusExchangePayees) {
       filteredSuggestions = filterExchangePayees(
         filteredSuggestions,
         accounts,
         currentAccountCurrency,
         defaultCurrencyCode,
+        currentAccountId,
       );
     }
 
@@ -460,6 +480,7 @@ export function PayeeAutocomplete({
     showInactivePayees,
     currentAccountCurrency,
     defaultCurrencyCode,
+    currentAccountId,
   ]);
 
   const dispatch = useDispatch();

@@ -494,15 +494,13 @@ type PayeeCellProps = {
   payee?: PayeeEntity;
   focused: boolean;
   payees: PayeeEntity[];
-  accounts: AccountEntity[]; // Filtered accounts for transfers (excludes current account)
-  allAccounts: AccountEntity[]; // Unfiltered accounts for currency detection
+  accounts: AccountEntity[]; // Unfiltered accounts for currency detection
   transferAccountsByTransaction: {
     [id: TransactionEntity['id']]: AccountEntity | null;
   };
   valueStyle: CSSProperties | null;
   transaction: SerializedTransaction;
   accountId: AccountEntity['id']; // Current account ID for fallback
-  currentAccountId?: AccountEntity['id']; // Parent component's current account ID for exchange filtering
   importedPayee?: PayeeEntity['id'];
   isPreview: boolean;
   onEdit: TransactionEditFunction;
@@ -520,12 +518,10 @@ function PayeeCell({
   focused,
   payees,
   accounts,
-  allAccounts,
   transferAccountsByTransaction,
   valueStyle,
   transaction,
   accountId,
-  currentAccountId,
   importedPayee,
   isPreview,
   onEdit,
@@ -738,7 +734,7 @@ function PayeeCell({
       }) => (
         <PayeeAutocomplete
           payees={payees}
-          accounts={allAccounts} // Use unfiltered accounts for currency detection
+          accounts={accounts} // Full accounts list for currency detection, filtering handled internally
           value={payee?.id ?? null}
           shouldSaveFromKey={shouldSaveFromKey}
           inputProps={{
@@ -762,8 +758,8 @@ function PayeeCell({
 
             // Handle exchange transaction creation using the new account-based flow
             // Find target account to get currency info
-            const targetAccount = allAccounts.find(
-              // Also use allAccounts here
+            const targetAccount = accounts.find(
+              // Also use accounts here
               acc => acc.id === targetAccountId,
             );
             if (!targetAccount) {
@@ -1240,7 +1236,7 @@ const Transaction = memo(function Transaction({
   showSelection,
   allowSplitTransaction,
   showHiddenCategories,
-  currentAccountId,
+  currentAccountId: _currentAccountId,
   onCloseAddTransaction,
 }: TransactionProps) {
   // Acknowledge unused parameters
@@ -1730,18 +1726,14 @@ const Transaction = memo(function Transaction({
           id={id}
           payee={payee}
           focused={focusedField === 'payee'}
-          /* Filter out the account we're currently in as it is not a valid transfer */
-          accounts={accounts.filter(account => account.id !== accountId)}
-          allAccounts={
-            accounts
-          } /* Unfiltered accounts for currency detection */
+          /* Use unfiltered accounts for currency detection but filter payees to exclude current account */
+          accounts={accounts}
           payees={payees.filter(
             payee => !payee.transfer_acct || payee.transfer_acct !== accountId,
           )}
           valueStyle={valueStyle}
           transaction={transaction}
           accountId={accountId}
-          currentAccountId={currentAccountId}
           transferAccountsByTransaction={transferAccountsByTransaction}
           importedPayee={importedPayee}
           isPreview={isPreview}

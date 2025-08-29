@@ -21,7 +21,6 @@ import {
 } from '@desktop-client/components/sort';
 import { Row } from '@desktop-client/components/table';
 import { useDragRef } from '@desktop-client/hooks/useDragRef';
-import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
 import { useOnBudgetCurrencies } from '@desktop-client/hooks/useOnBudgetCurrencies';
 import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 
