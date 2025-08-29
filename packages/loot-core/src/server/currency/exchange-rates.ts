@@ -413,49 +413,89 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
     to: string,
     date: string,
   ): Promise<number | null> {
-    // Only handle Bitcoin rates
-    if (from !== 'BTC' && to !== 'BTC') {
-      return null;
-    }
-
     try {
+      // Convert currencies to uppercase
+      from = from.toUpperCase();
+      to = to.toUpperCase();
+
       const targetDate = new Date(date);
       // Set to noon on the given date
       targetDate.setHours(12, 0, 0, 0);
       const timestamp = Math.floor(targetDate.getTime() / 1000);
 
-      let currency: string;
-      let isFromBtc = false;
-
-      if (from === 'BTC') {
-        currency = to;
-        isFromBtc = true;
-      } else {
-        currency = from;
-        isFromBtc = false;
+      // Try to fetch the specific currency first to get direct Bitcoin conversion
+      let primaryCurrency = 'USD';
+      if (from !== 'USD' && from !== 'BTC') {
+        primaryCurrency = from;
+      } else if (to !== 'USD' && to !== 'BTC') {
+        primaryCurrency = to;
       }
 
       const response = await fetch(
-        `${this.baseUrl}/historical-price?currency=${currency.toUpperCase()}&timestamp=${timestamp}`,
+        `${this.baseUrl}/historical-price?currency=${primaryCurrency}&timestamp=${timestamp}`,
       );
       const data = await response.json();
 
-      if (data.prices && data.prices.length > 0) {
-        const price = data.prices[0].USD; // Assuming USD price is returned
+      if (!data.prices || data.prices.length === 0) {
+        return null;
+      }
 
-        if (isFromBtc) {
-          // BTC to target currency
-          return price;
-        } else {
-          // Target currency to BTC
-          return 1 / price;
-        }
+      // Extract price data
+      const priceData = data.prices[0];
+      const exchangeRates = data.exchangeRates || {};
+
+      // Get Bitcoin price in USD from the prices array
+      const btcPriceUSD = priceData.USD;
+
+      // Handle direct Bitcoin conversions from prices array
+      if (from === 'BTC' && priceData[to]) {
+        return priceData[to];
+      }
+      if (to === 'BTC' && priceData[from]) {
+        return 1 / priceData[from];
+      }
+
+      // Handle USD conversions
+      if (from === 'BTC' && to === 'USD') {
+        return btcPriceUSD;
+      }
+      if (from === 'USD' && to === 'BTC') {
+        return 1 / btcPriceUSD;
+      }
+
+      // Handle conversions using exchange rates
+      if (from === 'BTC' && to !== 'USD') {
+        const usdToTargetKey = `USD${to}`;
+        return exchangeRates[usdToTargetKey] ? btcPriceUSD * exchangeRates[usdToTargetKey] : null;
+      }
+      if (from !== 'BTC' && to === 'BTC') {
+        const usdToFromKey = `USD${from}`;
+        return exchangeRates[usdToFromKey] ? 1 / (btcPriceUSD * exchangeRates[usdToFromKey]) : null;
+      }
+
+      // Handle cross-currency conversions (neither is BTC)
+      if (from === 'USD') {
+        const usdToTargetKey = `USD${to}`;
+        return exchangeRates[usdToTargetKey] || null;
+      }
+      if (to === 'USD') {
+        const usdToFromKey = `USD${from}`;
+        return exchangeRates[usdToFromKey] ? 1 / exchangeRates[usdToFromKey] : null;
+      }
+
+      // Cross-currency conversion (neither is USD or BTC)
+      const usdToFromKey = `USD${from}`;
+      const usdToTargetKey = `USD${to}`;
+
+      if (exchangeRates[usdToFromKey] && exchangeRates[usdToTargetKey]) {
+        // Convert: from -> USD -> to
+        return exchangeRates[usdToTargetKey] / exchangeRates[usdToFromKey];
       }
 
       return null;
     } catch (error) {
       console.error(
-        'Failed to fetch historical Bitcoin rate from mempool.space:',
+        `Failed to fetch historical rate ${from} -> ${to} for ${date} from mempool.space:`,
         error,
       );
       return null;
