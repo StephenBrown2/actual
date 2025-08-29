@@ -405,20 +405,14 @@ export function ExchangeModal(props: ExchangeModalProps) {
     if (!fromTransaction || !toTransaction) return;
 
     try {
-      // Step 1: Update the main transaction amounts
+      // Step 1: Update the main transaction amounts WITHOUT fees first
       const updates = [];
 
-      // Calculate adjusted amounts including fees
-      const adjustedFromAmount =
-        feeCurrency === 'from' && feeAmount > 0
-          ? fromAmount + feeAmount
-          : fromAmount;
-
-      // Update fromTransaction amount
-      if (adjustedFromAmount !== Math.abs(fromTransaction.amount)) {
+      // Update fromTransaction amount (without fee)
+      if (fromAmount !== Math.abs(fromTransaction.amount)) {
         updates.push({
           id: fromTransaction.id,
-          amount: -Math.abs(adjustedFromAmount), // Enforce negative for from account
+          amount: -Math.abs(fromAmount), // Enforce negative for from account, no fee yet
         });
       }
 
@@ -428,87 +422,19 @@ export function ExchangeModal(props: ExchangeModalProps) {
           updated: updates,
         });
       }
-
-      // Step 2: If there's a fee, convert the appropriate transaction to a split transaction
-      if (feeAmount > 0 && fromAccount && toAccount) {
-        const feeTransactionId =
-          feeCurrency === 'from' ? fromTransaction.id : toTransaction.id;
-        const feeAccountId =
-          feeCurrency === 'from' ? fromAccount.id : toAccount.id;
-
-        // Get the updated transaction
-        const currentTransactions = await send('api/transactions-get', {
-          accountId: feeAccountId,
-          startDate: '1900-01-01',
-          endDate: '2100-12-31',
-        });
-
-        const targetTransaction = currentTransactions?.find(
-          t => t.id === feeTransactionId,
-        );
-
-        if (targetTransaction && !targetTransaction.is_parent) {
-          // Use splitTransaction to create the split structure
-          const splitResult = splitTransaction(
-            [targetTransaction],
-            feeTransactionId,
-            parentTransaction => [
-              {
-                id: uuidv4(),
-                amount: -Math.abs(feeAmount), // Fee is always negative (expense)
-                payee: undefined,
-                category: undefined, // Let user categorize later
-                notes: 'Exchange fee',
-                account: parentTransaction.account,
-                date: parentTransaction.date,
-                cleared: parentTransaction.cleared,
-                reconciled: parentTransaction.reconciled,
-                is_child: true,
-                parent_id: parentTransaction.id,
-                error: null,
-                sort_order: -1,
-              },
-            ],
-          );
-
-          if (
-            splitResult.newTransaction &&
-            splitResult.newTransaction.subtransactions
-          ) {
-            // Prepare the parent transaction update (without subtransactions field)
-            const { subtransactions, ...parentUpdate } =
-              splitResult.newTransaction;
-
-            // Send parent and child transactions separately
-            await send('transactions-batch-update', {
-              updated: [
-                {
-                  ...parentUpdate,
-                  is_parent: true,
-                },
-              ],
-              added: subtransactions, // Add child transactions separately
-            });
-          }
-        }
-      }
     } catch (e) {
-      console.warn('Failed to process exchange with fees:', e);
+      console.warn('Failed to process main exchange amounts:', e);
     }
 
-    // Call the appropriate onSubmit based on the flow type
+    // Step 2: Call the appropriate onSubmit to create the to-account transaction (without fees)
     if (isNewTransactionFlow && toAccountId && 'toAccountId' in props) {
-      // New flow: fromTransaction + toAccount
-      // Calculate adjusted toAmount if fee is applied to "to" currency
-      const adjustedToAmount =
-        feeCurrency === 'to' && feeAmount > 0 ? toAmount + feeAmount : toAmount;
-
+      // New flow: fromTransaction + toAccount (amounts without fees)
       props.onSubmit?.({
         fromTransactionId,
         toAccountId,
-        toAmount: Math.abs(adjustedToAmount), // Use adjusted amount that includes fee if applicable
+        toAmount: Math.abs(toAmount), // No fee adjustment here
         exchangeRate,
-        feeAmount,
+        feeAmount: 0, // Don't pass fee to the main exchange logic
         fxSource,
       });
     } else if (toTransactionId && 'toTransactionId' in props) {
@@ -517,9 +443,110 @@ export function ExchangeModal(props: ExchangeModalProps) {
         fromTransactionId,
         toTransactionId,
         exchangeRate,
-        feeAmount,
+        feeAmount: 0, // Don't pass fee to the main exchange logic
         fxSource,
       });
+    }
+
+    // Step 3: Add fee split transaction after main exchange is processed
+    if (feeAmount > 0 && fromAccount && toAccount) {
+      try {
+        // Delay to ensure the main exchange transaction is processed
+        setTimeout(async () => {
+          const feeTransactionId =
+            feeCurrency === 'from' ? fromTransaction.id : toTransaction.id;
+          const feeAccountId =
+            feeCurrency === 'from' ? fromAccount.id : toAccount.id;
+          // const transferAccountName =
+          //   feeCurrency === 'from' ? toAccount.name : fromAccount.name;
+
+          // Get the updated transaction
+          const currentTransactions = await send('api/transactions-get', {
+            accountId: feeAccountId,
+            startDate: '1900-01-01',
+            endDate: '2100-12-31',
+          });
+
+          const targetTransaction = currentTransactions?.find(
+            t => t.id === feeTransactionId,
+          );
+
+          if (targetTransaction && !targetTransaction.is_parent) {
+            // Step 3a: Update parent transaction to include fee amount
+            const newParentAmount =
+              targetTransaction.amount +
+              (feeCurrency === 'from'
+                ? -Math.abs(feeAmount)
+                : Math.abs(feeAmount));
+
+            // Step 3b: Create split transaction with two subtransactions
+            const splitResult = splitTransaction(
+              [{ ...targetTransaction, amount: newParentAmount }],
+              feeTransactionId,
+              parentTransaction => [
+                // First subtransaction: Original exchange amount with transfer account as payee
+                {
+                  id: uuidv4(),
+                  amount: targetTransaction.amount, // Original amount without fee
+                  payee: parentTransaction.payee, // Preserve the original payee
+                  category: parentTransaction.category,
+                  notes: parentTransaction.notes,
+                  account: parentTransaction.account,
+                  date: parentTransaction.date,
+                  cleared: parentTransaction.cleared,
+                  reconciled: parentTransaction.reconciled,
+                  is_child: true,
+                  parent_id: parentTransaction.id,
+                  error: null,
+                  sort_order: 0,
+                },
+                // Second subtransaction: The fee
+                {
+                  id: uuidv4(),
+                  amount:
+                    feeCurrency === 'from'
+                      ? -Math.abs(feeAmount)
+                      : Math.abs(feeAmount), // Fee matches parent currency direction
+                  payee: 'Exchange Fee', // Specific payee for fees
+                  category: undefined, // Let user categorize later
+                  notes: 'Exchange fee',
+                  account: parentTransaction.account,
+                  date: parentTransaction.date,
+                  cleared: parentTransaction.cleared,
+                  reconciled: parentTransaction.reconciled,
+                  is_child: true,
+                  parent_id: parentTransaction.id,
+                  error: null,
+                  sort_order: 1,
+                },
+              ],
+            );
+
+            if (
+              splitResult.newTransaction &&
+              splitResult.newTransaction.subtransactions
+            ) {
+              // Prepare the parent transaction update (without subtransactions field)
+              const { subtransactions, ...parentUpdate } =
+                splitResult.newTransaction;
+
+              // Send parent and child transactions separately
+              await send('transactions-batch-update', {
+                updated: [
+                  {
+                    ...parentUpdate,
+                    is_parent: true,
+                    amount: newParentAmount, // Updated amount including fee
+                  },
+                ],
+                added: subtransactions, // Add child transactions separately
+              });
+            }
+          }
+        }, 250); // .25 second delay to ensure main transaction is processed
+      } catch (e) {
+        console.warn('Failed to process fee split transaction:', e);
+      }
     }
   };
 
