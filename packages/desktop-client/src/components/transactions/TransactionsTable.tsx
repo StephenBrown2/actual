@@ -755,7 +755,7 @@ function PayeeCell({
             if (onCloseAddTransaction) {
               onCloseAddTransaction();
             }
-            
+
             // Handle exchange transaction creation using the new account-based flow
             // Find target account to get currency info
             const targetAccount = allAccounts.find( // Also use allAccounts here
@@ -796,6 +796,33 @@ function PayeeCell({
                         options: {
                           fromTransactionId: newTransactionId,
                           toAccountId: targetAccountId,
+                          onDismiss: async () => {
+                            // Only delete the created transaction if it is zero-valued
+                            try {
+                              // First check if the transaction still exists and get its current amount
+                              const transactions = await send('api/transactions-get', {
+                                accountId: transaction.account,
+                                startDate: '1900-01-01',
+                                endDate: '2100-12-31',
+                              });
+
+                              const createdTransaction = transactions?.find(
+                                (t: TransactionEntity) => t.id === newTransactionId,
+                              );
+
+                              // Only delete if the transaction exists and has zero value
+                              if (createdTransaction && createdTransaction.amount === 0) {
+                                await send('transactions-batch-update', {
+                                  deleted: [{ id: newTransactionId }],
+                                });
+                              }
+                            } catch (error) {
+                              console.error(
+                                'Failed to check/delete transaction on dismiss:',
+                                error,
+                              );
+                            }
+                          },
                           onSubmit: async (submitArgs: {
                             fromTransactionId: string;
                             toAccountId: string;
@@ -896,6 +923,10 @@ function PayeeCell({
                     options: {
                       fromTransactionId: transaction.id,
                       toAccountId: targetAccountId,
+                      onDismiss: () => {
+                        // For existing transactions, no cleanup needed on dismiss
+                        // The transaction already existed before the modal was opened
+                      },
                       onSubmit: async (submitArgs: {
                         fromTransactionId: string;
                         toAccountId: string;
