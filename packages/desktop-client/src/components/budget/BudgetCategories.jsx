@@ -22,6 +22,7 @@ import { DropHighlightPosContext } from '@desktop-client/components/sort';
 import { Row } from '@desktop-client/components/table';
 import { useLocalPref } from '@desktop-client/hooks/useLocalPref';
 import { useMultiCurrency } from '@desktop-client/hooks/useMultiCurrency';
+import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 
 export const BudgetCategories = memo(
   ({
@@ -43,6 +44,7 @@ export const BudgetCategories = memo(
     const { months } = useContext(MonthsContext);
     const currentMonth = months?.[0] || monthUtils.currentMonth();
     const { isMultiCurrencyEnabled } = useMultiCurrency();
+    const { baseCurrency } = useMultiCurrencyFormat();
 
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
@@ -57,17 +59,44 @@ export const BudgetCategories = memo(
       new Set(),
     );
 
-    const onToggleMultiCurrency = useCallback(categoryId => {
-      setMultiCurrencyCategories(prev => {
-        const newSet = new Set(prev);
-        if (newSet.has(categoryId)) {
-          newSet.delete(categoryId);
-        } else {
-          newSet.add(categoryId);
-        }
-        return newSet;
-      });
-    }, []);
+    const onToggleMultiCurrency = useCallback(
+      categoryId => {
+        setMultiCurrencyCategories(prev => {
+          const newSet = new Set(prev);
+          const isExpanding = !newSet.has(categoryId);
+
+          if (newSet.has(categoryId)) {
+            newSet.delete(categoryId);
+          } else {
+            newSet.add(categoryId);
+
+            // Only copy budget to default currency for expense categories when expanding
+            if (isExpanding) {
+              // Find the category to check if it's an expense category
+              const [expenseGroups] = separateGroups(categoryGroups);
+              const isExpenseCategory = expenseGroups.some(group =>
+                group.categories?.some(cat => cat.id === categoryId),
+              );
+
+              if (isExpenseCategory) {
+                // Use a budget action to initialize the default currency with existing budget
+                // This will trigger server-side logic to copy the current budget to the default currency
+                onBudgetAction(
+                  currentMonth,
+                  'initialize-multi-currency-budget',
+                  {
+                    category: categoryId,
+                    defaultCurrency: baseCurrency || 'USD',
+                  },
+                );
+              }
+            }
+          }
+          return newSet;
+        });
+      },
+      [currentMonth, onBudgetAction, baseCurrency, categoryGroups],
+    );
 
     const items = useMemo(() => {
       const [expenseGroups, incomeGroup] = separateGroups(categoryGroups);

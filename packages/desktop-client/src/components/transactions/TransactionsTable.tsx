@@ -797,18 +797,25 @@ function PayeeCell({
                             // Only delete the created transaction if it is zero-valued
                             try {
                               // First check if the transaction still exists and get its current amount
-                              const transactions = await send('api/transactions-get', {
-                                accountId: transaction.account,
-                                startDate: '1900-01-01',
-                                endDate: '2100-12-31',
-                              });
+                              const transactions = await send(
+                                'api/transactions-get',
+                                {
+                                  accountId: transaction.account,
+                                  startDate: '1900-01-01',
+                                  endDate: '2100-12-31',
+                                },
+                              );
 
                               const createdTransaction = transactions?.find(
-                                (t: TransactionEntity) => t.id === newTransactionId,
+                                (t: TransactionEntity) =>
+                                  t.id === newTransactionId,
                               );
 
                               // Only delete if the transaction exists and has zero value
-                              if (createdTransaction && createdTransaction.amount === 0) {
+                              if (
+                                createdTransaction &&
+                                createdTransaction.amount === 0
+                              ) {
                                 await send('transactions-batch-update', {
                                   deleted: [{ id: newTransactionId }],
                                 });
