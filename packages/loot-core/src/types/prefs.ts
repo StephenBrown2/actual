@@ -24,6 +24,7 @@ export type SyncedPrefs = Partial<
     | 'enableMultiCurrency' // Multi-currency: feature flag
     | 'exchangeRateApiKey' // Multi-currency: API key for ExchangeRate-API.com
     | 'coinGeckoApiKey' // Multi-currency: API key for CoinGecko API
+    | 'mempoolSpaceBaseUrl' // Multi-currency: base URL for MempoolSpace API
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     | `show-balances-${string}`

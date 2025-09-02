@@ -2,7 +2,7 @@ import { cryptoCurrencies } from '../../shared/currency';
 import { ExchangeRateEntity } from '../../types/models/currency';
 import * as db from '../db';
 
-import { getExchangeRateApiKey, getCoinGeckoApiKey } from './prefs';
+import { getExchangeRateApiKey, getCoinGeckoApiKey, getMempoolSpaceBaseUrl } from './prefs';
 
 export interface ExchangeRateProvider {
   name: string;
@@ -90,9 +90,6 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
     if (!this.apiKey) {
-      console.warn(
-        'ExchangeRate-API requires an API key. Please configure exchangeRateApiKey preference.',
-      );
       return [];
     }
 
@@ -233,7 +230,6 @@ class CoinGeckoProvider implements ExchangeRateProvider {
    */
   async updateCryptoIdMapping(): Promise<void> {
     if (!this.apiKey) {
-      console.warn('CoinGecko API key required to fetch coins list');
       return;
     }
 
@@ -260,9 +256,6 @@ class CoinGeckoProvider implements ExchangeRateProvider {
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
     if (!this.apiKey) {
-      console.warn(
-        'CoinGecko API requires an API key. Please configure coinGeckoApiKey preference.',
-      );
       return [];
     }
 
@@ -329,14 +322,17 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
   name = 'mempool.space';
   supportsHistory = true;
 
-  private baseUrl = 'https://mempool.space/api/v1';
+  private async getBaseUrl(): Promise<string> {
+    return await getMempoolSpaceBaseUrl();
+  }
 
   async fetchRates(
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
     try {
-      const response = await fetch(`${this.baseUrl}/prices`);
+      const baseUrl = await this.getBaseUrl();
+      const response = await fetch(`${baseUrl}/prices`);
       const data = await response.json();
 
       // Convert currencies to uppercase
@@ -425,8 +421,9 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
         primaryCurrency = to;
       }
 
+      const baseUrl = await this.getBaseUrl();
       const response = await fetch(
-        `${this.baseUrl}/historical-price?currency=${primaryCurrency}&timestamp=${timestamp}`,
+        `${baseUrl}/historical-price?currency=${primaryCurrency}&timestamp=${timestamp}`,
       );
       const data = await response.json();
 
