@@ -73,3 +73,14 @@ export async function getCoinGeckoApiKey(): Promise<string | undefined> {
   const prefs = await getSyncedPrefs();
   return prefs.coinGeckoApiKey;
 }
+
+/**
+ * Gets the MempoolSpace base URL if configured.
+ * Returns the default URL if no custom URL is set.
+ * Appends /api/v1 to the base URL for API calls.
+ */
+export async function getMempoolSpaceBaseUrl(): Promise<string> {
+  const prefs = await getSyncedPrefs();
+  const baseUrl = prefs.mempoolSpaceBaseUrl || 'https://mempool.space';
+  return `${baseUrl}/api/v1`;
+}

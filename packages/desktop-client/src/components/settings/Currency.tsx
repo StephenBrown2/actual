@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { Input } from '@actual-app/components/input';
 import { Select } from '@actual-app/components/select';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -11,7 +12,7 @@ import { currencies, getCurrency } from 'loot-core/shared/currencies';
 
 import { Column, Setting } from './UI';
 
-import { Checkbox } from '@desktop-client/components/forms';
+import { Checkbox, FormLabel } from '@desktop-client/components/forms';
 import { useSyncedPref } from '@desktop-client/hooks/useSyncedPref';
 
 export function CurrencySettings() {
@@ -78,6 +79,15 @@ export function CurrencySettings() {
   const [, setHideFractionPref] = useSyncedPref('hideFraction');
   const [enableMultiCurrency, setEnableMultiCurrencyPref] = useSyncedPref(
     'enableMultiCurrency',
+  );
+  const [exchangeRateApiKey, setExchangeRateApiKeyPref] = useSyncedPref(
+    'exchangeRateApiKey',
+  );
+  const [coinGeckoApiKey, setCoinGeckoApiKeyPref] = useSyncedPref(
+    'coinGeckoApiKey',
+  );
+  const [mempoolSpaceBaseUrl, setMempoolSpaceBaseUrlPref] = useSyncedPref(
+    'mempoolSpaceBaseUrl',
   );
 
   const selectButtonClassName = css({
@@ -249,6 +259,76 @@ export function CurrencySettings() {
                   <Trans>Enable multi-currency support (Experimental)</Trans>
                 </label>
               </View>
+
+              {enableMultiCurrency === 'true' && (
+                <View
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '1em',
+                    marginTop: '1em',
+                    padding: '1em',
+                    backgroundColor: theme.tableBackground,
+                    borderRadius: '6px',
+                    border: `1px solid ${theme.tableBorder}`,
+                  }}
+                >
+                  <Text style={{ fontSize: '0.9em', color: theme.pageTextLight }}>
+                    <Trans>
+                      Configure API keys and settings for exchange rate providers.<br />
+                      Live and historical rates are supported by default for<br />
+                      USD, JPY, GBP, EUR, CHF, CAD, BTC, and AUD without any API keys.<br />
+                      API keys are only needed for additional currencies or crypto beyond these.
+                      </Trans>
+                    </Text>
+
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '0.5em' }}>
+                    <FormLabel title={t('ExchangeRate-API Key')} />
+                    <Input
+                      value={exchangeRateApiKey || ''}
+                      onChange={e => setExchangeRateApiKeyPref(e.target.value)}
+                      placeholder={t('Enter API key for ExchangeRate-API.com')}
+                      style={{ fontSize: '0.9em' }}
+                    />
+                    <Text style={{ fontSize: '0.8em', color: theme.pageTextLight }}>
+                      <Trans>
+                        Optional: Required for fiat currency exchange rates from ExchangeRate-API.com
+                      </Trans>
+                    </Text>
+                  </View>
+
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '0.5em' }}>
+                    <FormLabel title={t('CoinGecko API Key')} />
+                    <Input
+                      value={coinGeckoApiKey || ''}
+                      onChange={e => setCoinGeckoApiKeyPref(e.target.value)}
+                      placeholder={t('Enter API key for CoinGecko')}
+                      style={{ fontSize: '0.9em' }}
+                    />
+                    <Text style={{ fontSize: '0.8em', color: theme.pageTextLight }}>
+                      <Trans>
+                        Optional: Required for cryptocurrency exchange rates from CoinGecko
+                      </Trans>
+                    </Text>
+                  </View>
+
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '0.5em' }}>
+                    <FormLabel title={t('MempoolSpace Base URL')} />
+                    <Input
+                      value={mempoolSpaceBaseUrl || 'https://mempool.space'}
+                      onChange={e => setMempoolSpaceBaseUrlPref(e.target.value)}
+                      placeholder="https://mempool.space"
+                      style={{ fontSize: '0.9em' }}
+                    />
+                    <Text style={{ fontSize: '0.8em', color: theme.pageTextLight }}>
+                      <Trans>
+                        Base URL for MempoolSpace API. Change to use a different instance.
+                        <br />Default provider for USD, JPY, GBP, EUR, CHF, CAD, BTC, AUD
+                      </Trans>
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
           )}
         </View>
