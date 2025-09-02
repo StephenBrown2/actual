@@ -2,6 +2,7 @@ import { MonetaryUnit } from '../../shared/currency';
 import * as monthUtils from '../../shared/months';
 import { isReflectBudget } from '../budget/actions';
 import * as db from '../db';
+import { fromDateRepr } from '../models';
 
 import { currencyConverter } from '.';
 
@@ -48,15 +49,26 @@ export class MultiCurrencyBudgetService {
   ): Promise<MultiCurrencyBudgetAmount[]> {
     const monthInt = dbMonth(month);
     const table = isReflectBudget() ? 'reflect_budgets' : 'zero_budgets';
+    const { getDefaultCurrency } = await import('./prefs');
+    const defaultCurrency = await getDefaultCurrency();
 
-    const results = await db.all<{ currency: string; amount: number }>(
-      `SELECT currency, amount FROM ${table} WHERE month = ? AND category = ? AND currency IS NOT NULL`,
+    const results = await db.all<{ currency: string | null; amount: number }>(
+      `SELECT currency, amount FROM ${table} WHERE month = ? AND category = ?`,
       [monthInt, categoryId],
     );
 
-    return results.map(row => ({
-      currency: row.currency,
-      amount: row.amount || 0,
+    // Group amounts by currency, consolidating NULL and default currency entries
+    const currencyAmounts = new Map<string, number>();
+
+    for (const row of results) {
+      const currency = row.currency || defaultCurrency;
+      const currentAmount = currencyAmounts.get(currency) || 0;
+      currencyAmounts.set(currency, currentAmount + (row.amount || 0));
+    }
+
+    return Array.from(currencyAmounts.entries()).map(([currency, amount]) => ({
+      currency,
+      amount,
     }));
   }
 
@@ -113,6 +125,50 @@ export class MultiCurrencyBudgetService {
     }));
   }
 
+  /**
+   * Gets individual transactions for a category with their dates for proper currency conversion
+   */
+  async getTransactionsForCategoryConversion(
+    month: string,
+    categoryId: string,
+  ): Promise<
+    Array<{
+      amount: number;
+      currency: string;
+      date: string;
+    }>
+  > {
+    const { start, end } = monthUtils.bounds(month);
+    const { getDefaultCurrency } = await import('./prefs');
+    const defaultCurrency = await getDefaultCurrency();
+
+    // Get individual transactions with their dates for proper conversion
+    const transactions = await db.runQuery<{
+      amount: number;
+      currency: string;
+      date: number; // Date as integer
+    }>(
+      `SELECT
+         t.amount,
+         COALESCE(t.original_currency, a.currency, ?) as currency,
+         t.date
+       FROM transactions t
+       JOIN accounts a ON a.id = t.acct
+       WHERE t.date >= ? AND t.date <= ?
+         AND t.category = ?
+         AND t.tombstone = 0
+         AND a.offbudget = 0`,
+      [defaultCurrency, start, end, categoryId],
+      true,
+    );
+
+    return transactions.map(tx => ({
+      amount: tx.amount,
+      currency: tx.currency,
+      date: monthUtils.dayFromDate(fromDateRepr(tx.date)), // Convert to ISO date string
+    }));
+  }
+
   async getCategoryBudgetSummary(
     month: string,
     categoryId: string,
@@ -141,12 +197,16 @@ export class MultiCurrencyBudgetService {
       }
     }
 
-    // Convert spent amounts to base currency
-    for (const spent of spentByCurrency) {
+    // Convert spent amounts to base currency using transaction-date exchange rates
+    const transactionsWithConversion =
+      await this.getTransactionsForCategoryConversion(month, categoryId);
+
+    for (const tx of transactionsWithConversion) {
       const conversion = await currencyConverter.convertIntegerAmount(
-        spent.amount,
-        spent.currency,
+        tx.amount,
+        tx.currency,
         baseCurrency,
+        tx.date, // Use transaction date for exchange rate
       );
       if (conversion) {
         totalSpentInBase += conversion.convertedAmount;
@@ -306,6 +366,39 @@ export class MultiCurrencyBudgetService {
    * Gets the total income amounts for a category in a specific month, converted to base currency
    */
   async getCategoryIncomeTotal(
+    month: string,
+    categoryId: string,
+  ): Promise<{ amount: number; baseCurrency: string }> {
+    const spentByCurrency = await this.getSpentForCategory(month, categoryId);
+    const baseCurrency = await currencyConverter.getBaseCurrency();
+
+    let totalInBase = 0;
+
+    // Convert all currency amounts to base currency
+    for (const spent of spentByCurrency) {
+      const conversion = await currencyConverter.convertIntegerAmount(
+        spent.amount,
+        spent.currency,
+        baseCurrency,
+      );
+      if (conversion) {
+        totalInBase += conversion.convertedAmount;
+      } else {
+        // If conversion fails, add the amount as-is (assuming same currency)
+        totalInBase += spent.amount;
+      }
+    }
+
+    return {
+      amount: totalInBase,
+      baseCurrency,
+    };
+  }
+
+  /**
+   * Gets the total expense amounts for a category in a specific month, converted to base currency
+   */
+  async getCategoryExpenseTotal(
     month: string,
     categoryId: string,
   ): Promise<{ amount: number; baseCurrency: string }> {

@@ -44,6 +44,7 @@ export interface BudgetHandlers {
   'budget/set-carryover': typeof actions.setCategoryCarryover;
   'budget/reset-income-carryover': typeof actions.resetIncomeCarryover;
   'budget/ensure-currency-specific-fields': typeof actions.ensureCurrencySpecificFieldsForCategory;
+  'budget/initialize-multi-currency-budget': typeof actions.initializeMultiCurrencyBudget;
   'get-categories': typeof getCategories;
   'get-budget-bounds': typeof getBudgetBounds;
   'envelope-budget-month': typeof envelopeBudgetMonth;
@@ -144,6 +145,10 @@ app.method(
 app.method(
   'budget/ensure-currency-specific-fields',
   mutator(actions.ensureCurrencySpecificFieldsForCategory),
+);
+app.method(
+  'budget/initialize-multi-currency-budget',
+  mutator(undoable(actions.initializeMultiCurrencyBudget)),
 );
 app.method('get-categories', getCategories);
 app.method('get-budget-bounds', getBudgetBounds);

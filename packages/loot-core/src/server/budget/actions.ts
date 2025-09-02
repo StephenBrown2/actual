@@ -209,7 +209,19 @@ export async function getBudgetCurrency({
 }): Promise<number> {
   const monthInt = dbMonth(month);
   const table = isReflectBudget() ? 'reflect_budgets' : 'zero_budgets';
+  const { getDefaultCurrency } = await import('../currency/prefs');
+  const defaultCurrency = await getDefaultCurrency();
 
+  // If requesting default currency, also check for NULL entries (collapsed state)
+  if (currency === defaultCurrency) {
+    const result = await db.first<{ amount: number }>(
+      `SELECT amount FROM ${table} WHERE month = ? AND category = ? AND (currency = ? OR currency IS NULL)`,
+      [monthInt, category, currency],
+    );
+    return result?.amount || 0;
+  }
+
+  // For non-default currencies, exact match only
   const result = await db.first<{ amount: number }>(
     `SELECT amount FROM ${table} WHERE month = ? AND category = ? AND currency = ?`,
     [monthInt, category, currency],
@@ -250,6 +262,36 @@ export async function ensureCurrencySpecificFieldsForCategory({
     start,
     end,
   );
+}
+
+// Initialize multi-currency budget by copying existing budget to default currency
+export async function initializeMultiCurrencyBudget({
+  month,
+  category,
+  defaultCurrency,
+}: {
+  month: string;
+  category: string;
+  defaultCurrency: string;
+}): Promise<void> {
+  const table = getBudgetTable();
+  const monthInt = dbMonth(month);
+
+  // Get the current budget amount (legacy budget without currency)
+  const currentBudget = db.firstSync<{ amount: number }>(
+    `SELECT amount FROM ${table} WHERE month = ? AND category = ? AND currency IS NULL`,
+    [monthInt, category],
+  );
+
+  if (currentBudget && currentBudget.amount !== 0) {
+    // Set the budget amount for the default currency
+    await setBudgetCurrency({
+      category,
+      month,
+      currency: defaultCurrency,
+      amount: currentBudget.amount,
+    });
+  }
 }
 
 export function setGoal({ month, category, goal, long_goal }): Promise<void> {

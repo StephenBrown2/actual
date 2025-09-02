@@ -1292,6 +1292,36 @@ handlers['api/multi-currency-get-category-income-total'] = async function ({
   return result;
 };
 
+handlers['api/multi-currency-get-category-expense-total'] = async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  const { multiCurrencyBudgetService } = await import(
+    './currency/budget-service'
+  );
+  const result = await multiCurrencyBudgetService.getCategoryExpenseTotal(
+    month,
+    categoryId,
+  );
+  return result;
+};
+
+handlers['api/multi-currency-get-category-budget-summary'] = async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  const { multiCurrencyBudgetService } = await import(
+    './currency/budget-service'
+  );
+  const result = await multiCurrencyBudgetService.getCategoryBudgetSummary(
+    month,
+    categoryId,
+  );
+  return result;
+};
+
 handlers['api/multi-currency-ensure-fields'] = async function ({
   month,
   categoryIds,

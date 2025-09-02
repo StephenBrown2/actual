@@ -16,19 +16,19 @@ import { amountToInteger } from 'loot-core/shared/util';
 import { type CategoryEntity } from 'loot-core/types/models';
 
 import { BudgetMenu } from './BudgetMenu';
-import {
-  EnvelopeSheetCell,
-  EnvelopeCellValue,
-} from './EnvelopeBudgetComponents';
+import { EnvelopeSheetCell } from './EnvelopeBudgetComponents';
 
-import { BalanceWithCarryover } from '@desktop-client/components/budget/BalanceWithCarryover';
-import { makeAmountGrey } from '@desktop-client/components/budget/util';
+import {
+  makeAmountGrey,
+  makeBalanceAmountStyle,
+} from '@desktop-client/components/budget/util';
 import { CellValueText } from '@desktop-client/components/spreadsheet/CellValue';
 import { Field } from '@desktop-client/components/table';
 import { useContextMenu } from '@desktop-client/hooks/useContextMenu';
+import { useCurrencySpecificAmount } from '@desktop-client/hooks/useCurrencySpecificAmount';
+import { useCurrencySpecificBudget } from '@desktop-client/hooks/useCurrencySpecificBudget';
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 import { useUndo } from '@desktop-client/hooks/useUndo';
-import { envelopeBudget } from '@desktop-client/spreadsheet/bindings';
 
 type CurrencySpecificEnvelopeExpenseCategoryMonthProps = {
   category: CategoryEntity; // The currency-specific category with unique ID
@@ -56,6 +56,20 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth =
     }) => {
       const { t } = useTranslation();
       const { formatFromIntegerAmount } = useMultiCurrencyFormat();
+
+      // Get currency-specific amounts
+      const currencySpecificSpent = useCurrencySpecificAmount(
+        originalCategory.id,
+        currency,
+      );
+      const currencySpecificBudget = useCurrencySpecificBudget(
+        originalCategory.id,
+        currency,
+      );
+
+      // Calculate currency-specific balance: budget + spent (spent is negative)
+      const currencySpecificBalance =
+        currencySpecificBudget + currencySpecificSpent;
 
       // Get currency-specific budget amount
       // Ensure currency-specific fields are created for this category
@@ -251,6 +265,9 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth =
                 onBlur: () => {
                   onEdit(null);
                 },
+                placeholder: formatFromIntegerAmount(0, currency, {
+                  showSymbol: true,
+                }),
                 style: {
                   backgroundColor: theme.tableBackground,
                 },
@@ -278,21 +295,17 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth =
                 gap: 2,
               }}
             >
-              <EnvelopeCellValue
-                binding={envelopeBudget.catSumAmount(originalCategory.id)} // Use original category ID
+              <CellValueText
+                name="spent"
+                value={currencySpecificSpent}
                 type="financial"
-              >
-                {props => (
-                  <CellValueText
-                    {...props}
-                    className={css({
-                      cursor: 'pointer',
-                      ':hover': { textDecoration: 'underline' },
-                      ...makeAmountGrey(props.value),
-                    })}
-                  />
-                )}
-              </EnvelopeCellValue>
+                formatter={value => formatFromIntegerAmount(value, currency)}
+                className={css({
+                  cursor: 'pointer',
+                  ':hover': { textDecoration: 'underline' },
+                  ...makeAmountGrey(currencySpecificSpent),
+                })}
+              />
             </View>
           </Field>
 
@@ -320,13 +333,23 @@ export const CurrencySpecificEnvelopeExpenseCategoryMonth =
                 );
               }}
             >
-              <BalanceWithCarryover
-                carryover={envelopeBudget.catCarryover(originalCategory.id)} // Use original category ID
-                balance={envelopeBudget.catBalance(originalCategory.id)} // Use original category ID
-                goal={envelopeBudget.catGoal(originalCategory.id)} // Use original category ID
-                budgeted={envelopeBudget.catBudgeted(originalCategory.id)} // Use original category ID
-                longGoal={envelopeBudget.catLongGoal(originalCategory.id)} // Use original category ID
-                tooltipDisabled={balanceMenuOpen}
+              <CellValueText
+                name="balance"
+                value={currencySpecificBalance}
+                type="financial"
+                formatter={value => formatFromIntegerAmount(value, currency)}
+                className={css({
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  textAlign: 'right',
+                  cursor: 'pointer',
+                  ':hover': { textDecoration: 'underline' },
+                  ...makeBalanceAmountStyle(
+                    currencySpecificBalance,
+                    null, // No goal for currency-specific balance
+                    currencySpecificBalance,
+                  ),
+                })}
               />
             </span>
 

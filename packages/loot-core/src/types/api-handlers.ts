@@ -263,6 +263,16 @@ export interface ApiHandlers {
     month: string;
     categoryId: string;
   }) => Promise<{ amount: number; baseCurrency: string }>;
+  'api/multi-currency-get-category-expense-total': (arg: {
+    month: string;
+    categoryId: string;
+  }) => Promise<{ amount: number; baseCurrency: string }>;
+  'api/multi-currency-get-category-budget-summary': (arg: {
+    month: string;
+    categoryId: string;
+  }) => Promise<
+    import('../server/currency/budget-service').CategoryBudgetSummary
+  >;
   'api/multi-currency-get-on-budget-currencies': () => Promise<string[]>;
 
   // Utility endpoint for currency conversion of integer amounts (for Exchange modal, etc.)

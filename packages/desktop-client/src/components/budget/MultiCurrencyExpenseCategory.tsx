@@ -9,6 +9,7 @@ import {
 } from 'loot-core/types/models';
 
 import { CurrencySpecificEnvelopeExpenseCategoryMonth } from './envelope/CurrencySpecificEnvelopeExpenseCategoryMonth';
+import { TotalExpenseCategoryMonth } from './envelope/TotalExpenseCategoryMonth';
 import { RenderMonths } from './RenderMonths';
 import { SidebarCategory } from './SidebarCategory';
 
@@ -147,7 +148,7 @@ export function MultiCurrencyExpenseCategory({
         isLast={false} // Not the last since currency rows follow
         editingCell={editingCell}
         dragState={dragState}
-        MonthComponent={MonthComponent}
+        _MonthComponent={MonthComponent}
         onEditName={onEditName}
         _onEditMonth={onEditMonth!}
         onSave={onSave}
@@ -158,7 +159,7 @@ export function MultiCurrencyExpenseCategory({
         _onBudgetAction={onBudgetAction}
       />
       {currencies.map((currency, index) => (
-        <CurrencySpecificRowWrapper
+        <CurrencySpecificRow
           key={`${category.id}-${currency}`}
           category={category}
           categoryGroup={categoryGroup}
@@ -179,68 +180,6 @@ export function MultiCurrencyExpenseCategory({
         />
       ))}
     </>
-  );
-}
-
-// Wrapper component that handles the zero-value filtering
-function CurrencySpecificRowWrapper({
-  category,
-  categoryGroup,
-  currency,
-  _index,
-  isLast,
-  editingCell,
-  dragState,
-  _MonthComponent,
-  onEditName,
-  onEditMonth,
-  onSave,
-  onDelete,
-  onDragChange,
-  onReorder,
-  onShowActivity,
-  onBudgetAction,
-}: {
-  category: CategoryEntity;
-  categoryGroup?: CategoryGroupEntity;
-  currency: string;
-  _index: number;
-  isLast: boolean;
-  editingCell: { id: CategoryEntity['id']; cell: string } | null;
-  dragState: {
-    item: CategoryEntity;
-    preview?: boolean;
-  } | null;
-  _MonthComponent: ComponentProps<typeof RenderMonths>['component'];
-  onEditName: (id: CategoryEntity['id']) => void;
-  onEditMonth: (id: CategoryEntity['id'], month: string) => void;
-  onSave: (category: CategoryEntity) => void;
-  onDelete: (id: CategoryEntity['id']) => Promise<void>;
-  onDragChange: OnDragChangeCallback<CategoryEntity>;
-  onReorder: OnDropCallback;
-  onShowActivity: (id: CategoryEntity['id'], month: string) => void;
-  onBudgetAction: (month: string, action: string, arg: unknown) => void;
-}) {
-  // For now, show all currency rows - we can add filtering logic later
-  return (
-    <CurrencySpecificRow
-      category={category}
-      categoryGroup={categoryGroup}
-      currency={currency}
-      _index={_index}
-      isLast={isLast}
-      editingCell={editingCell}
-      dragState={dragState}
-      _MonthComponent={_MonthComponent}
-      onEditName={onEditName}
-      onEditMonth={onEditMonth}
-      onSave={onSave}
-      onDelete={onDelete}
-      onDragChange={onDragChange}
-      onReorder={onReorder}
-      onShowActivity={onShowActivity}
-      onBudgetAction={onBudgetAction}
-    />
   );
 }
 
@@ -363,13 +302,13 @@ function CurrencySpecificRow({
                     Boolean(
                       editingCell &&
                         editingCell.id === categoryForCurrency.id &&
-                        editingCell.cell === 'budget',
+                        editingCell.cell === month,
                     )
-                  } // Allow editing currency rows
+                  } // Allow editing currency rows - use month as cell identifier
                   onEdit={(id, monthParam) => {
                     if (id && monthParam) {
                       // For currency-specific rows, call the parent's onEditMonth
-                      // The parent should set editingCell to { id, cell: 'budget' }
+                      // The parent should set editingCell to { id: categoryForCurrency.id, cell: month }
                       onEditMonth(id, monthParam);
                     }
                   }}
@@ -412,7 +351,7 @@ function TotalRow({
   isLast,
   editingCell,
   dragState,
-  MonthComponent,
+  _MonthComponent,
   onEditName,
   _onEditMonth,
   onSave,
@@ -430,7 +369,7 @@ function TotalRow({
     item: CategoryEntity;
     preview?: boolean;
   } | null;
-  MonthComponent: ComponentProps<typeof RenderMonths>['component'];
+  _MonthComponent: ComponentProps<typeof RenderMonths>['component'];
   onEditName: (id: CategoryEntity['id']) => void;
   _onEditMonth: (id: CategoryEntity['id'], month: string) => void;
   onSave: (category: CategoryEntity) => void;
@@ -495,15 +434,16 @@ function TotalRow({
         />
 
         <RenderMonths
-          component={MonthComponent}
+          component={({ month }: { month: string }) => (
+            <TotalExpenseCategoryMonth
+              month={month}
+              category={category}
+              isLast={isLast}
+              onShowActivity={onShowActivity}
+            />
+          )}
           editingMonth={undefined} // Never allow editing the Total row
-          args={{
-            category,
-            onEdit: () => {}, // No-op function to prevent editing
-            isLast,
-            onShowActivity,
-            onBudgetAction: () => {}, // No-op function to prevent budget actions
-          }}
+          args={{}}
         />
       </View>
     </Row>
