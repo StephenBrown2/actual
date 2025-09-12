@@ -231,6 +231,16 @@ export function useFormat(): UseFormatResult {
       const amount = toAmount(value);
       const decimalPlaces =
         hideFractionPref === 'true' ? 0 : activeCurrency.decimalDigits;
+
+      // For sat-comma-dot format, use the special formatting
+      if (numberFormatConfig.format === 'sat-comma-dot') {
+        return integerToCurrency(
+          value,
+          undefined,
+          activeCurrency.decimalDigits,
+        );
+      }
+
       const editFormatter = getNumberFormat({
         format: numberFormatConfig.format,
         decimalPlaces,

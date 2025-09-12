@@ -1,14 +1,12 @@
+import { type NumberFormats } from '../util';
+
 export type Currency = {
   currencyName: string;
   currencySymbol: string; // e.g. "$", "€", "¥", "₿"
   decimalDigits: number; // e.g. 0, 2, 4, 8
-  decimalSeparator?: string; // e.g. ".", ","
-  displaySymbol?: boolean; // true: display symbol, false: hide symbol
-  exampleFormat?: string; // e.g. "123,456.78"
-  groupSeparator?: string; // e.g. ",", "."
+  format?: NumberFormats;
   isCrypto?: boolean;
   isoCode: string; // e.g. "USD", "EUR", "JPY", "BTC"
-  region?: string;
   symbolFirst?: boolean; // true: "$100", false: "100 $"
 };
 
@@ -24,96 +22,192 @@ export const iso4217Currencies: Currency[] = [
     currencyName: 'Australian Dollar',
     currencySymbol: 'A$',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'BRL',
+    currencyName: 'Brazilian Real',
+    currencySymbol: 'R$',
+    decimalDigits: 2,
+    format: 'dot-comma',
+    symbolFirst: true,
   },
   {
     isoCode: 'CAD',
     currencyName: 'Canadian Dollar',
     currencySymbol: 'CA$',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'CHF',
     currencyName: 'Swiss Franc',
     currencySymbol: 'Fr.',
     decimalDigits: 2,
+    format: 'apostrophe-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'CNY',
     currencyName: 'Yuan Renminbi',
     currencySymbol: '¥',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'EUR',
     currencyName: 'Euro',
     currencySymbol: '€',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'GBP',
     currencyName: 'Pound Sterling',
     currencySymbol: '£',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'HKD',
     currencyName: 'Hong Kong Dollar',
     currencySymbol: 'HK$',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'INR',
     currencyName: 'Indian Rupee',
     currencySymbol: '₹',
     decimalDigits: 2,
+    format: 'comma-dot-in',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'JMD',
+    currencyName: 'Jamaican Dollar',
+    currencySymbol: 'J$',
+    decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'JPY',
     currencyName: 'Japanese Yen',
     currencySymbol: '¥',
     decimalDigits: 0,
+    format: 'comma-dot',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'MDL',
+    currencyName: 'Moldovan Leu',
+    currencySymbol: 'L',
+    decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: false,
   },
   {
     isoCode: 'PHP',
     currencyName: 'Philippine Peso',
     currencySymbol: '₱',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
   {
     isoCode: 'PLN',
     currencyName: 'Polish Złoty',
     currencySymbol: 'zł',
     decimalDigits: 2,
-  },
-  {
-    isoCode: 'SEK',
-    currencyName: 'Swedish Krona',
-    currencySymbol: 'kr',
-    decimalDigits: 2,
-  },
-  {
-    isoCode: 'SGD',
-    currencyName: 'Singapore Dollar',
-    currencySymbol: 'S$',
-    decimalDigits: 2,
-  },
-  {
-    isoCode: 'TRY',
-    currencyName: 'Turkish Lira',
-    currencySymbol: '₺',
-    decimalDigits: 2,
-  },
-  {
-    isoCode: 'USD',
-    currencyName: 'US Dollar',
-    currencySymbol: '$',
-    decimalDigits: 2,
+    format: 'space-comma',
+    symbolFirst: false,
   },
   {
     isoCode: 'QAR',
     currencyName: 'Qatari Riyal',
     currencySymbol: 'QAR',
     decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'RON',
+    currencyName: 'Romanian Leu',
+    currencySymbol: 'lei',
+    decimalDigits: 2,
+    format: 'dot-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'RSD',
+    currencyName: 'Serbian Dinar',
+    currencySymbol: 'RSD',
+    decimalDigits: 2,
+    format: 'dot-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'RUB',
+    currencyName: 'Russian Ruble',
+    currencySymbol: '₽',
+    decimalDigits: 2,
+    format: 'space-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'SEK',
+    currencyName: 'Swedish Krona',
+    currencySymbol: 'kr',
+    decimalDigits: 2,
+    format: 'dot-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'SGD',
+    currencyName: 'Singapore Dollar',
+    currencySymbol: 'S$',
+    decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'THB',
+    currencyName: 'Thai Baht',
+    currencySymbol: '฿',
+    decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
+  },
+  {
+    isoCode: 'TRY',
+    currencyName: 'Turkish Lira',
+    currencySymbol: '₺',
+    decimalDigits: 2,
+    format: 'dot-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'UAH',
+    currencyName: 'Ukrainian Hryvnia',
+    currencySymbol: '₴',
+    decimalDigits: 2,
+    format: 'space-comma',
+    symbolFirst: false,
+  },
+  {
+    isoCode: 'USD',
+    currencyName: 'US Dollar',
+    currencySymbol: '$',
+    decimalDigits: 2,
+    format: 'comma-dot',
+    symbolFirst: true,
   },
 ];
 
@@ -123,6 +217,8 @@ export const cryptoCurrencies: Currency[] = [
     currencyName: 'Bitcoin',
     currencySymbol: '₿',
     decimalDigits: 8,
+    format: 'sat-comma-dot',
+    symbolFirst: false,
     isCrypto: true,
   },
 ];
