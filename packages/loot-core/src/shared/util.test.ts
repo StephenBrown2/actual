@@ -1,9 +1,14 @@
+import { getCurrency } from './currency';
 import {
   looselyParseAmount,
   getNumberFormat,
   setNumberFormat,
   currencyToAmount,
   titleFirst,
+  formatIntegerAmountWithCurrency,
+  formatAmountWithCurrency,
+  integerToCurrency,
+  amountToCurrency,
 } from './util';
 
 describe('utility functions', () => {
@@ -115,6 +120,16 @@ describe('utility functions', () => {
     expect(formatter.format(Number('1234.56'))).toBe('1’235');
   });
 
+  test('number formatting works with sat-comma-dot format', () => {
+    setNumberFormat({ format: 'sat-comma-dot', hideFraction: false });
+    let formatter = getNumberFormat().formatter;
+    expect(formatter.format(Number('0.12345678'))).toBe('0.12\xa0345\xa0678');
+
+    setNumberFormat({ format: 'sat-comma-dot', hideFraction: true });
+    formatter = getNumberFormat().formatter;
+    expect(formatter.format(Number('0.12345678'))).toBe('12,345,678');
+  });
+
   test('currencyToAmount works with basic numbers', () => {
     expect(currencyToAmount('3')).toBe(3);
     expect(currencyToAmount('3.4')).toBe(3.4);
@@ -180,5 +195,55 @@ describe('utility functions', () => {
     expect(titleFirst(null)).toBe('');
     expect(titleFirst('a')).toBe('A');
     expect(titleFirst('abc')).toBe('Abc');
+  });
+
+  test('currency-specific formatting works correctly', () => {
+    // Test amount: 123456789 represents 1,234,567.89 for most currencies
+    const testIntegerAmount = 123456789;
+    const testAmount = 1234567.89;
+
+    // Test USD (comma-dot format)
+    const usd = getCurrency('USD');
+    expect(formatIntegerAmountWithCurrency(testIntegerAmount, usd)).toBe('1,234,567.89');
+    expect(formatAmountWithCurrency(testAmount, usd)).toBe('1,234,567.89');
+    expect(integerToCurrency(testIntegerAmount, undefined, usd.decimalDigits, usd)).toBe('1,234,567.89');
+    expect(amountToCurrency(testAmount, usd)).toBe('1,234,567.89');
+
+    // Test BRL (dot-comma format)
+    const brl = getCurrency('BRL');
+    expect(formatIntegerAmountWithCurrency(testIntegerAmount, brl)).toBe('1.234.567,89');
+    expect(formatAmountWithCurrency(testAmount, brl)).toBe('1.234.567,89');
+    expect(integerToCurrency(testIntegerAmount, undefined, brl.decimalDigits, brl)).toBe('1.234.567,89');
+    expect(amountToCurrency(testAmount, brl)).toBe('1.234.567,89');
+
+    // Test INR (comma-dot-in format - Indian number system)
+    const inr = getCurrency('INR');
+    expect(formatIntegerAmountWithCurrency(testIntegerAmount, inr)).toBe('12,34,567.89');
+    expect(formatAmountWithCurrency(testAmount, inr)).toBe('12,34,567.89');
+    expect(integerToCurrency(testIntegerAmount, undefined, inr.decimalDigits, inr)).toBe('12,34,567.89');
+    expect(amountToCurrency(testAmount, inr)).toBe('12,34,567.89');
+
+    // Test CHF (apostrophe-dot format)
+    const chf = getCurrency('CHF');
+    expect(formatIntegerAmountWithCurrency(testIntegerAmount, chf)).toBe("1'234'567.89");
+    expect(formatAmountWithCurrency(testAmount, chf)).toBe("1'234'567.89");
+    expect(integerToCurrency(testIntegerAmount, undefined, chf.decimalDigits, chf)).toBe("1'234'567.89");
+    expect(amountToCurrency(testAmount, chf)).toBe("1'234'567.89");
+
+    // Test BTC (sat-comma-dot format)
+    const btc = getCurrency('BTC');
+    // For Bitcoin: 12345678 satoshis = 0.12345678 BTC
+    const btcIntegerAmount = 12345678;
+    const btcAmount = 0.12345678;
+    
+    // Should format with NBSP spacing after second decimal - using \xa0 for NBSP
+    expect(formatIntegerAmountWithCurrency(btcIntegerAmount, btc)).toBe('0.12\xa0345\xa0678');
+    expect(formatAmountWithCurrency(btcAmount, btc)).toBe('0.12\xa0345\xa0678');
+    expect(integerToCurrency(btcIntegerAmount, undefined, btc.decimalDigits, btc)).toBe('0.12\xa0345\xa0678');
+    expect(amountToCurrency(btcAmount, btc)).toBe('0.12\xa0345\xa0678');
+
+    // Test BTC with hideFraction=true (should show satoshis)
+    expect(formatIntegerAmountWithCurrency(btcIntegerAmount, btc, true)).toBe('12,345,678');
+    expect(formatAmountWithCurrency(btcAmount, btc, true)).toBe('12,345,678');
   });
 });
