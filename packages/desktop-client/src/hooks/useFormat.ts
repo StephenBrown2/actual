@@ -43,6 +43,7 @@ function format(
   type: FormatType,
   formatter: Intl.NumberFormat,
   decimalPlaces: number,
+  currency?: Currency,
 ): FormatResult {
   switch (type) {
     case 'string': {
@@ -98,6 +99,7 @@ function format(
           localValue,
           formatter,
           decimalPlaces,
+          currency,
         ),
       };
     }
@@ -106,7 +108,7 @@ function format(
   }
 }
 
-export function useFormat(): UseFormatResult {
+export function useFormat(currency?: Currency): UseFormatResult {
   const [numberFormatPref] = useSyncedPref('numberFormat');
   const [hideFractionPref] = useSyncedPref('hideFraction');
   const [defaultCurrencyCodePref] = useSyncedPref('defaultCurrencyCode');
@@ -116,16 +118,18 @@ export function useFormat(): UseFormatResult {
   );
 
   const activeCurrency = useMemo(() => {
-    return getCurrency(defaultCurrencyCodePref || '');
-  }, [defaultCurrencyCodePref]);
+    // Use provided currency or fall back to default
+    return currency || getCurrency(defaultCurrencyCodePref || '');
+  }, [currency, defaultCurrencyCodePref]);
 
   const numberFormatConfig = useMemo(
     () =>
       parseNumberFormat({
-        format: numberFormatPref,
+        // Use currency-specific format if available, otherwise use user preference
+        format: activeCurrency.format || numberFormatPref,
         hideFraction: hideFractionPref === 'true',
       }),
-    [numberFormatPref, hideFractionPref],
+    [activeCurrency.format, numberFormatPref, hideFractionPref],
   );
 
   // Hack: keep the global number format in sync - update the settings when
@@ -189,6 +193,7 @@ export function useFormat(): UseFormatResult {
         type,
         intlFormatter,
         activeCurrency.decimalPlaces,
+        activeCurrency,
       );
 
       let styledValue = formattedString;
@@ -238,6 +243,7 @@ export function useFormat(): UseFormatResult {
           value,
           undefined,
           activeCurrency.decimalPlaces,
+          activeCurrency,
         );
       }
 
@@ -251,6 +257,7 @@ export function useFormat(): UseFormatResult {
       toAmount,
       hideFractionPref,
       activeCurrency.decimalPlaces,
+      activeCurrency,
       numberFormatConfig.format,
     ],
   );

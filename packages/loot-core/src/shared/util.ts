@@ -639,6 +639,7 @@ export function integerToCurrency(
   integerAmount: IntegerAmount,
   formatter = getNumberFormat().formatter,
   decimalPlaces: number = 2,
+  currency?: import('./currency').Currency,
 ) {
   // Handle invalid values: null, undefined, or NaN
   if (
@@ -653,7 +654,10 @@ export function integerToCurrency(
     decimalPlaces = 8;
   }
 
-  const formatConfig = getNumberFormat();
+  // Use currency-specific format if provided, otherwise use global format
+  const formatConfig = currency?.format 
+    ? getNumberFormat({ format: currency.format })
+    : getNumberFormat();
 
   // Special handling for sat-comma-dot format
   if (formatConfig.value === 'sat-comma-dot') {
@@ -663,7 +667,7 @@ export function integerToCurrency(
   const divisor = Math.pow(10, decimalPlaces);
   const amount = safeNumber(integerAmount) / divisor;
 
-  return formatter.format(amount);
+  return formatConfig.formatter.format(amount);
 }
 
 export function integerToCurrencyWithDecimal(
@@ -688,8 +692,11 @@ export function integerToCurrencyWithDecimal(
   return integerToCurrency(integerAmount, formatter, decimalPlaces);
 }
 
-export function amountToCurrency(amount: Amount): CurrencyAmount {
-  const formatConfig = getNumberFormat();
+export function amountToCurrency(amount: Amount, currency?: import('./currency').Currency): CurrencyAmount {
+  // Use currency-specific format if provided, otherwise use global format
+  const formatConfig = currency?.format 
+    ? getNumberFormat({ format: currency.format })
+    : getNumberFormat();
 
   // Special handling for sat-comma-dot format
   if (formatConfig.value === 'sat-comma-dot') {
@@ -763,11 +770,14 @@ function formatSatAmountDirect(
   return formattedInteger + formatConfig.decimalSeparator + formattedFraction;
 }
 
-export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
-  const formatConfig = getNumberFormat({
-    ...numberFormatConfig,
-    hideFraction: true,
-  });
+export function amountToCurrencyNoDecimal(amount: Amount, currency?: import('./currency').Currency): CurrencyAmount {
+  // Use currency-specific format if provided, otherwise use global format
+  const formatConfig = currency?.format 
+    ? getNumberFormat({ format: currency.format, hideFraction: true })
+    : getNumberFormat({
+      ...numberFormatConfig,
+      hideFraction: true,
+    });
 
   // Special handling for sat-comma-dot format
   if (formatConfig.value === 'sat-comma-dot') {
@@ -777,6 +787,39 @@ export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
   }
 
   return formatConfig.formatter.format(amount);
+}
+
+// Currency-aware formatting helper functions
+export function formatIntegerAmountWithCurrency(
+  integerAmount: IntegerAmount,
+  currency: import('./currency').Currency,
+  hideFraction?: boolean,
+): CurrencyAmount {
+  const formatter = currency.format 
+    ? getNumberFormat({ format: currency.format, hideFraction }).formatter
+    : getNumberFormat({ hideFraction }).formatter;
+  
+  return integerToCurrency(integerAmount, formatter, currency.decimalDigits, currency);
+}
+
+export function formatAmountWithCurrency(
+  amount: Amount,
+  currency: import('./currency').Currency,
+  hideFraction?: boolean,
+): CurrencyAmount {
+  if (hideFraction) {
+    return amountToCurrencyNoDecimal(amount, currency);
+  }
+  return amountToCurrency(amount, currency);
+}
+
+export function getCurrencyFormatter(
+  currency: import('./currency').Currency,
+  hideFraction?: boolean,
+): ReturnType<typeof getNumberFormat> {
+  return currency.format 
+    ? getNumberFormat({ format: currency.format, hideFraction })
+    : getNumberFormat({ hideFraction });
 }
 
 export function currencyToAmount(currencyAmount: string): Amount | null {
