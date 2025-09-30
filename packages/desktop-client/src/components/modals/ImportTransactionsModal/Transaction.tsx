@@ -8,6 +8,7 @@ import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 
+import { type Currency } from 'loot-core/shared/currencies';
 import { amountToCurrency } from 'loot-core/shared/util';
 import { type CategoryEntity } from 'loot-core/types/models';
 
@@ -37,6 +38,7 @@ type TransactionProps = {
   categories: CategoryEntity[];
   onCheckTransaction: (transactionId: string) => void;
   reconcile: boolean;
+  currency: Currency;
 };
 
 export function Transaction({
@@ -53,6 +55,7 @@ export function Transaction({
   categories,
   onCheckTransaction,
   reconcile,
+  currency,
 }: TransactionProps) {
   const { t } = useTranslation();
 
@@ -176,7 +179,7 @@ export function Transaction({
           )}
         </Field>
       )}
-      <Field width={200}>
+      <Field width={100}>
         {transaction.isMatchedTransaction ? (
           <View>
             <Stack direction="row" align="flex-start">
@@ -233,7 +236,7 @@ export function Transaction({
       {splitMode ? (
         <>
           <Field
-            width={90}
+            width="flex"
             contentStyle={{
               textAlign: 'right',
               ...styles.tnum,
@@ -244,13 +247,13 @@ export function Transaction({
             title={
               outflow === null
                 ? t('Invalid: unable to parse the value')
-                : amountToCurrency(outflow)
+                : amountToCurrency(outflow, currency)
             }
           >
-            {amountToCurrency(outflow || 0)}
+            {amountToCurrency(outflow || 0, currency)}
           </Field>
           <Field
-            width={90}
+            width="flex"
             contentStyle={{
               textAlign: 'right',
               ...styles.tnum,
@@ -261,15 +264,15 @@ export function Transaction({
             title={
               inflow === null
                 ? t('Invalid: unable to parse the value')
-                : amountToCurrency(inflow)
+                : amountToCurrency(inflow, currency)
             }
           >
-            {amountToCurrency(inflow || 0)}
+            {amountToCurrency(inflow || 0, currency)}
           </Field>
         </>
       ) : (
         <Field
-          width={90}
+          width="flex"
           contentStyle={{
             textAlign: 'right',
             ...styles.tnum,
@@ -280,10 +283,10 @@ export function Transaction({
               ? t('Invalid: unable to parse the value ({{amount}})', {
                   amount: transaction.amount,
                 })
-              : amountToCurrency(amount)
+              : amountToCurrency(amount, currency)
           }
         >
-          {amountToCurrency(amount || 0)}
+          {amountToCurrency(amount || 0, currency)}
         </Field>
       )}
     </Row>
