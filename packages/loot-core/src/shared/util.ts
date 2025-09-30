@@ -1,6 +1,8 @@
 // @ts-strict-ignore
 import { type Locale, formatDistanceToNow } from 'date-fns';
 
+import { type Currency } from './currencies';
+
 export function last<T>(arr: Array<T>) {
   return arr[arr.length - 1];
 }
@@ -639,7 +641,7 @@ export function integerToCurrency(
   integerAmount: IntegerAmount,
   formatter = getNumberFormat().formatter,
   decimalPlaces: number = 2,
-  currency?: import('./currency').Currency,
+  currency?: Currency,
 ) {
   // Handle invalid values: null, undefined, or NaN
   if (
@@ -655,7 +657,7 @@ export function integerToCurrency(
   }
 
   // Use currency-specific format if provided, otherwise use global format
-  const formatConfig = currency?.format 
+  const formatConfig = currency?.format
     ? getNumberFormat({ format: currency.format })
     : getNumberFormat();
 
@@ -692,9 +694,12 @@ export function integerToCurrencyWithDecimal(
   return integerToCurrency(integerAmount, formatter, decimalPlaces);
 }
 
-export function amountToCurrency(amount: Amount, currency?: import('./currency').Currency): CurrencyAmount {
+export function amountToCurrency(
+  amount: Amount,
+  currency?: Currency,
+): CurrencyAmount {
   // Use currency-specific format if provided, otherwise use global format
-  const formatConfig = currency?.format 
+  const formatConfig = currency?.format
     ? getNumberFormat({ format: currency.format })
     : getNumberFormat();
 
@@ -770,14 +775,17 @@ function formatSatAmountDirect(
   return formattedInteger + formatConfig.decimalSeparator + formattedFraction;
 }
 
-export function amountToCurrencyNoDecimal(amount: Amount, currency?: import('./currency').Currency): CurrencyAmount {
+export function amountToCurrencyNoDecimal(
+  amount: Amount,
+  currency?: Currency,
+): CurrencyAmount {
   // Use currency-specific format if provided, otherwise use global format
-  const formatConfig = currency?.format 
+  const formatConfig = currency?.format
     ? getNumberFormat({ format: currency.format, hideFraction: true })
     : getNumberFormat({
-      ...numberFormatConfig,
-      hideFraction: true,
-    });
+        ...numberFormatConfig,
+        hideFraction: true,
+      });
 
   // Special handling for sat-comma-dot format
   if (formatConfig.value === 'sat-comma-dot') {
@@ -792,19 +800,24 @@ export function amountToCurrencyNoDecimal(amount: Amount, currency?: import('./c
 // Currency-aware formatting helper functions
 export function formatIntegerAmountWithCurrency(
   integerAmount: IntegerAmount,
-  currency: import('./currency').Currency,
+  currency: Currency,
   hideFraction?: boolean,
 ): CurrencyAmount {
-  const formatter = currency.format 
+  const formatter = currency.format
     ? getNumberFormat({ format: currency.format, hideFraction }).formatter
     : getNumberFormat({ hideFraction }).formatter;
-  
-  return integerToCurrency(integerAmount, formatter, currency.decimalDigits, currency);
+
+  return integerToCurrency(
+    integerAmount,
+    formatter,
+    currency.decimalDigits,
+    currency,
+  );
 }
 
 export function formatAmountWithCurrency(
   amount: Amount,
-  currency: import('./currency').Currency,
+  currency: Currency,
   hideFraction?: boolean,
 ): CurrencyAmount {
   if (hideFraction) {
@@ -814,10 +827,10 @@ export function formatAmountWithCurrency(
 }
 
 export function getCurrencyFormatter(
-  currency: import('./currency').Currency,
+  currency: Currency,
   hideFraction?: boolean,
 ): ReturnType<typeof getNumberFormat> {
-  return currency.format 
+  return currency.format
     ? getNumberFormat({ format: currency.format, hideFraction })
     : getNumberFormat({ hideFraction });
 }
@@ -888,13 +901,19 @@ export function integerToAmount(
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many
 // currencies. We extract out the numbers and just ignore separators.
-export function looselyParseAmount(amount: string) {
+export function looselyParseAmount(
+  amount: string,
+  currency?: Currency,
+) {
+  const decimalDigits = currency?.decimalDigits ?? 2;
+
   function safeNumber(v: number): null | number {
     if (isNaN(v)) {
       return null;
     }
 
-    const value = v * 100;
+    const multiplier = Math.pow(10, decimalDigits);
+    const value = v * multiplier;
     if (value > MAX_SAFE_NUMBER || value < MIN_SAFE_NUMBER) {
       return null;
     }
@@ -903,29 +922,81 @@ export function looselyParseAmount(amount: string) {
   }
 
   function extractNumbers(v: string): string {
-    return v.replace(/[^0-9-]/g, '');
+    return v.replace(/[^0-9]/g, '');
   }
 
-  if (amount.startsWith('(') && amount.endsWith(')')) {
-    // Remove Unicode minus inside parentheses before converting to ASCII minus
-    amount = amount.replace(/\u2212/g, '');
-    amount = amount.replace('(', '-').replace(')', '');
-  } else {
-    // Replace Unicode minus with ASCII minus for non-parenthesized amounts
-    amount = amount.replace(/\u2212/g, '-');
+  // Replace Unicode minus with ASCII minus
+  amount = amount.replace(/\u2212/g, '-');
+
+  // Detect if the amount is negative
+  // Check for negative sign at the start or parentheses notation
+  let isNegative = false;
+  if (amount.startsWith('-') || (amount.startsWith('(') && amount.endsWith(')'))) {
+    isNegative = true;
+    // Remove parentheses if present
+    amount = amount.replace(/[()]/g, '');
   }
 
+  // If we have 0 decimal digits expected, treat all as integer
+  if (decimalPlaces === 0) {
+    const value = safeNumber(parseFloat(extractNumbers(amount)));
+    return value !== null && isNegative ? -value : value;
+  }
+
+  // If currency format is specified, try to use it first
+  if (currency?.format) {
+    let decimalSeparator: string | null = null;
+
+    switch (currency.format) {
+      case 'apostrophe-dot':
+      case 'comma-dot-in':
+      case 'comma-dot':
+      case 'sat-comma-dot':
+        decimalSeparator = '.';
+        break;
+      case 'dot-comma':
+      case 'space-comma':
+        decimalSeparator = ',';
+        break;
+    }
+
+    if (decimalSeparator) {
+      const lastSeparatorIndex = amount.lastIndexOf(decimalSeparator);
+      if (lastSeparatorIndex !== -1) {
+        const fractionalPart = amount.slice(lastSeparatorIndex + 1);
+        const integerPart = amount.slice(0, lastSeparatorIndex);
+
+        // If fractional part length matches or is less than expected decimal digits,
+        // and doesn't look like a thousands separator (e.g., not exactly 3 digits when followed by more)
+        const cleanFractional = extractNumbers(fractionalPart);
+        if (
+          cleanFractional.length <= decimalPlaces &&
+          cleanFractional.length > 0
+        ) {
+          const left = extractNumbers(integerPart);
+          const parsedValue = parseFloat(left + '.' + cleanFractional);
+          const value = safeNumber(parsedValue);
+          return value !== null && isNegative ? -value : value;
+        }
+      }
+    }
+  }
+
+  // Fallback to heuristic detection
   // Look for a decimal marker, then look for either 1-2 or 4-9 decimal places.
   // This avoids matching against 3 places which may not actually be decimal
   const m = amount.match(/[.,]([^.,]{4,9}|[^.,]{1,2})$/);
   if (!m || m.index === undefined) {
-    return safeNumber(parseFloat(extractNumbers(amount)));
+    // No decimal separator found, treat as integer
+    const value = safeNumber(parseFloat(extractNumbers(amount)));
+    return value !== null && isNegative ? -value : value;
   }
 
   const left = extractNumbers(amount.slice(0, m.index));
   const right = extractNumbers(amount.slice(m.index + 1));
-
-  return safeNumber(parseFloat(left + '.' + right));
+  const parsedValue = parseFloat(left + '.' + right);
+  const value = safeNumber(parsedValue);
+  return value !== null && isNegative ? -value : value;
 }
 
 export function sortByKey<T>(arr: T[], key: keyof T): T[] {

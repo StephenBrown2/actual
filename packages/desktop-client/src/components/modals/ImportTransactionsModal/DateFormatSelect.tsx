@@ -39,7 +39,7 @@ export function DateFormatSelect({
   }
 
   return (
-    <View style={{ width: 120 }}>
+    <View style={{ width: 'flex' }}>
       <SectionLabel title={t('Date format')} />
       <Select
         options={dateFormats.map(f => [
