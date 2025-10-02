@@ -1278,6 +1278,7 @@ const Transaction = memo(function Transaction({
       originalTransaction,
       showZeroInDeposit,
       transactionCurrency,
+      formatFromIntegerAmount,
     ),
   );
   const isPreview = isPreviewId(transaction.id);
@@ -1291,6 +1292,7 @@ const Transaction = memo(function Transaction({
         originalTransaction,
         showZeroInDeposit,
         transactionCurrency,
+        formatFromIntegerAmount,
       ),
     );
     setPrevTransaction(originalTransaction);
@@ -1404,7 +1406,7 @@ const Transaction = memo(function Transaction({
     } else {
       // Find the account for currency information
       const account = accounts.find(
-        acc => acc.id === (transaction.account || originalTransaction.account),
+        acc => acc.id === (newTransaction.account || originalTransaction.account),
       );
       const currency = account?.currency;
 
@@ -1417,7 +1419,7 @@ const Transaction = memo(function Transaction({
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
       setTransaction(
-        serializeTransaction(deserialized, showZeroInDeposit, currency),
+        serializeTransaction(deserialized, showZeroInDeposit, currency, formatFromIntegerAmount),
       );
 
       const deserializedName = ['credit', 'debit'].includes(name)

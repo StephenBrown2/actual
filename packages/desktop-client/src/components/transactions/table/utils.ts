@@ -36,6 +36,7 @@ export function serializeTransaction(
   transaction: TransactionEntity,
   showZeroInDeposit?: boolean,
   currency?: string,
+  formatFromIntegerAmount?: (amount: IntegerAmount, currency: string) => string,
 ): SerializedTransaction {
   const { amount, date: originalDate } = transaction;
 
@@ -62,35 +63,42 @@ export function serializeTransaction(
     date = null as unknown as string;
   }
 
-  // Use currency-specific decimal places if available
-  let decimalPlaces = 2; // default
-  let formatter = getNumberFormat().formatter; // default formatter
+  // Format debit and credit using account-specific currency formatting if available
+  let debitFormatted = '';
+  let creditFormatted = '';
 
-  if (currency) {
-    try {
-      const currencyInfo = getCurrency(currency);
-      if (currencyInfo && typeof currencyInfo.decimalPlaces === 'number') {
-        decimalPlaces = currencyInfo.decimalPlaces;
-        // Create a formatter with the correct decimal places for this currency
-        formatter = getNumberFormat({ decimalPlaces }).formatter;
+  if (currency && formatFromIntegerAmount) {
+    // Use the provided formatter (from useMultiCurrencyFormat) for account-specific formatting
+    debitFormatted = debit != null ? formatFromIntegerAmount(debit, currency) : '';
+    creditFormatted = credit != null ? formatFromIntegerAmount(credit, currency) : '';
+  } else {
+    // Fall back to global number format preferences
+    let decimalPlaces = 2; // default
+    let formatter = getNumberFormat().formatter; // default formatter
+
+    if (currency) {
+      try {
+        const currencyInfo = getCurrency(currency);
+        if (currencyInfo && typeof currencyInfo.decimalPlaces === 'number') {
+          decimalPlaces = currencyInfo.decimalPlaces;
+          // Create a formatter with the correct decimal places for this currency
+          formatter = getNumberFormat({ decimalPlaces }).formatter;
+        }
+      } catch {
+        // Fall back to default if currency lookup fails
       }
-    } catch {
-      // Fall back to default if currency lookup fails
     }
+
+    debitFormatted = debit != null ? integerToCurrencyWithDecimal(debit, formatter, decimalPlaces) : '';
+    creditFormatted = credit != null ? integerToCurrencyWithDecimal(credit, formatter, decimalPlaces) : '';
   }
 
   // Convert with decimals here so the value doesn't lose decimals and formatter will show or hide them.
   return {
     ...transaction,
     date,
-    debit:
-      debit != null
-        ? integerToCurrencyWithDecimal(debit, formatter, decimalPlaces)
-        : '',
-    credit:
-      credit != null
-        ? integerToCurrencyWithDecimal(credit, formatter, decimalPlaces)
-        : '',
+    debit: debitFormatted,
+    credit: creditFormatted,
   };
 }
   transaction: SerializedTransaction,
