@@ -55,23 +55,3 @@ export async function shouldDisplayCurrencySymbol(): Promise<boolean> {
   const displaySetting = prefs.displayCurrencySymbol;
   return displaySetting === 'true';
 }
-
-/**
- * Gets the OpenExchangeRates App ID if configured.
- * Returns undefined if no App ID is set.
- */
-export async function getOpenExchangeRatesAppId(): Promise<string | undefined> {
-  const prefs = await getSyncedPrefs();
-  return prefs.openExchangeRatesAppId;
-}
-
-/**
- * Gets the MempoolSpace base URL if configured.
- * Returns the default URL if no custom URL is set.
- * Appends /api/v1 to the base URL for API calls.
- */
-export async function getMempoolSpaceBaseUrl(): Promise<string> {
-  const prefs = await getSyncedPrefs();
-  const baseUrl = prefs.mempoolSpaceBaseUrl || 'https://mempool.space';
-  return `${baseUrl}/api/v1`;
-}
