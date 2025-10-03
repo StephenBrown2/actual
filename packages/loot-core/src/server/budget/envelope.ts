@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { getCurrency } from '../../shared/currency';
+import { getCurrency } from '../../shared/currencies';
 import * as monthUtils from '../../shared/months';
 import { safeNumber } from '../../shared/util';
 import * as db from '../db';
@@ -992,15 +992,7 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
           Object.entries(categoryAmounts).forEach(([currency, amount]) => {
             if (typeof amount === 'number' && amount !== 0) {
               // Convert from integer (cents) to decimal format using currency-specific decimal places
-              let decimalPlaces = 2;
-              try {
-                const currencyInfo = getCurrency(currency);
-                decimalPlaces = currencyInfo.decimalDigits;
-              } catch (e) {
-                console.warn(
-                  `Failed to get currency info for ${currency}, using 2 decimal places`,
-                );
-              }
+              const decimalPlaces = getCurrency(currency).decimalPlaces;
 
               const decimalAmount = amount / Math.pow(10, decimalPlaces);
               currencyAmounts[currency] =
@@ -1023,15 +1015,7 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
 
   if (fromLastMonthValue && typeof fromLastMonthValue === 'number') {
     // from-last-month amounts are stored as integers, convert to decimal
-    let decimalPlaces = 2;
-    try {
-      const currencyInfo = getCurrency(defaultCurrency);
-      decimalPlaces = currencyInfo.decimalDigits;
-    } catch (e) {
-      console.warn(
-        `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
-      );
-    }
+    const decimalPlaces = getCurrency(defaultCurrency).decimalPlaces;
 
     const decimalFromLastMonth =
       fromLastMonthValue / Math.pow(10, decimalPlaces);
@@ -1105,15 +1089,7 @@ export function updateLastMonthOverspentByCurrency(
         leftoverValue < 0
       ) {
         // Overspent amounts are stored as integers, convert to decimal
-        let decimalPlaces = 2;
-        try {
-          const currencyInfo = getCurrency(defaultCurrency);
-          decimalPlaces = currencyInfo.decimalDigits;
-        } catch (e) {
-          console.warn(
-            `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
-          );
-        }
+        const decimalPlaces = getCurrency(defaultCurrency).decimalPlaces;
 
         const decimalAmount =
           Math.abs(leftoverValue) / Math.pow(10, decimalPlaces);
@@ -1152,15 +1128,7 @@ export function updateTotalBudgetedByCurrency(sheetName, categories) {
 
       if (budgetValue && typeof budgetValue === 'number') {
         // Budget amounts are stored as integers, convert to decimal
-        let decimalPlaces = 2;
-        try {
-          const currencyInfo = getCurrency(defaultCurrency);
-          decimalPlaces = currencyInfo.decimalDigits;
-        } catch (e) {
-          console.warn(
-            `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
-          );
-        }
+        const decimalPlaces = getCurrency(defaultCurrency).decimalPlaces;
 
         const decimalAmount =
           Math.abs(budgetValue) / Math.pow(10, decimalPlaces);
@@ -1210,15 +1178,7 @@ export function updateBufferedSelectedByCurrency(sheetName, _categories) {
 
   if (bufferedAmount !== 0) {
     // Buffered amounts are stored as integers, convert to decimal
-    let decimalPlaces = 2;
-    try {
-      const currencyInfo = getCurrency(defaultCurrency);
-      decimalPlaces = currencyInfo.decimalDigits;
-    } catch (e) {
-      console.warn(
-        `Failed to get currency info for ${defaultCurrency}, using 2 decimal places`,
-      );
-    }
+    const decimalPlaces = getCurrency(defaultCurrency).decimalPlaces;
 
     const decimalAmount = bufferedAmount / Math.pow(10, decimalPlaces);
     currencyAmounts[defaultCurrency] = decimalAmount;

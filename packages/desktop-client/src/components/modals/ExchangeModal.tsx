@@ -7,7 +7,7 @@ import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
 
 import { send } from 'loot-core/platform/client/fetch';
-import { getCurrency } from 'loot-core/shared/currency';
+import { getCurrency } from 'loot-core/shared/currencies';
 import {
   type TransactionEntity,
   type AccountEntity,
@@ -72,13 +72,13 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
   // Helper functions for currency conversion between integer and float
   const integerToFloat = (integerAmount: number, currency: string): string => {
-    const decimalDigits = getCurrency(currency).decimalDigits;
+    const decimalDigits = getCurrency(currency).decimalPlaces;
     const divisor = Math.pow(10, decimalDigits);
     return (integerAmount / divisor).toString();
   };
 
   const floatToInteger = (floatValue: string, currency: string): number => {
-    const decimalDigits = getCurrency(currency).decimalDigits;
+    const decimalDigits = getCurrency(currency).decimalPlaces;
     const multiplier = Math.pow(10, decimalDigits);
     const numValue = parseFloat(floatValue) || 0;
     return Math.round(Math.abs(numValue) * multiplier);
@@ -202,7 +202,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
               // Use 1 unit of the currency (e.g., $1.00 for USD, ₿1.00000000 for BTC)
               const standardIntegerAmount = Math.pow(
                 10,
-                fromCurrencyInfo.decimalDigits,
+                fromCurrencyInfo.decimalPlaces,
               );
 
               const result = await send('api/currency-convert-integer', {
@@ -215,7 +215,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
               console.log('Currency conversion API result:', {
                 standardIntegerAmount,
                 fromCurrency,
-                fromCurrencyDecimalDigits: fromCurrencyInfo.decimalDigits,
+                fromCurrencyDecimalDigits: fromCurrencyInfo.decimalPlaces,
                 toCurrency,
                 result,
               });
@@ -234,8 +234,8 @@ export function ExchangeModal(props: ExchangeModalProps) {
 
                 const toCurrencyInfo = getCurrency(toCurrency);
                 const decimalFactor =
-                  Math.pow(10, toCurrencyInfo.decimalDigits) /
-                  Math.pow(10, fromCurrencyInfo.decimalDigits);
+                  Math.pow(10, toCurrencyInfo.decimalPlaces) /
+                  Math.pow(10, fromCurrencyInfo.decimalPlaces);
                 const initialToAmount =
                   initialFromAmount * rate * decimalFactor;
                 const roundedToAmount = Math.round(initialToAmount);
@@ -299,8 +299,8 @@ export function ExchangeModal(props: ExchangeModalProps) {
     const fromCurrencyInfo = getCurrency(fromCurrency);
     const toCurrencyInfo = getCurrency(toCurrency);
     const decimalFactor =
-      Math.pow(10, toCurrencyInfo.decimalDigits) /
-      Math.pow(10, fromCurrencyInfo.decimalDigits);
+      Math.pow(10, toCurrencyInfo.decimalPlaces) /
+      Math.pow(10, fromCurrencyInfo.decimalPlaces);
 
     let newToAmount: number;
 
@@ -577,7 +577,7 @@ export function ExchangeModal(props: ExchangeModalProps) {
                     value={
                       exchangeRate > 0
                         ? (1 / exchangeRate).toFixed(
-                            getCurrency(fromCurrency).decimalDigits,
+                            getCurrency(fromCurrency).decimalPlaces,
                           )
                         : '0'
                     }

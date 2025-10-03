@@ -1,7 +1,8 @@
 import { useState, useCallback, useMemo, type ChangeEvent } from 'react';
 import { Trans } from 'react-i18next';
 
-import { MonetaryUnit, getCurrency } from 'loot-core/shared/currency';
+import { getCurrency } from 'loot-core/shared/currencies';
+import { MonetaryUnit } from 'loot-core/shared/currency';
 
 import { useMultiCurrencyFormat } from '@desktop-client/hooks/useMultiCurrencyFormat';
 
@@ -56,7 +57,7 @@ export function CurrencyInput({
     const allCurrencies = Object.values(allCurrenciesObj);
     if (allowedCurrencies) {
       return allCurrencies.filter(curr =>
-        allowedCurrencies.includes(curr.isoCode),
+        allowedCurrencies.includes(curr.code),
       );
     }
     return allCurrencies;
@@ -100,7 +101,7 @@ export function CurrencyInput({
       // Convert existing value to new currency if needed
       if (
         value instanceof MonetaryUnit &&
-        value.currency.isoCode !== newCurrency
+        value.currency.code !== newCurrency
       ) {
         // For now, just change currency without conversion
         // In a real implementation, this would use exchange rates
@@ -113,7 +114,7 @@ export function CurrencyInput({
 
   const currencySymbol = useMemo(() => {
     try {
-      return getCurrency(currentCurrency).currencySymbol;
+      return getCurrency(currentCurrency).symbol;
     } catch {
       return currentCurrency;
     }
@@ -178,8 +179,8 @@ export function CurrencyInput({
           }}
         >
           {availableCurrencies.map(curr => (
-            <option key={curr.isoCode} value={curr.isoCode}>
-              {curr.isoCode}
+            <option key={curr.code} value={curr.code}>
+              {curr.code}
             </option>
           ))}
         </select>

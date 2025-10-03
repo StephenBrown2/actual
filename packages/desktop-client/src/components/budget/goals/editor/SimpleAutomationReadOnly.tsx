@@ -16,7 +16,10 @@ export const SimpleAutomationReadOnly = ({
     <Trans>
       Budget{' '}
       {{
-        monthly: format(template.monthly ?? 0, 'financial'),
+        monthly: format(
+          amountToInteger(template.monthly ?? 0, format.currency.decimalPlaces),
+          'financial',
+        ),
       }}{' '}
       each month
     </Trans>

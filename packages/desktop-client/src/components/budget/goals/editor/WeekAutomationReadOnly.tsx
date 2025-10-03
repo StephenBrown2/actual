@@ -17,7 +17,10 @@ export const WeekAutomationReadOnly = ({
     <Trans>
       Budget{' '}
       {{
-        amount: format(template.amount, 'financial'),
+        amount: format(
+          amountToInteger(template.amount, format.currency.decimalPlaces),
+          'financial',
+        ),
       }}{' '}
       each week
     </Trans>

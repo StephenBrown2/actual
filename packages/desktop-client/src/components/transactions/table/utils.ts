@@ -1,7 +1,7 @@
 import { parseISO, isValid as isDateValid } from 'date-fns';
 
 import { evalArithmetic } from 'loot-core/shared/arithmetic';
-import { getCurrency } from 'loot-core/shared/currency';
+import { getCurrency } from 'loot-core/shared/currencies';
 import { currentDay } from 'loot-core/shared/months';
 import {
   amountToInteger,

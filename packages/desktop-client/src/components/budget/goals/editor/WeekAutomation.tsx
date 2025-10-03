@@ -23,13 +23,13 @@ export const WeekAutomation = ({ template, dispatch }: WeekAutomationProps) => {
       <AmountInput
         id="amount-field"
         key="amount-input"
-        value={template.amount ?? 0}
+        value={amountToInteger(template.amount ?? 0, currency.decimalPlaces)}
         zeroSign="+"
         onUpdate={(value: number) =>
           dispatch(
             updateTemplate({
               type: 'periodic',
-              amount: value,
+              amount: integerToAmount(value, currency.decimalPlaces),
             }),
           )
         }

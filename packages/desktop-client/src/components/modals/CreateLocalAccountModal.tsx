@@ -66,7 +66,7 @@ export function CreateLocalAccountModal() {
       .filter(currency => {
         // Hide "None" option when multi-currency is enabled
         // since all accounts should have specific currencies
-        if (currency.isoCode === '') {
+        if (currency.code === '') {
           return false;
         }
         return true;
@@ -74,8 +74,8 @@ export function CreateLocalAccountModal() {
       .map(
         curr =>
           [
-            curr.isoCode,
-            `${curr.isoCode} - ${curr.currencyName} (${curr.currencySymbol})`,
+            curr.code,
+            `${curr.code} - ${curr.name} (${curr.symbol})`,
           ] as readonly [string, string],
       );
   })();
