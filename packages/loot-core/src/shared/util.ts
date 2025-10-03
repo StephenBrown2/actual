@@ -449,7 +449,7 @@ export function integerToCurrency(
 
   // Use currency-specific format if provided, otherwise use global format
   const formatConfig = currency?.format
-    ? getNumberFormat({ format: currency.format })
+    ? getNumberFormat({ format: currency.numberFormat })
     : getNumberFormat();
 
   // Special handling for sat-comma-dot format
@@ -469,7 +469,7 @@ export function amountToCurrency(
 ): CurrencyAmount {
   // Use currency-specific format if provided, otherwise use global format
   const formatConfig = currency?.format
-    ? getNumberFormat({ format: currency.format })
+    ? getNumberFormat({ format: currency.numberFormat })
     : getNumberFormat();
 
   // Special handling for sat-comma-dot format
@@ -550,7 +550,7 @@ export function amountToCurrencyNoDecimal(
 ): CurrencyAmount {
   // Use currency-specific format if provided, otherwise use global format
   const formatConfig = currency?.format
-    ? getNumberFormat({ format: currency.format, hideFraction: true })
+    ? getNumberFormat({ format: currency.numberFormat, hideFraction: true })
     : getNumberFormat({
         ...numberFormatConfig,
         hideFraction: true,
@@ -572,14 +572,14 @@ export function formatIntegerAmountWithCurrency(
   currency: Currency,
   hideFraction?: boolean,
 ): CurrencyAmount {
-  const formatter = currency.format
-    ? getNumberFormat({ format: currency.format, hideFraction }).formatter
+  const formatter = currency.numberFormat
+    ? getNumberFormat({ format: currency.numberFormat, hideFraction }).formatter
     : getNumberFormat({ hideFraction }).formatter;
 
   return integerToCurrency(
     integerAmount,
     formatter,
-    currency.decimalDigits,
+    currency.decimalPlaces,
     currency,
   );
 }
@@ -599,8 +599,8 @@ export function getCurrencyFormatter(
   currency: Currency,
   hideFraction?: boolean,
 ): ReturnType<typeof getNumberFormat> {
-  return currency.format
-    ? getNumberFormat({ format: currency.format, hideFraction })
+  return currency.numberFormat
+    ? getNumberFormat({ format: currency.numberFormat, hideFraction })
     : getNumberFormat({ hideFraction });
 }
 
@@ -671,7 +671,7 @@ export function looselyParseAmount(
   amount: string,
   currency?: Currency,
 ) {
-  const decimalDigits = currency?.decimalDigits ?? 2;
+  const decimalDigits = currency?.decimalPlaces ?? 2;
 
   function safeNumber(v: number): null | number {
     if (isNaN(v)) {
@@ -710,7 +710,7 @@ export function looselyParseAmount(
   if (currency?.format) {
     let decimalSeparator: string | null = null;
 
-    switch (currency.format) {
+    switch (currency.numberFormat) {
       case 'apostrophe-dot':
       case 'comma-dot-in':
       case 'comma-dot':

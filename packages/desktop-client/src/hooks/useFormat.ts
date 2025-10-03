@@ -179,7 +179,7 @@ export function useFormat(currency?: Currency): UseFormatResult {
         if (type === 'financial-no-decimals' || hideFractionPref === 'true') {
           displayDecimalPlaces = 0;
         } else {
-          displayDecimalPlaces = activeCurrency.decimalDigits;
+          displayDecimalPlaces = activeCurrency.decimalPlaces;
         }
       }
 
@@ -192,15 +192,15 @@ export function useFormat(currency?: Currency): UseFormatResult {
         value,
         type,
         intlFormatter,
-        activeCurrency.decimalDigits,
+        activeCurrency.decimalPlaces,
         activeCurrency,
       );
 
       let styledValue = formattedString;
-      if (isFinancialType && activeCurrency && activeCurrency.isoCode !== '') {
+      if (isFinancialType && activeCurrency && activeCurrency.code !== '') {
         styledValue = applyCurrencyStyling(
           formattedString,
-          activeCurrency.currencySymbol,
+          activeCurrency.symbol,
         );
       }
 
@@ -222,27 +222,27 @@ export function useFormat(currency?: Currency): UseFormatResult {
   );
 
   const toAmount = useCallback(
-    (value: number) => integerToAmount(value, activeCurrency.decimalDigits),
-    [activeCurrency.decimalDigits],
+    (value: number) => integerToAmount(value, activeCurrency.decimalPlaces),
+    [activeCurrency.decimalPlaces],
   );
 
   const fromAmount = useCallback(
-    (value: number) => amountToInteger(value, activeCurrency.decimalDigits),
-    [activeCurrency.decimalDigits],
+    (value: number) => amountToInteger(value, activeCurrency.decimalPlaces),
+    [activeCurrency.decimalPlaces],
   );
 
   const forEdit = useCallback(
     (value: IntegerAmount) => {
       const amount = toAmount(value);
       const decimalPlaces =
-        hideFractionPref === 'true' ? 0 : activeCurrency.decimalDigits;
+        hideFractionPref === 'true' ? 0 : activeCurrency.decimalPlaces;
 
       // For sat-comma-dot format, use the special formatting
       if (numberFormatConfig.format === 'sat-comma-dot') {
         return integerToCurrency(
           value,
           undefined,
-          activeCurrency.decimalDigits,
+          activeCurrency.decimalPlaces,
           activeCurrency,
         );
       }

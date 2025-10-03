@@ -1,4 +1,5 @@
-import { MonetaryUnit, getCurrency } from '../../shared/currency';
+import { getCurrency } from '../../shared/currencies';
+import { MonetaryUnit } from '../../shared/currency';
 import * as db from '../db';
 import { exchangeRateService } from '../exchange-rate';
 
@@ -21,7 +22,7 @@ export class CurrencyConverter {
   ): Promise<CurrencyConversion | null> {
     const targetCurrency = getCurrency(toCurrency);
 
-    if (amount.currency.isoCode === targetCurrency.isoCode) {
+    if (amount.currency.code === targetCurrency.code) {
       return {
         fromAmount: amount,
         toAmount: amount,
@@ -39,8 +40,8 @@ export class CurrencyConverter {
       source = 'manual';
     } else {
       rate = await exchangeRateService.getRate(
-        amount.currency.isoCode,
-        targetCurrency.isoCode,
+        amount.currency.code,
+        targetCurrency.code,
         date,
       );
       source = 'api';
@@ -124,7 +125,7 @@ export class CurrencyConverter {
 
     // Convert integer to actual amount
     const actualAmount =
-      integerAmount / Math.pow(10, fromCurrencyInfo.decimalDigits);
+      integerAmount / Math.pow(10, fromCurrencyInfo.decimalPlaces);
 
     const result = await this.convertTransactionAmount(
       actualAmount,
@@ -140,7 +141,7 @@ export class CurrencyConverter {
     // Convert back to integer format for target currency
     const toCurrencyInfo = getCurrency(targetCurrency);
     const convertedIntegerAmount = Math.round(
-      result.convertedAmount * Math.pow(10, toCurrencyInfo.decimalDigits),
+      result.convertedAmount * Math.pow(10, toCurrencyInfo.decimalPlaces),
     );
 
     return {
@@ -172,7 +173,7 @@ export class CurrencyConverter {
     const sorted = amounts.sort((a, b) => {
       if (a.isBaseCurrency && !b.isBaseCurrency) return -1;
       if (!a.isBaseCurrency && b.isBaseCurrency) return 1;
-      return a.amount.currency.isoCode.localeCompare(b.amount.currency.isoCode);
+      return a.amount.currency.code.localeCompare(b.amount.currency.code);
     });
 
     const formatted = sorted

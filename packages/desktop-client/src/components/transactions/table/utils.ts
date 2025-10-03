@@ -1,7 +1,7 @@
 import { parseISO, isValid as isDateValid } from 'date-fns';
 
 import { evalArithmetic } from 'loot-core/shared/arithmetic';
-import { getCurrency } from 'loot-core/shared/currency';
+import { getCurrency } from 'loot-core/shared/currencies';
 import { currentDay } from 'loot-core/shared/months';
 import {
   amountToInteger,
@@ -79,8 +79,8 @@ export function serializeTransaction(
     if (currency) {
       try {
         const currencyInfo = getCurrency(currency);
-        if (currencyInfo && typeof currencyInfo.decimalDigits === 'number') {
-          decimalPlaces = currencyInfo.decimalDigits;
+        if (currencyInfo && typeof currencyInfo.decimalPlaces === 'number') {
+          decimalPlaces = currencyInfo.decimalPlaces;
           // Create a formatter with the correct decimal places for this currency
           formatter = getNumberFormat({ decimalPlaces }).formatter;
         }
@@ -144,7 +144,7 @@ export function deserializeTransaction(
       if (currency) {
         try {
           const currencyInfo = getCurrency(currency);
-          decimalPlaces = currencyInfo.decimalDigits;
+          decimalPlaces = currencyInfo.decimalPlaces;
         } catch {
           // Fall back to default if currency lookup fails
         }

@@ -1,10 +1,10 @@
 import { useCallback } from 'react';
 
 import {
-  MonetaryUnit,
   getCurrency,
   getCurrencyList,
-} from 'loot-core/shared/currency';
+} from 'loot-core/shared/currencies';
+import { MonetaryUnit } from 'loot-core/shared/currency';
 import { getNumberFormat, type IntegerAmount } from 'loot-core/shared/util';
 
 import { useMultiCurrency } from './useMultiCurrency';
@@ -136,7 +136,7 @@ export function useMultiCurrencyFormat() {
   const getCurrencySymbol = useCallback((currencyCode: string): string => {
     try {
       const currency = getCurrency(currencyCode);
-      return currency.currencySymbol;
+      return currency.symbol;
     } catch {
       return currencyCode;
     }

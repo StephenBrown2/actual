@@ -29,13 +29,13 @@ export const SimpleAutomation = ({
       <AmountInput
         id="amount-field"
         key="amount-input"
-        value={amountToInteger(template.monthly ?? 0, currency.decimalDigits)}
+        value={amountToInteger(template.monthly ?? 0, currency.decimalPlaces)}
         zeroSign="+"
         onUpdate={(value: number) =>
           dispatch(
             updateTemplate({
               type: 'simple',
-              monthly: integerToAmount(value, currency.decimalDigits),
+              monthly: integerToAmount(value, currency.decimalPlaces),
             }),
           )
         }

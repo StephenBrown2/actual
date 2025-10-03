@@ -206,28 +206,28 @@ describe('utility functions', () => {
     const usd = getCurrency('USD');
     expect(formatIntegerAmountWithCurrency(testIntegerAmount, usd)).toBe('1,234,567.89');
     expect(formatAmountWithCurrency(testAmount, usd)).toBe('1,234,567.89');
-    expect(integerToCurrency(testIntegerAmount, undefined, usd.decimalDigits, usd)).toBe('1,234,567.89');
+    expect(integerToCurrency(testIntegerAmount, undefined, usd.decimalPlaces, usd)).toBe('1,234,567.89');
     expect(amountToCurrency(testAmount, usd)).toBe('1,234,567.89');
 
     // Test BRL (dot-comma format)
     const brl = getCurrency('BRL');
     expect(formatIntegerAmountWithCurrency(testIntegerAmount, brl)).toBe('1.234.567,89');
     expect(formatAmountWithCurrency(testAmount, brl)).toBe('1.234.567,89');
-    expect(integerToCurrency(testIntegerAmount, undefined, brl.decimalDigits, brl)).toBe('1.234.567,89');
+    expect(integerToCurrency(testIntegerAmount, undefined, brl.decimalPlaces, brl)).toBe('1.234.567,89');
     expect(amountToCurrency(testAmount, brl)).toBe('1.234.567,89');
 
     // Test INR (comma-dot-in format - Indian number system)
     const inr = getCurrency('INR');
     expect(formatIntegerAmountWithCurrency(testIntegerAmount, inr)).toBe('12,34,567.89');
     expect(formatAmountWithCurrency(testAmount, inr)).toBe('12,34,567.89');
-    expect(integerToCurrency(testIntegerAmount, undefined, inr.decimalDigits, inr)).toBe('12,34,567.89');
+    expect(integerToCurrency(testIntegerAmount, undefined, inr.decimalPlaces, inr)).toBe('12,34,567.89');
     expect(amountToCurrency(testAmount, inr)).toBe('12,34,567.89');
 
     // Test CHF (apostrophe-dot format)
     const chf = getCurrency('CHF');
     expect(formatIntegerAmountWithCurrency(testIntegerAmount, chf)).toBe("1'234'567.89");
     expect(formatAmountWithCurrency(testAmount, chf)).toBe("1'234'567.89");
-    expect(integerToCurrency(testIntegerAmount, undefined, chf.decimalDigits, chf)).toBe("1'234'567.89");
+    expect(integerToCurrency(testIntegerAmount, undefined, chf.decimalPlaces, chf)).toBe("1'234'567.89");
     expect(amountToCurrency(testAmount, chf)).toBe("1'234'567.89");
 
     // Test BTC (sat-comma-dot format)
@@ -239,7 +239,7 @@ describe('utility functions', () => {
     // Should format with NBSP spacing after second decimal - using \xa0 for NBSP
     expect(formatIntegerAmountWithCurrency(btcIntegerAmount, btc)).toBe('0.12\xa0345\xa0678');
     expect(formatAmountWithCurrency(btcAmount, btc)).toBe('0.12\xa0345\xa0678');
-    expect(integerToCurrency(btcIntegerAmount, undefined, btc.decimalDigits, btc)).toBe('0.12\xa0345\xa0678');
+    expect(integerToCurrency(btcIntegerAmount, undefined, btc.decimalPlaces, btc)).toBe('0.12\xa0345\xa0678');
     expect(amountToCurrency(btcAmount, btc)).toBe('0.12\xa0345\xa0678');
 
     // Test BTC with hideFraction=true (should show satoshis)

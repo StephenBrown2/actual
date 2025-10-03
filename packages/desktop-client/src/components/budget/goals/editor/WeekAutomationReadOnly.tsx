@@ -19,7 +19,7 @@ export const WeekAutomationReadOnly = ({
       Budget{' '}
       {{
         amount: format(
-          amountToInteger(template.amount, format.currency.decimalDigits),
+          amountToInteger(template.amount, format.currency.decimalPlaces),
           'financial',
         ),
       }}{' '}

@@ -300,7 +300,7 @@ export function ImportTransactionsModal({
         previewTransactions.push({
           ...finalTransaction,
           date,
-          amount: amountToInteger(amount, accountCurrency.decimalDigits),
+          amount: amountToInteger(amount, accountCurrency.decimalPlaces),
           cleared: clearOnImport,
         });
       }
@@ -665,7 +665,7 @@ export function ImportTransactionsModal({
       finalTransactions.push({
         ...finalTransaction,
         date,
-        amount: amountToInteger(amount, accountCurrency.decimalDigits),
+        amount: amountToInteger(amount, accountCurrency.decimalPlaces),
         cleared: clearOnImport,
         notes: importNotes ? finalTransaction.notes : null,
       });

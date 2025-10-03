@@ -150,20 +150,20 @@ export function CurrencySettings() {
     .filter(currency => {
       // Hide "None" option when multi-currency is enabled
       // since all accounts should have specific currencies
-      if (enableMultiCurrency === 'true' && currency.isoCode === '') {
+      if (enableMultiCurrency === 'true' && currency.code === '') {
         return false;
       }
       return true;
     })
     .map(currency => {
       const translatedName =
-        currencyTranslations.get(currency.isoCode) ?? currency.currencyName;
-      if (currency.isoCode === '') {
-        return [currency.isoCode, translatedName];
+        currencyTranslations.get(currency.code) ?? currency.name;
+      if (currency.code === '') {
+        return [currency.code, translatedName];
       }
       return [
-        currency.isoCode,
-        `${currency.isoCode} - ${translatedName} (${currency.currencySymbol})`,
+        currency.code,
+        `${currency.code} - ${translatedName} (${currency.symbol})`,
       ];
     });
 
@@ -175,16 +175,16 @@ export function CurrencySettings() {
   const effectiveSelectedCurrencyCode = useMemo(() => {
     if (enableMultiCurrency === 'true' && selectedCurrencyCode === '') {
       // Auto-switch to USD when multi-currency is enabled and None was selected
-      const usdAvailable = currencies.some(c => c.isoCode === 'USD');
+      const usdAvailable = currencies.some(c => c.code === 'USD');
       if (usdAvailable) {
         setDefaultCurrencyCodePref('USD');
         return 'USD';
       }
       // Fallback to first non-empty currency if USD not available
-      const firstCurrency = currencies.find(c => c.isoCode !== '');
+      const firstCurrency = currencies.find(c => c.code !== '');
       if (firstCurrency) {
-        setDefaultCurrencyCodePref(firstCurrency.isoCode);
-        return firstCurrency.isoCode;
+        setDefaultCurrencyCodePref(firstCurrency.code);
+        return firstCurrency.code;
       }
     }
     return selectedCurrencyCode;
@@ -192,7 +192,7 @@ export function CurrencySettings() {
 
   const symbolPositionOptions = useMemo(() => {
     const selectedCurrency = getCurrency(selectedCurrencyCode);
-    const symbol = selectedCurrency.currencySymbol || '$';
+    const symbol = selectedCurrency.symbol || '$';
     const space = spaceEnabled === 'true' ? ' ' : '';
 
     return [
