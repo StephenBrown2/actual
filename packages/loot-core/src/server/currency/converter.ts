@@ -1,7 +1,7 @@
 import { MonetaryUnit, getCurrency } from '../../shared/currency';
 import * as db from '../db';
+import { exchangeRateService } from '../exchange-rate';
 
-import { exchangeRateService } from './exchange-rates';
 import { getDefaultCurrency } from './prefs';
 
 export interface CurrencyConversion {

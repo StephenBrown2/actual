@@ -22,6 +22,10 @@ import { app as dashboardApp } from './dashboard/app';
 import * as db from './db';
 import * as encryption from './encryption';
 import { app as encryptionApp } from './encryption/app';
+import {
+  exchangeRateService,
+  initializeExchangeRateServices,
+} from './exchange-rate';
 import { app as filtersApp } from './filters/app';
 import { app } from './main-app';
 import { mutator, runHandler } from './mutators';
@@ -125,8 +129,7 @@ handlers['app-focused'] = async function () {
 };
 
 handlers['get-openexchangerates-usage'] = async function () {
-  const { getOpenExchangeRatesUsage } = await import('./currency');
-  return getOpenExchangeRatesUsage();
+  return exchangeRateService.getOpenExchangeRatesUsage();
 };
 
 handlers = installAPI(handlers) as Handlers;
@@ -220,12 +223,11 @@ export async function initApp(isDev, socketName) {
 
   connection.init(socketName, app.handlers);
 
-  // Initialize currency services for exchange rate updates
+  // Initialize exchange rate services for currency exchange rate updates
   try {
-    const { initializeCurrencyServices } = await import('./currency');
-    await initializeCurrencyServices();
+    await initializeExchangeRateServices();
   } catch (error) {
-    console.error('Failed to initialize currency services:', error);
+    logger.error('Failed to initialize exchange rate services:', error);
   }
 
   // Allow running DB queries locally

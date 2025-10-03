@@ -108,9 +108,9 @@ export function CurrencySettings() {
         }
 
         try {
-          const usage = await send('get-openexchangerates-usage');
-          if (usage) {
-            setUsageData(usage);
+          const result = await send('get-openexchangerates-usage');
+          if (result) {
+            setUsageData(result);
             setUsageWarning(null);
             setUsageError(null);
           } else {
@@ -192,7 +192,7 @@ export function CurrencySettings() {
 
   const symbolPositionOptions = useMemo(() => {
     const selectedCurrency = getCurrency(selectedCurrencyCode);
-    const symbol = selectedCurrency.symbol || '$';
+    const symbol = selectedCurrency.currencySymbol || '$';
     const space = spaceEnabled === 'true' ? ' ' : '';
 
     return [
