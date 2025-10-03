@@ -124,6 +124,11 @@ handlers['app-focused'] = async function () {
   }
 };
 
+handlers['get-openexchangerates-usage'] = async function () {
+  const { getOpenExchangeRatesUsage } = await import('./currency');
+  return getOpenExchangeRatesUsage();
+};
+
 handlers = installAPI(handlers) as Handlers;
 
 injectAPI.override((name, args) => runHandler(app.handlers[name], args));

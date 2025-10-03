@@ -57,21 +57,12 @@ export async function shouldDisplayCurrencySymbol(): Promise<boolean> {
 }
 
 /**
- * Gets the ExchangeRate-API.com API key if configured.
- * Returns undefined if no API key is set.
+ * Gets the OpenExchangeRates App ID if configured.
+ * Returns undefined if no App ID is set.
  */
-export async function getExchangeRateApiKey(): Promise<string | undefined> {
+export async function getOpenExchangeRatesAppId(): Promise<string | undefined> {
   const prefs = await getSyncedPrefs();
-  return prefs.exchangeRateApiKey;
-}
-
-/**
- * Gets the CoinGecko API key if configured.
- * Returns undefined if no API key is set.
- */
-export async function getCoinGeckoApiKey(): Promise<string | undefined> {
-  const prefs = await getSyncedPrefs();
-  return prefs.coinGeckoApiKey;
+  return prefs.openExchangeRatesAppId;
 }
 
 /**
