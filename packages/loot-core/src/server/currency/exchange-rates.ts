@@ -1,8 +1,9 @@
+import { logger } from '../../platform/server/log';
 import { cryptoCurrencies } from '../../shared/currency';
 import { ExchangeRateEntity } from '../../types/models/currency';
 import * as db from '../db';
 
-import { getExchangeRateApiKey, getCoinGeckoApiKey, getMempoolSpaceBaseUrl } from './prefs';
+import { getOpenExchangeRatesAppId, getMempoolSpaceBaseUrl } from './prefs';
 
 export interface ExchangeRateProvider {
   name: string;
@@ -27,89 +28,211 @@ export interface ExchangeRateData {
   timestamp?: string; // Optional provider-specific timestamp
 }
 
-// ExchangeRate-API v6 response interfaces
-interface ExchangeRateApiV6Response {
-  result: 'success' | 'error';
-  documentation?: string;
-  terms_of_use?: string;
-  time_last_update_unix?: number;
-  time_last_update_utc?: string;
-  time_next_update_unix?: number;
-  time_next_update_utc?: string;
-  base_code?: string;
-  conversion_rates?: Record<string, number>;
-  'error-type'?: string;
+// OpenExchangeRates API response interfaces
+interface OpenExchangeRatesResponse {
+  disclaimer?: string;
+  license?: string;
+  timestamp: number;
+  base: string;
+  rates: Record<string, number>;
 }
 
-// ExchangeRate-API v6 historical response interfaces
-interface ExchangeRateApiV6HistoricalResponse {
-  result: 'success' | 'error';
-  documentation?: string;
-  terms_of_use?: string;
-  year?: number;
-  month?: number;
-  day?: number;
-  base_code?: string;
-  conversion_rates?: Record<string, number>;
-  'error-type'?: string;
+// OpenExchangeRates error response interface
+interface OpenExchangeRatesErrorResponse {
+  error: true;
+  status: number;
+  message: string;
+  description: string;
 }
 
-// CoinGecko API response interfaces
-interface CoinGeckoCoin {
-  id: string;
-  symbol: string;
-  name: string;
-  platforms?: Record<string, string>;
-}
-
-interface CoinGeckoPriceResponse {
-  [coinId: string]: {
-    [currency: string]: number;
+// OpenExchangeRates usage/plan response interface
+interface OpenExchangeRatesUsageResponse {
+  status: number;
+  data: {
+    app_id: string;
+    status: string;
+    plan: {
+      name: string;
+      quota: string;
+      update_frequency: string;
+      features: {
+        base: boolean;
+        symbols: boolean;
+        experimental: boolean;
+        'time-series': boolean;
+        convert: boolean;
+        'bid-ask': boolean;
+        ohlc: boolean;
+        spot: boolean;
+      };
+    };
+    usage: {
+      requests: number;
+      requests_quota: number;
+      requests_remaining: number;
+      days_elapsed: number;
+      days_remaining: number;
+      daily_average: number;
+    };
   };
 }
 
-// ExchangeRate-API.com provider - requires API key (v4 API deprecated)
-// Uses v6 API with API key, supports historical rates
-// API key is required for all requests
-class ExchangeRateApiProvider implements ExchangeRateProvider {
-  name = 'exchangerate-api';
-  supportsHistory = true; // Supports history with API key
+// OpenExchangeRates provider - requires App ID
+// Supports both current and historical rates
+class OpenExchangeRatesProvider implements ExchangeRateProvider {
+  name = 'openexchangerates';
+  supportsHistory = true;
 
-  private baseUrl = 'https://v6.exchangerate-api.com/v6';
-  private apiKey?: string;
+  private baseUrl = 'https://openexchangerates.org/api';
+  private appId?: string;
+  private planFeatures?: {
+    base: boolean;
+  };
+  private usageData?: {
+    planName: string;
+    quota: string;
+    requests: number;
+    requestsQuota: number;
+    requestsRemaining: number;
+    daysRemaining: number;
+    dailyAverage: number;
+  };
 
   /**
-   * @param apiKey API key for ExchangeRate-API.com (required)
+   * @param appId App ID for OpenExchangeRates (required)
    */
-  constructor(apiKey?: string) {
-    this.apiKey = apiKey;
+  constructor(appId?: string) {
+    this.appId = appId;
+  }
+
+  /**
+   * Fetches the user's plan features and usage data.
+   * This does not count against the API quota, so it's called after each API request.
+   * Note: All plans (including free) support the 'symbols' parameter.
+   * Only paid plans support custom 'base' currency.
+   */
+  private async fetchPlanFeatures(): Promise<void> {
+    if (!this.appId) {
+      this.usageData = undefined;
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${this.baseUrl}/usage.json?app_id=${this.appId}`,
+      );
+      const data = (await response.json()) as
+        | OpenExchangeRatesUsageResponse
+        | OpenExchangeRatesErrorResponse;
+
+      // Check if it's an error response
+      if ('error' in data && data.error) {
+        logger.error(
+          'Failed to fetch OpenExchangeRates plan features:',
+          data.message,
+        );
+        // Clear cached data on error (invalid App ID)
+        this.planFeatures = {
+          base: false,
+        };
+        this.usageData = undefined;
+        return;
+      }
+
+      const successData = data as OpenExchangeRatesUsageResponse;
+      if (successData.status === 200 && successData.data?.plan?.features) {
+        this.planFeatures = {
+          base: successData.data.plan.features.base,
+        };
+
+        // Store usage data for display in UI
+        this.usageData = {
+          planName: successData.data.plan.name,
+          quota: successData.data.plan.quota,
+          requests: successData.data.usage.requests,
+          requestsQuota: successData.data.usage.requests_quota,
+          requestsRemaining: successData.data.usage.requests_remaining,
+          daysRemaining: successData.data.usage.days_remaining,
+          dailyAverage: successData.data.usage.daily_average,
+        };
+      } else {
+        // Default to free plan features if we can't fetch
+        this.planFeatures = {
+          base: false,
+        };
+        this.usageData = undefined;
+      }
+    } catch (error) {
+      logger.error('Failed to fetch OpenExchangeRates plan features:', error);
+      // Default to free plan features on error and clear usage data
+      this.planFeatures = {
+        base: false,
+      };
+      this.usageData = undefined;
+    }
+  }
+
+  /**
+   * Gets the current usage data for display in UI
+   * Fetches fresh data from the API to ensure accuracy
+   */
+  async getUsageData(): Promise<typeof this.usageData> {
+    // Fetch fresh plan features and usage data
+    await this.fetchPlanFeatures();
+    return this.usageData;
   }
 
   async fetchRates(
     baseCurrency: string,
     targetCurrencies: string[],
   ): Promise<ExchangeRateData[]> {
-    if (!this.apiKey) {
+    if (!this.appId) {
       return [];
     }
 
+    // Ensure we know the plan features
+    await this.fetchPlanFeatures();
+
     try {
-      // Use v6 API with API key
-      const url = `${this.baseUrl}/${this.apiKey}/latest/${baseCurrency}`;
+      // Build URL with app_id and conditional parameters based on plan features
+      let url = `${this.baseUrl}/latest.json?app_id=${this.appId}`;
+
+      // Only include base parameter if the plan supports it
+      if (this.planFeatures?.base && baseCurrency !== 'USD') {
+        url += `&base=${baseCurrency}`;
+      }
+
+      // All plans support symbols parameter, so include it when we have target currencies
+      if (targetCurrencies.length > 0) {
+        const symbols = targetCurrencies.join(',');
+        url += `&symbols=${symbols}`;
+      }
+
       const response = await fetch(url);
-      const data = (await response.json()) as ExchangeRateApiV6Response;
+      const data = await response.json();
 
-      // Handle API errors
-      if (data.result === 'error') {
-        throw new Error(`ExchangeRate-API error: ${data['error-type']}`);
+      // Check for API errors
+      if (data.error) {
+        const errorData = data as OpenExchangeRatesErrorResponse;
+        logger.error(
+          `OpenExchangeRates API error: ${errorData.message} - ${errorData.description}`,
+        );
+        return [];
       }
 
-      if (!data.conversion_rates) {
-        throw new Error('Invalid response from ExchangeRate-API v6');
-      }
+      const ratesData = data as OpenExchangeRatesResponse;
 
-      const today = new Date().toISOString().split('T')[0];
+      // Convert timestamp to date string
+      const rateDate = new Date(ratesData.timestamp * 1000)
+        .toISOString()
+        .split('T')[0];
+      const timestampISO = new Date(ratesData.timestamp * 1000).toISOString();
+
       const results: ExchangeRateData[] = [];
+
+      // If we're on a free plan and requested a non-USD base, we need to convert rates
+      const actualBase = ratesData.base;
+      const needsConversion = actualBase !== baseCurrency;
 
       for (const targetCurrency of targetCurrencies) {
         if (targetCurrency === baseCurrency) {
@@ -117,23 +240,45 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
             from_currency: baseCurrency,
             to_currency: targetCurrency,
             rate: 1.0,
-            date: today,
+            date: rateDate,
             source: this.name,
+            timestamp: timestampISO,
           });
-        } else if (data.conversion_rates[targetCurrency]) {
+        } else if (needsConversion) {
+          // Convert from USD base to requested base
+          // Formula: rate(base -> target) = rate(USD -> target) / rate(USD -> base)
+          const usdToTarget = ratesData.rates[targetCurrency];
+          const usdToBase = ratesData.rates[baseCurrency];
+
+          if (usdToTarget && usdToBase) {
+            results.push({
+              from_currency: baseCurrency,
+              to_currency: targetCurrency,
+              rate: usdToTarget / usdToBase,
+              date: rateDate,
+              source: this.name,
+              timestamp: timestampISO,
+            });
+          }
+        } else if (ratesData.rates[targetCurrency]) {
+          // Direct rate available
           results.push({
             from_currency: baseCurrency,
             to_currency: targetCurrency,
-            rate: data.conversion_rates[targetCurrency],
-            date: today,
+            rate: ratesData.rates[targetCurrency],
+            date: rateDate,
             source: this.name,
+            timestamp: timestampISO,
           });
         }
       }
 
+      // Refresh usage data after successful API call (doesn't count against quota)
+      await this.fetchPlanFeatures();
+
       return results;
     } catch (error) {
-      console.error('Failed to fetch rates from ExchangeRate-API:', error);
+      logger.error('Failed to fetch rates from OpenExchangeRates:', error);
       return [];
     }
   }
@@ -143,175 +288,71 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
     to: string,
     date: string,
   ): Promise<number | null> {
-    if (!this.apiKey) {
-      console.warn('Historical rates require an API key for ExchangeRate-API');
+    if (!this.appId) {
+      logger.warn('Historical rates require an App ID for OpenExchangeRates');
       return null;
     }
 
+    // Ensure we know the plan features
+    await this.fetchPlanFeatures();
+
     try {
-      // Parse date (expected format: YYYY-MM-DD)
-      const [year, month, day] = date.split('-');
+      // Build historical URL with conditional parameters
+      let url = `${this.baseUrl}/historical/${date}.json?app_id=${this.appId}`;
 
-      // v6 API expects month/day without leading zeros
-      const monthNum = parseInt(month, 10);
-      const dayNum = parseInt(day, 10);
-
-      const url = `${this.baseUrl}/${this.apiKey}/history/${from}/${year}/${monthNum}/${dayNum}`;
-      const response = await fetch(url);
-      const data =
-        (await response.json()) as ExchangeRateApiV6HistoricalResponse;
-
-      // Handle API errors
-      if (data.result === 'error') {
-        if (data['error-type'] === 'no-data-available') {
-          console.warn(`No historical data available for ${date}`);
-          return null;
-        }
-        throw new Error(`ExchangeRate-API error: ${data['error-type']}`);
+      // Only include base parameter if the plan supports it
+      if (this.planFeatures?.base && from !== 'USD') {
+        url += `&base=${from}`;
       }
 
-      if (!data.conversion_rates || !data.conversion_rates[to]) {
-        console.warn(`No rate available for ${from} -> ${to} on ${date}`);
+      // All plans support symbols parameter
+      url += `&symbols=${to}`;
+
+      const response = await fetch(url);
+      const data = await response.json();
+
+      // Check for API errors
+      if (data.error) {
+        const errorData = data as OpenExchangeRatesErrorResponse;
+        logger.warn(
+          `OpenExchangeRates API error for ${date}: ${errorData.message}`,
+        );
         return null;
       }
 
-      return data.conversion_rates[to];
+      const ratesData = data as OpenExchangeRatesResponse;
+
+      // If we're on a free plan and requested a non-USD base, we need to convert
+      const actualBase = ratesData.base;
+      const needsConversion = actualBase !== from;
+
+      if (needsConversion) {
+        // Convert from USD base to requested base
+        // Formula: rate(from -> to) = rate(USD -> to) / rate(USD -> from)
+        const usdToTarget = ratesData.rates[to];
+        const usdToFrom = ratesData.rates[from];
+
+        if (usdToTarget && usdToFrom) {
+          // Refresh usage data after successful API call (doesn't count against quota)
+          await this.fetchPlanFeatures();
+          return usdToTarget / usdToFrom;
+        }
+      } else if (ratesData.rates[to]) {
+        // Direct rate available
+        // Refresh usage data after successful API call (doesn't count against quota)
+        await this.fetchPlanFeatures();
+        return ratesData.rates[to];
+      }
+
+      logger.warn(`No rate available for ${from} -> ${to} on ${date}`);
+      return null;
     } catch (error) {
-      console.error(
+      logger.error(
         `Failed to fetch historical rate ${from} -> ${to} for ${date}:`,
         error,
       );
       return null;
     }
-  }
-}
-
-// CoinGecko API for crypto rates - requires API key
-class CoinGeckoProvider implements ExchangeRateProvider {
-  name = 'coingecko';
-  supportsHistory = true;
-
-  private baseUrl = 'https://api.coingecko.com/api/v3';
-  private apiKey?: string;
-
-  // Map currency codes to CoinGecko IDs
-  private cryptoIdMap: Record<string, string> = {
-    BTC: 'bitcoin',
-    ETH: 'ethereum',
-    LTC: 'litecoin',
-    BCH: 'bitcoin-cash',
-    XRP: 'ripple',
-    ADA: 'cardano',
-    DOT: 'polkadot',
-  };
-
-  /**
-   * @param apiKey API key for CoinGecko API (required for Demo plan)
-   */
-  constructor(apiKey?: string) {
-    this.apiKey = apiKey;
-  }
-
-  private getHeaders(): HeadersInit {
-    const headers: HeadersInit = {
-      accept: 'application/json',
-    };
-
-    if (this.apiKey) {
-      headers['x-cg-demo-api-key'] = this.apiKey;
-    }
-
-    return headers;
-  }
-
-  /**
-   * Optionally update the crypto ID mapping by fetching the full coins list from CoinGecko
-   * This can be called to support additional cryptocurrencies beyond the hardcoded ones
-   */
-  async updateCryptoIdMapping(): Promise<void> {
-    if (!this.apiKey) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`${this.baseUrl}/coins/list`, {
-        headers: this.getHeaders(),
-      });
-      const coins = (await response.json()) as CoinGeckoCoin[];
-
-      // Update mapping for known crypto currencies
-      for (const coin of coins) {
-        const upperSymbol = coin.symbol.toUpperCase();
-        if (cryptoCurrencies.some(c => c.isoCode === upperSymbol)) {
-          this.cryptoIdMap[upperSymbol] = coin.id;
-        }
-      }
-    } catch (error) {
-      console.error('Failed to fetch CoinGecko coins list:', error);
-    }
-  }
-
-  async fetchRates(
-    baseCurrency: string,
-    targetCurrencies: string[],
-  ): Promise<ExchangeRateData[]> {
-    if (!this.apiKey) {
-      return [];
-    }
-
-    const cryptoTargets = targetCurrencies.filter(curr =>
-      cryptoCurrencies.some(c => c.isoCode === curr),
-    );
-
-    if (cryptoTargets.length === 0) {
-      return [];
-    }
-
-    try {
-      const ids = cryptoTargets
-        .map(curr => this.cryptoIdMap[curr])
-        .filter(Boolean)
-        .join(',');
-
-      const vsCurrency = baseCurrency.toLowerCase();
-      const response = await fetch(
-        `${this.baseUrl}/simple/price?ids=${ids}&vs_currencies=${vsCurrency}`,
-        {
-          headers: this.getHeaders(),
-        },
-      );
-      const data = (await response.json()) as CoinGeckoPriceResponse;
-
-      const today = new Date().toISOString().split('T')[0];
-      const results: ExchangeRateData[] = [];
-
-      for (const targetCurrency of cryptoTargets) {
-        const coinId = this.cryptoIdMap[targetCurrency];
-        if (coinId && data[coinId] && data[coinId][vsCurrency]) {
-          results.push({
-            from_currency: baseCurrency,
-            to_currency: targetCurrency,
-            rate: data[coinId][vsCurrency],
-            date: today,
-            source: this.name,
-          });
-        }
-      }
-
-      return results;
-    } catch (error) {
-      console.error('Failed to fetch crypto rates from CoinGecko:', error);
-      return [];
-    }
-  }
-
-  async fetchHistoricalRate(
-    _from: string,
-    _to: string,
-    _date: string,
-  ): Promise<number | null> {
-    // For historical crypto rates - implement if needed
-    return null;
   }
 }
 
@@ -393,7 +434,7 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
 
       return results;
     } catch (error) {
-      console.error('Failed to fetch rates from mempool.space:', error);
+      logger.error('Failed to fetch rates from mempool.space:', error);
       return [];
     }
   }
@@ -491,7 +532,7 @@ class MempoolSpaceProvider implements ExchangeRateProvider {
 
       return null;
     } catch (error) {
-      console.error(
+      logger.error(
         `Failed to fetch historical rate ${from} -> ${to} for ${date} from mempool.space:`,
         error,
       );
@@ -506,35 +547,26 @@ class ExchangeRateService {
 
   async initializeProviders(): Promise<void> {
     try {
-      const exchangeRateApiKey = await getExchangeRateApiKey();
-      const coinGeckoApiKey = await getCoinGeckoApiKey();
+      const openExchangeRatesAppId = await getOpenExchangeRatesAppId();
 
       this.providers = [
-        new ExchangeRateApiProvider(exchangeRateApiKey), // Requires API key (v4 API deprecated)
-        new CoinGeckoProvider(coinGeckoApiKey), // Requires API key for crypto rates
-        new MempoolSpaceProvider(), // Alternative for Bitcoin (no key required)
+        new OpenExchangeRatesProvider(openExchangeRatesAppId), // Primary provider for fiat and crypto rates
+        new MempoolSpaceProvider(), // Fallback for Bitcoin and cross-currency rates (no key required)
       ];
 
-      if (!exchangeRateApiKey) {
-        console.warn(
-          'No ExchangeRate-API key configured. Traditional currency exchange rates will not be available. ' +
-            'Please set the exchangeRateApiKey preference to enable fiat currency exchange rates.',
-        );
-      }
-
-      if (!coinGeckoApiKey) {
-        console.warn(
-          'No CoinGecko API key configured. Cryptocurrency exchange rates from CoinGecko will not be available. ' +
-            'Please set the coinGeckoApiKey preference to enable crypto currency exchange rates.',
+      if (!openExchangeRatesAppId) {
+        logger.warn(
+          'No OpenExchangeRates App ID configured. Exchange rates will be limited to mempool.space data. ' +
+            'Please set the openExchangeRatesAppId preference to enable full exchange rate support. ' +
+            'Sign up for a free account at https://openexchangerates.org/signup',
         );
       }
     } catch (error) {
-      console.error('Failed to initialize exchange rate providers:', error);
+      logger.error('Failed to initialize exchange rate providers:', error);
       // Fallback to default providers without API keys
       this.providers = [
-        new ExchangeRateApiProvider(), // Will warn about missing API key
-        new CoinGeckoProvider(), // Will warn about missing API key
-        new MempoolSpaceProvider(),
+        new OpenExchangeRatesProvider(), // Will return empty results without App ID
+        new MempoolSpaceProvider(), // Free fallback
       ];
     }
   }
@@ -561,7 +593,7 @@ class ExchangeRateService {
           });
         }
       } catch (error) {
-        console.error(`Failed to fetch rates from ${provider.name}:`, error);
+        logger.error(`Failed to fetch rates from ${provider.name}:`, error);
       }
     }
   }
@@ -599,7 +631,7 @@ class ExchangeRateService {
       this.periodicUpdatesStarted = true;
       // Start updates in the background without waiting
       this.startPeriodicUpdate().catch(error => {
-        console.error('Failed to start periodic rate updates:', error);
+        logger.error('Failed to start periodic rate updates:', error);
         this.periodicUpdatesStarted = false; // Reset flag on failure
       });
     }
@@ -717,7 +749,7 @@ class ExchangeRateService {
       const nextUpdateDelay = this.getNextUpdateDelay();
       setTimeout(() => this.startPeriodicUpdate(), nextUpdateDelay);
     } catch (error) {
-      console.error('Error in periodic update:', error);
+      logger.error('Error in periodic update:', error);
       // Wait longer before retrying on error
       setTimeout(() => this.startPeriodicUpdate(), 300000); // Wait 5 minutes
     }
@@ -746,6 +778,23 @@ class ExchangeRateService {
       source: 'manual',
       timestamp,
     });
+  }
+
+  /**
+   * Gets the OpenExchangeRates usage data for display in UI
+   * Fetches fresh data from the API with the current App ID
+   */
+  async getOpenExchangeRatesUsage(): Promise<
+    ReturnType<OpenExchangeRatesProvider['getUsageData']>
+  > {
+    // Always fetch fresh App ID from prefs to ensure we're using the latest value
+    const currentAppId = await getOpenExchangeRatesAppId();
+
+    // Create a temporary provider instance with the current App ID
+    const tempProvider = new OpenExchangeRatesProvider(currentAppId);
+
+    // Fetch and return usage data
+    return await tempProvider.getUsageData();
   }
 }
 
