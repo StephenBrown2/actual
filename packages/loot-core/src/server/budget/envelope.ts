@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { logger } from '../../platform/server/log';
 import { getCurrency } from '../../shared/currencies';
 import * as monthUtils from '../../shared/months';
 import { safeNumber } from '../../shared/util';
@@ -632,7 +633,7 @@ export async function handleAccountChange(months, oldValue, newValue) {
 
     // For account deletion, we need to do a full update to clean up unused currencies
     if (oldValue && newValue.tombstone === 1) {
-      console.log(
+      logger.log(
         'DEBUG: Account deleted, doing full update to clean up currencies',
       );
 
@@ -662,7 +663,7 @@ export async function handleAccountChange(months, oldValue, newValue) {
         // Update currency amounts for all affected categories
         const updatePromises = affectedCategories.map(row =>
           updateCurrencyAmounts(row.category, sheetName, month).catch(error => {
-            console.error(
+            logger.error(
               `Failed to update currency amounts for category ${row.category} after account deletion:`,
               error,
             );
@@ -728,7 +729,7 @@ export async function handleAccountChange(months, oldValue, newValue) {
         // Update currency amounts for all affected categories
         const updatePromises = affectedCategories.map(row =>
           updateCurrencyAmounts(row.category, sheetName, month).catch(error => {
-            console.error(
+            logger.error(
               `Failed to update currency amounts for category ${row.category} after account change:`,
               error,
             );
@@ -756,7 +757,7 @@ export async function handleAccountChange(months, oldValue, newValue) {
       sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
     }
   } else {
-    console.log(
+    logger.log(
       'DEBUG: Account change does not affect budget, skipping update',
       { oldValue, newValue },
     );
@@ -812,7 +813,7 @@ export function handleTransactionChange(months, transaction, changedFields) {
     // We need to make this synchronous to ensure proper ordering
     const updatePromises = Array.from(categoriesToUpdate).map(categoryId =>
       updateCurrencyAmounts(categoryId, sheetName, month).catch(error => {
-        console.error(
+        logger.error(
           `Failed to update currency amounts for category ${categoryId}:`,
           error,
         );
@@ -839,7 +840,7 @@ export function handleTransactionChange(months, transaction, changedFields) {
         sheet.get().recompute(resolveName(sheetName, 'buffered-selected'));
       })
       .catch(error => {
-        console.error(
+        logger.error(
           'Failed to update envelope multi-currency fields:',
           error,
         );
@@ -966,11 +967,11 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
 
   const currencyAmounts: Record<string, number> = {};
 
-  console.log(
+  logger.log(
     'DEBUG: updateAvailableFundsByCurrency - Starting calculation for',
     sheetName,
   );
-  console.log(
+  logger.log(
     'DEBUG: Income categories found:',
     categories.filter(cat => cat.is_income && !cat.tombstone).length,
   );
@@ -1000,7 +1001,7 @@ export function updateAvailableFundsByCurrency(sheetName, categories) {
             }
           });
         } catch (e) {
-          console.warn(
+          logger.warn(
             `Failed to parse sum-amount-by-currency for category ${cat.id}:`,
             e,
           );
