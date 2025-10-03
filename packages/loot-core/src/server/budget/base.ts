@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { logger } from '../../platform/server/log';
 import * as monthUtils from '../../shared/months';
 import { q } from '../../shared/query';
 import { getChangedValues } from '../../shared/util';
@@ -189,17 +190,17 @@ export async function ensureCurrencySpecificFields(
 ) {
   // Validate required parameters
   if (!sheetName) {
-    console.error('sheetName is required but was undefined');
+    logger.error('sheetName is required but was undefined');
     return;
   }
 
   if (!categoryId) {
-    console.error('categoryId is required but was undefined');
+    logger.error('categoryId is required but was undefined');
     return;
   }
 
   if (!Array.isArray(currencies)) {
-    console.error(
+    logger.error(
       'currencies must be an array but was:',
       typeof currencies,
       currencies,
@@ -348,7 +349,7 @@ function handleTransactionChange(transaction, changedFields) {
     // Also update the currency amounts for multi-currency support
     updateCurrencyAmounts(transaction.category, sheetName, month).catch(
       error => {
-        console.error('Failed to update currency amounts:', error);
+        logger.error('Failed to update currency amounts:', error);
       },
     );
 

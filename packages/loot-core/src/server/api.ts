@@ -708,7 +708,7 @@ handlers['api/onbudget-accounts-balance'] = async function () {
     }
   }
 
-  console.log('DEBUG: onbudget-accounts-balance total:', totalInBaseCurrency);
+  logger.log('DEBUG: onbudget-accounts-balance total:', totalInBaseCurrency);
   return totalInBaseCurrency;
 };
 
@@ -1336,12 +1336,12 @@ handlers['api/multi-currency-ensure-fields'] = async function ({
     categoryIds,
     currencies,
   );
-  console.log('ensureCurrencySpecificFields completed:', result);
+  logger.log('ensureCurrencySpecificFields completed:', result);
   return { success: true };
 };
 
 handlers['api/multi-currency-get-on-budget-currencies'] = async function () {
-  console.log('API: multi-currency-get-on-budget-currencies called');
+  logger.log('API: multi-currency-get-on-budget-currencies called');
   checkFileOpen();
   const { getOnBudgetAccountCurrencies } = await import('./budget/envelope');
   const result = await getOnBudgetAccountCurrencies();
