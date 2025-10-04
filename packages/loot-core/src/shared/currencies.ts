@@ -31,6 +31,8 @@ export const currencies: Currency[] = [
   { code: 'CHF', name: 'Swiss Franc', symbol: 'Fr.', decimalPlaces: 2, numberFormat: 'apostrophe-dot', symbolFirst: true },
   // China (zh-CN): Uses comma for thousands, dot for decimals, symbol before amount
   { code: 'CNY', name: 'Yuan Renminbi', symbol: '¥', decimalPlaces: 2, numberFormat: 'comma-dot', symbolFirst: true },
+  // Costa Rica (es-CR): Uses comma for thousands, dot for decimals, symbol before amount
+  { code: 'CRC', name: 'Costa Rican Colón', symbol: '₡', decimalPlaces: 2, numberFormat: 'comma-dot', symbolFirst: true },
   // Egypt (ar-EG): Uses comma for thousands, dot for decimals, symbol before amount in English contexts
   { code: 'EGP', name: 'Egyptian Pound', symbol: 'ج.م', decimalPlaces: 2, numberFormat: 'comma-dot', symbolFirst: true },
   // Eurozone: Varies by locale - Germany uses dot-comma, France uses space-comma, symbol after amount
@@ -45,6 +47,8 @@ export const currencies: Currency[] = [
   { code: 'JMD', name: 'Jamaican Dollar', symbol: 'J$', decimalPlaces: 2, numberFormat: 'comma-dot', symbolFirst: true },
   // Japan (ja-JP): Uses comma for thousands, no decimals typically, symbol before amount
   { code: 'JPY', name: 'Japanese Yen', symbol: '¥', decimalPlaces: 0, numberFormat: 'comma-dot', symbolFirst: true },
+  // Sri Lanka (si-LK): Uses comma for thousands, dot for decimals, symbol before amount
+  { code: 'LKR', name: 'Sri Lankan Rupee', symbol: 'Rs.', decimalPlaces: 2, numberFormat: 'comma-dot', symbolFirst: true },
   // Moldova (ro-MD): Uses dot for thousands, comma for decimals, symbol after amount
   { code: 'MDL', name: 'Moldovan Leu', symbol: 'L', decimalPlaces: 2, numberFormat: 'dot-comma', symbolFirst: false },
   // Philippines (en-PH): Uses comma for thousands, dot for decimals, symbol before amount
