@@ -3,16 +3,27 @@ import * as db from '../db';
 
 /**
  * Gets synced preferences from the database
+ * Returns an empty object if the database is not yet initialized
  */
 async function getSyncedPrefs(): Promise<SyncedPrefs> {
-  const prefs = await db.all<{ id: string; value: string }>(
-    'SELECT id, value FROM preferences',
-  );
+  // Check if database is available before querying
+  if (!db.getDatabase()) {
+    return {};
+  }
 
-  return prefs.reduce<SyncedPrefs>((carry, { value, id }) => {
-    carry[id as keyof SyncedPrefs] = value;
-    return carry;
-  }, {});
+  try {
+    const prefs = await db.all<{ id: string; value: string }>(
+      'SELECT id, value FROM preferences',
+    );
+
+    return prefs.reduce<SyncedPrefs>((carry, { value, id }) => {
+      carry[id as keyof SyncedPrefs] = value;
+      return carry;
+    }, {});
+  } catch (error) {
+    // If any error occurs (e.g., table doesn't exist yet), return empty object
+    return {};
+  }
 }
 
 /**
