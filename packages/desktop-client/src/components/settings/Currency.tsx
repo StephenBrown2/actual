@@ -392,6 +392,7 @@ export function CurrencySettings() {
                 className={selectButtonClassName}
                 style={{ width: '100%' }}
                 disabled={effectiveSelectedCurrencyCode === ''}
+                enableTypeAhead={true}
               />
             </Column>
           </View>
