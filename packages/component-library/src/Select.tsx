@@ -1,9 +1,17 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
 
 import { Button } from './Button';
 import { SvgExpandArrow } from './icons/v0';
 import { Menu } from './Menu';
 import { Popover } from './Popover';
+import { Text } from './Text';
+import { theme } from './theme';
 import { View } from './View';
 
 function isValueOption<Value>(
@@ -26,6 +34,7 @@ type SelectProps<Value> = {
   style?: CSSProperties;
   popoverStyle?: CSSProperties;
   className?: string;
+  enableTypeAhead?: boolean;
 };
 
 /**
@@ -35,11 +44,13 @@ type SelectProps<Value> = {
  * @param {function} [onChange] - A callback function invoked when the selected value changes.
  * @param {CSSProperties} [style] - Custom styles to apply to the selected button.
  * @param {string[]} [disabledKeys] - An array of option values to disable.
+ * @param {boolean} [enableTypeAhead] - Enable type-ahead filtering to search through options by typing.
  *
  * @example
  * // Usage:
  * // <Select options={[['1', 'Option 1'], ['2', 'Option 2']]} value="1" onChange={handleOnChange} />
  * // <Select options={[['1', 'Option 1'], ['2', 'Option 2']]} value="3" defaultLabel="Select an option"  onChange={handleOnChange} />
+ * // <Select options={longOptionsList} value="1" enableTypeAhead onChange={handleOnChange} />
  */
 export function Select<const Value = string>({
   id,
@@ -53,6 +64,7 @@ export function Select<const Value = string>({
   style = {},
   popoverStyle = {},
   className,
+  enableTypeAhead = false,
 }: SelectProps<Value>) {
   const targetOption = options
     .filter(isValueOption)
@@ -60,6 +72,40 @@ export function Select<const Value = string>({
 
   const triggerRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Clear search text after a timeout
+  useEffect(() => {
+    if (searchText && enableTypeAhead) {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+      searchTimeoutRef.current = setTimeout(() => {
+        setSearchText('');
+      }, 1000);
+    }
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, [searchText, enableTypeAhead]);
+
+  // Reset search text when menu closes
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchText('');
+    }
+  }, [isOpen]);
+
+  // Filter options based on search text
+  const filteredOptions = enableTypeAhead && searchText
+    ? options.filter(option => {
+        if (!isValueOption(option)) return true; // Keep menu lines
+        return option[1].toLowerCase().includes(searchText.toLowerCase());
+      })
+    : options;
 
   return (
     <>
@@ -111,27 +157,66 @@ export function Select<const Value = string>({
         onOpenChange={() => setIsOpen(false)}
         style={popoverStyle}
       >
-        <Menu
-          onMenuSelect={item => {
-            onChange?.(item);
-            setIsOpen(false);
-          }}
-          items={options.map(item =>
-            item === Menu.line
-              ? Menu.line
-              : {
-                  name: item[0],
-                  text: item[1],
-                  disabled: disabledKeys.includes(item[0]),
-                },
-          )}
-          getItemStyle={option => {
-            if (targetOption && targetOption[0] === option.name) {
-              return { fontWeight: 'bold' };
+        <View
+          onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+            if (!enableTypeAhead) return;
+            
+            // Handle alphanumeric keys and space for type-ahead
+            if (e.key.length === 1 && /[\w\s]/.test(e.key)) {
+              e.preventDefault();
+              e.stopPropagation();
+              setSearchText(prev => prev + e.key);
+            } else if (e.key === 'Backspace' && searchText) {
+              e.preventDefault();
+              e.stopPropagation();
+              setSearchText(prev => prev.slice(0, -1));
+            } else if (e.key === 'Escape' && searchText) {
+              e.preventDefault();
+              e.stopPropagation();
+              setSearchText('');
             }
-            return {};
           }}
-        />
+        >
+          {enableTypeAhead && searchText && (
+            <View
+              style={{
+                padding: '8px 10px',
+                backgroundColor: theme.menuBackground,
+                borderBottom: '1px solid ' + theme.menuBorder,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: theme.menuItemText,
+                }}
+              >
+                Search: <strong>{searchText}</strong>
+              </Text>
+            </View>
+          )}
+          <Menu
+            onMenuSelect={item => {
+              onChange?.(item);
+              setIsOpen(false);
+            }}
+            items={filteredOptions.map(item =>
+              item === Menu.line
+                ? Menu.line
+                : {
+                    name: item[0],
+                    text: item[1],
+                    disabled: disabledKeys.includes(item[0]),
+                  },
+            )}
+            getItemStyle={option => {
+              if (targetOption && targetOption[0] === option.name) {
+                return { fontWeight: 'bold' };
+              }
+              return {};
+            }}
+          />
+        </View>
       </Popover>
     </>
   );
