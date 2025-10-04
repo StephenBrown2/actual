@@ -25,7 +25,8 @@ CREATE TABLE accounts
     bank TEXT,
     offbudget INTEGER DEFAULT 0,
     closed INTEGER DEFAULT 0,
-    tombstone INTEGER DEFAULT 0);
+    tombstone INTEGER DEFAULT 0,
+    currency TEXT);
 
 CREATE TABLE pending_transactions
   (id TEXT PRIMARY KEY,
@@ -53,7 +54,11 @@ CREATE TABLE transactions
    starting_balance_flag INTEGER DEFAULT 0,
    transferred_id TEXT,
    sort_order REAL,
-   tombstone INTEGER DEFAULT 0);
+   tombstone INTEGER DEFAULT 0,
+   original_currency TEXT,
+   fx_rate_used REAL,
+   fx_source TEXT,
+   fx_as_of TEXT);
 
 CREATE TABLE categories
  (id TEXT PRIMARY KEY,
@@ -86,3 +91,17 @@ CREATE TABLE messages_clock (id INTEGER PRIMARY KEY, clock TEXT);
 
 CREATE TABLE db_version (version TEXT PRIMARY KEY);
 CREATE TABLE __migrations__ (id INT PRIMARY KEY NOT NULL);
+
+CREATE TABLE exchange_rates (
+  id TEXT PRIMARY KEY,
+  from_currency TEXT NOT NULL,
+  to_currency TEXT NOT NULL,
+  rate REAL NOT NULL,
+  date TEXT NOT NULL,
+  timestamp TEXT NOT NULL,
+  source TEXT NOT NULL,
+  UNIQUE(from_currency, to_currency, date)
+);
+
+CREATE INDEX idx_exchange_rates_lookup ON exchange_rates(from_currency, to_currency, date);
+CREATE INDEX idx_exchange_rates_timestamp ON exchange_rates(timestamp);
