@@ -606,8 +606,9 @@ export function getCurrencyFormatter(
 
 export function currencyToAmount(currencyAmount: string): Amount | null {
   // First, remove Unicode directional formatting characters that can be added by currency formatting
+  // This includes RLM (U+200F), LRM (U+200E), and other bidirectional control characters
   const cleanAmount = currencyAmount.replace(
-    /[\u202A-\u202E\u2066-\u2069]/g,
+    /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
     '',
   );
 
