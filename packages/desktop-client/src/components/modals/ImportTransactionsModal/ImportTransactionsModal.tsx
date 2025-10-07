@@ -31,14 +31,19 @@ import {
   useImportPreviewTransactionsMutation,
   useImportTransactionsMutation,
 } from '#accounts';
+import { useCreateCategoryMutation } from '#budget';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { SectionLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
+import type { NewCategoryMapping } from '#components/modals/ImportCategoriesModal';
 import { TableHeader, TableWithNavigator } from '#components/table';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useSyncedPrefs } from '#hooks/useSyncedPrefs';
+import { pushModal } from '#modals/modalsSlice';
+import { addNotification } from '#notifications/notificationsSlice';
 import { payeeQueries } from '#payees';
+import { useDispatch } from '#redux';
 
 import { DateFormatSelect } from './DateFormatSelect';
 import { FieldMappings } from './FieldMappings';
@@ -47,6 +52,7 @@ import { MultiplierOption } from './MultiplierOption';
 import { Transaction } from './Transaction';
 import {
   applyFieldMappings,
+  collectNewCategories,
   dateFormats,
   filterByStartDate,
   isDateFormat,
@@ -218,7 +224,9 @@ export function ImportTransactionsModal({
   onImported,
 }) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const queryClient = useQueryClient();
+  const createCategory = useCreateCategoryMutation();
   const dateFormat = useDateFormat() || ('MM/dd/yyyy' as const);
   const [prefs, savePrefs] = useSyncedPrefs();
   const { data: { list: categories } = { list: [] } } = useCategories();
@@ -243,6 +251,7 @@ export function ImportTransactionsModal({
   const [multiplierEnabled, setMultiplierEnabled] = useState(false);
   const [reconcile, setReconcile] = useState(true);
   const [importNotes, setImportNotes] = useState(true);
+  const [enableCategoryCreation, setEnableCategoryCreation] = useState(false);
 
   // This cannot be set after parsing the file, because changing it
   // requires re-parsing the file. This is different from the other
@@ -652,7 +661,125 @@ export function ImportTransactionsModal({
 
   const importTransactions = useImportTransactionsMutation();
 
+  async function handleCategoryMappings(mappings: NewCategoryMapping[]) {
+    // Create a map from original category names to their final category IDs
+    const categoryMappingMap = new Map<string, string>();
+    const errors: string[] = [];
+
+    for (const mapping of mappings) {
+      if (mapping.existingCategoryId) {
+        // User selected an existing category
+        // Use lowercase normalization for case-insensitive lookup
+        categoryMappingMap.set(
+          mapping.originalName.trim().toLowerCase(),
+          mapping.existingCategoryId,
+        );
+      } else if (mapping.finalName && mapping.groupId) {
+        // User wants to create a new category with specified group
+        try {
+          const newCategoryId = await createCategory.mutateAsync({
+            name: mapping.finalName,
+            groupId: mapping.groupId,
+            isIncome: false,
+            isHidden: false,
+          });
+
+          // Use lowercase normalization for case-insensitive lookup
+          categoryMappingMap.set(
+            mapping.originalName.trim().toLowerCase(),
+            newCategoryId,
+          );
+        } catch {
+          errors.push(mapping.originalName);
+        }
+      }
+    }
+
+    // If any category creations failed, notify the user and throw an error
+    if (errors.length > 0) {
+      const failedCategories = errors.join(', ');
+      dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t(
+              'Failed to create {{count}} categories: {{categories}}',
+              {
+                count: errors.length,
+                categories: failedCategories,
+              },
+            ),
+            sticky: true,
+          },
+        }),
+      );
+
+      throw new Error(`Failed to create categories: ${failedCategories}`);
+    }
+
+    return categoryMappingMap;
+  }
+
   async function onImport(close) {
+    // Variable to store category mappings for the import
+    let categoryMappingsForImport = new Map<string, string>();
+
+    // If category creation is enabled, check for new categories first
+    if (enableCategoryCreation) {
+      const newCategories = collectNewCategories(
+        transactions,
+        categories,
+        fieldMappings,
+        reconcile,
+      );
+
+      if (newCategories.length > 0) {
+        // Show the category mapping modal and wait for user action
+        const result = await new Promise<{
+          shouldContinue: boolean;
+          mappings?: Map<string, string>;
+        }>(resolve => {
+          dispatch(
+            pushModal({
+              modal: {
+                name: 'import-categories',
+                options: {
+                  newCategories,
+                  onConfirm: async (mappings: NewCategoryMapping[]) => {
+                    try {
+                      const categoryMappingMap =
+                        await handleCategoryMappings(mappings);
+                      resolve({
+                        shouldContinue: true,
+                        mappings: categoryMappingMap,
+                      });
+                    } catch {
+                      // handleCategoryMappings already notified the user. Abort
+                      // so the next import attempt sees the categories that were created.
+                      resolve({ shouldContinue: false });
+                    }
+                  },
+                  onCancel: () => {
+                    resolve({ shouldContinue: false });
+                  },
+                },
+              },
+            }),
+          );
+        });
+
+        // If user canceled, abort the import
+        if (!result.shouldContinue) {
+          return;
+        }
+
+        // Store the mappings for use during import
+        if (result.mappings) {
+          categoryMappingsForImport = result.mappings;
+        }
+      }
+    }
+
     setLoadingState('importing');
 
     const finalTransactions = [];
@@ -698,7 +825,12 @@ export function ImportTransactionsModal({
         break;
       }
 
-      const category_id = parseCategoryFields(trans, categories);
+      const mappedCategoryId =
+        typeof trans.category === 'string'
+          ? categoryMappingsForImport.get(trans.category.trim().toLowerCase())
+          : undefined;
+      const category_id =
+        mappedCategoryId ?? parseCategoryFields(trans, categories);
 
       const {
         inflow: _inflow,
@@ -1374,6 +1506,19 @@ export function ImportTransactionsModal({
               </SpaceBetween>
             </View>
           )}
+
+          {/* Category Creation Option - Available for all file types */}
+          <View style={{ marginTop: 10 }}>
+            <LabeledCheckbox
+              id="enable_category_creation"
+              checked={enableCategoryCreation}
+              onChange={() => {
+                setEnableCategoryCreation(!enableCategoryCreation);
+              }}
+            >
+              <Trans>Create categories from import</Trans>
+            </LabeledCheckbox>
+          </View>
 
           <View style={{ flexDirection: 'row', marginTop: 5 }}>
             {/*Submit Button */}

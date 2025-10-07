@@ -15,7 +15,12 @@ import { Checkbox } from '#components/forms';
 import { Field, Row } from '#components/table';
 
 import { ParsedDate } from './ParsedDate';
-import { applyFieldMappings, formatDate, parseAmountFields } from './utils';
+import {
+  applyFieldMappings,
+  formatDate,
+  parseAmountFields,
+  parseCategoryFields,
+} from './utils';
 import type { FieldMapping, ImportTransaction } from './utils';
 
 type TransactionProps = {
@@ -53,7 +58,6 @@ export function Transaction({
 }: TransactionProps) {
   const { t } = useTranslation();
 
-  const categoryList = categories.map(category => category.name);
   const transaction = useMemo(
     () =>
       fieldMappings && !rawTransaction.isMatchedTransaction
@@ -90,6 +94,17 @@ export function Transaction({
     flipAmount,
     multiplierAmount,
   ]);
+
+  const categoryId = parseCategoryFields(transaction, categories);
+  const unknownCategory =
+    categoryId == null && typeof transaction.category === 'string'
+      ? transaction.category.trim()
+      : '';
+  const categoryLabel = categoryId
+    ? categories.find(category => category.id === categoryId)?.name
+    : unknownCategory
+      ? t('{{category}} (New)', { category: unknownCategory })
+      : undefined;
 
   return (
     <Row
@@ -218,15 +233,14 @@ export function Transaction({
       </Field>
       <Field
         width="flex"
-        title={
-          transaction.category && categoryList.includes(transaction.category)
-            ? transaction.category
+        title={categoryLabel}
+        style={
+          categoryId == null
+            ? { fontStyle: 'italic', color: theme.pageTextSubdued }
             : undefined
         }
       >
-        {transaction.category &&
-          categoryList.includes(transaction.category) &&
-          transaction.category}
+        {categoryLabel}
       </Field>
       {inOutMode && (
         <Field

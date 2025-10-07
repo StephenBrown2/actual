@@ -148,11 +148,66 @@ export function parseCategoryFields(
   trans: Pick<ImportTransaction, 'category'>,
   categories: ImportCategory[],
 ) {
-  const match = categories.find(
-    category =>
-      category.id !== trans.category && category.name === trans.category,
-  );
+  if (typeof trans.category !== 'string') {
+    return null;
+  }
+  const name = trans.category.trim().toLowerCase();
+  // Prefer an exact name match, then fall back to a trimmed, case-insensitive one
+  const match =
+    categories.find(
+      category =>
+        category.id !== trans.category && category.name === trans.category,
+    ) ??
+    categories.find(
+      category =>
+        category.id !== trans.category &&
+        category.name.trim().toLowerCase() === name,
+    );
   return match?.id ?? null;
+}
+
+/**
+ * Category names in the rows that will be imported which match no existing
+ * category. Names are trimmed and de-duplicated case-insensitively, keeping
+ * the first spelling seen.
+ */
+export function collectNewCategories(
+  transactions: ImportTransaction[],
+  categories: ImportCategory[],
+  fieldMappings: FieldMapping | null,
+  reconcile: boolean,
+): string[] {
+  const newCategoryNames = new Map<string, string>();
+
+  for (const trans of transactions) {
+    // Rows onImport does not import: matched rows, and unselected rows that
+    // the reconciliation neither ignores nor merges
+    if (
+      trans.isMatchedTransaction ||
+      (reconcile && !trans.selected && !trans.ignored)
+    ) {
+      continue;
+    }
+
+    const { category } = fieldMappings
+      ? applyFieldMappings(trans, fieldMappings)
+      : trans;
+    if (typeof category !== 'string') {
+      continue;
+    }
+
+    const name = category.trim();
+    const key = name.toLowerCase();
+    if (
+      key &&
+      !newCategoryNames.has(key) &&
+      parseCategoryFields({ category: name }, categories) == null
+    ) {
+      newCategoryNames.set(key, name);
+    }
+  }
+
+  return [...newCategoryNames.values()];
 }
 
 export type FieldMapping = {

@@ -1,4 +1,10 @@
-import { filterByStartDate, parseCategoryFields, parseDate } from './utils';
+import {
+  applyFieldMappings,
+  collectNewCategories,
+  filterByStartDate,
+  parseCategoryFields,
+  parseDate,
+} from './utils';
 import type { ImportTransaction } from './utils';
 
 describe('Import transactions', () => {
@@ -303,6 +309,335 @@ describe('Import transactions', () => {
       expect(
         parseCategoryFields({ category: 'Missing category' }, categories),
       ).toBeNull();
+    });
+
+    it('matches names ignoring case and surrounding whitespace', () => {
+      expect(parseCategoryFields({ category: ' deposits ' }, categories)).toBe(
+        'cat-deposits',
+      );
+    });
+
+    it('prefers an exact match over a case-insensitive one', () => {
+      expect(
+        parseCategoryFields({ category: 'food' }, [
+          { id: 'upper', name: 'Food' },
+          { id: 'lower', name: 'food' },
+        ]),
+      ).toBe('lower');
+    });
+  });
+
+  describe('collectNewCategories', () => {
+    const categories = [{ id: 'cat-food', name: 'Food' }];
+    const row = (
+      category: string,
+      extra: Partial<ImportTransaction> = {},
+    ): ImportTransaction => ({
+      trx_id: category,
+      existing: false,
+      ignored: false,
+      selected: true,
+      selected_merge: false,
+      amount: 0,
+      inflow: 0,
+      outflow: 0,
+      inOut: '',
+      category,
+      ...extra,
+    });
+
+    it('returns unknown names once, trimmed, keeping the first spelling', () => {
+      expect(
+        collectNewCategories(
+          [row(' Pets '), row('pets'), row('FOOD'), row(''), row('Hobbies')],
+          categories,
+          null,
+          true,
+        ),
+      ).toEqual(['Pets', 'Hobbies']);
+    });
+
+    it('skips rows that will not be imported', () => {
+      expect(
+        collectNewCategories(
+          [
+            row('Matched', { isMatchedTransaction: true }),
+            row('Unselected', { selected: false }),
+            row('Ignored', { selected: false, ignored: true }),
+          ],
+          categories,
+          null,
+          true,
+        ),
+      ).toEqual(['Ignored']);
+    });
+
+    it('includes unselected rows when reconciliation is off', () => {
+      expect(
+        collectNewCategories(
+          [row('Unselected', { selected: false })],
+          categories,
+          null,
+          false,
+        ),
+      ).toEqual(['Unselected']);
+    });
+
+    it('reads the category through the field mappings', () => {
+      expect(
+        collectNewCategories(
+          [{ ...row(''), cat: 'Travel' }],
+          categories,
+          {
+            date: null,
+            amount: null,
+            payee: null,
+            notes: null,
+            inOut: null,
+            category: 'cat',
+            outflow: null,
+            inflow: null,
+          },
+          true,
+        ),
+      ).toEqual(['Travel']);
+    });
+  });
+
+  describe('category detection', () => {
+    describe('applyFieldMappings', () => {
+      it('should map category field when specified in mappings', () => {
+        const transaction = {
+          date: '2024-01-15',
+          payee_name: 'Test Store',
+          amount: 100,
+          inflow: 0,
+          outflow: 100,
+          inOut: '',
+          'Category Name': 'Groceries',
+          trx_id: '1',
+          existing: false,
+          ignored: false,
+          selected: true,
+          selected_merge: false,
+        };
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          category: 'Category Name',
+          notes: null,
+          inOut: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const result = applyFieldMappings(transaction, mappings);
+
+        expect(result.category).toBe('Groceries');
+        expect(result.payee_name).toBe('Test Store');
+        expect(result.date).toBe('2024-01-15');
+        expect(result.trx_id).toBe('1');
+      });
+
+      it('should handle category field with different column name', () => {
+        const transaction = {
+          date: '2024-01-15',
+          payee_name: 'Restaurant',
+          amount: 50,
+          inflow: 0,
+          outflow: 50,
+          inOut: '',
+          cat: 'Dining Out',
+          trx_id: '2',
+          existing: false,
+          ignored: false,
+          selected: true,
+          selected_merge: false,
+        };
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          category: 'cat',
+          notes: null,
+          inOut: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const result = applyFieldMappings(transaction, mappings);
+
+        expect(result.category).toBe('Dining Out');
+      });
+
+      it('should handle missing category field', () => {
+        const transaction = {
+          date: '2024-01-15',
+          payee_name: 'Store',
+          amount: 75,
+          inflow: 0,
+          outflow: 75,
+          inOut: '',
+          trx_id: '3',
+          existing: false,
+          ignored: false,
+          selected: true,
+          selected_merge: false,
+        };
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          notes: null,
+          inOut: null,
+          category: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const result = applyFieldMappings(transaction, mappings);
+
+        expect(result.category).toBeUndefined();
+      });
+
+      it('should handle null category mapping', () => {
+        const transaction = {
+          date: '2024-01-15',
+          payee_name: 'Store',
+          amount: 75,
+          inflow: 0,
+          outflow: 75,
+          inOut: '',
+          'Category Name': 'Shopping',
+          trx_id: '4',
+          existing: false,
+          ignored: false,
+          selected: true,
+          selected_merge: false,
+        };
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          category: null,
+          notes: null,
+          inOut: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const result = applyFieldMappings(transaction, mappings);
+
+        // When mapping is null, it should map to the field itself (category)
+        expect(result.category).toBeUndefined();
+      });
+
+      it('should preserve preview fields', () => {
+        const transaction = {
+          date: '2024-01-15',
+          payee_name: 'Store',
+          amount: 100,
+          inflow: 0,
+          outflow: 100,
+          inOut: '',
+          category: 'Entertainment',
+          trx_id: '5',
+          existing: true,
+          ignored: false,
+          selected: true,
+          selected_merge: false,
+          tombstone: false,
+        };
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          category: 'category',
+          notes: null,
+          inOut: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const result = applyFieldMappings(transaction, mappings);
+
+        expect(result.trx_id).toBe('5');
+        expect(result.existing).toBe(true);
+        expect(result.ignored).toBe(false);
+        expect(result.selected).toBe(true);
+        expect(result.selected_merge).toBe(false);
+        expect(result.tombstone).toBe(false);
+      });
+
+      it('should handle multiple transactions with various category values', () => {
+        const transactions = [
+          {
+            date: '2024-01-15',
+            payee_name: 'Store A',
+            amount: 100,
+            inflow: 0,
+            outflow: 100,
+            inOut: '',
+            cat_column: 'New Category 1',
+            trx_id: '1',
+            existing: false,
+            ignored: false,
+            selected: true,
+            selected_merge: false,
+          },
+          {
+            date: '2024-01-16',
+            payee_name: 'Store B',
+            amount: 50,
+            inflow: 0,
+            outflow: 50,
+            inOut: '',
+            cat_column: 'New Category 2',
+            trx_id: '2',
+            existing: false,
+            ignored: false,
+            selected: true,
+            selected_merge: false,
+          },
+          {
+            date: '2024-01-17',
+            payee_name: 'Store C',
+            amount: 75,
+            inflow: 0,
+            outflow: 75,
+            inOut: '',
+            cat_column: '',
+            trx_id: '3',
+            existing: false,
+            ignored: false,
+            selected: true,
+            selected_merge: false,
+          },
+        ];
+
+        const mappings = {
+          date: 'date',
+          payee: 'payee_name',
+          amount: 'amount',
+          category: 'cat_column',
+          notes: null,
+          inOut: null,
+          outflow: null,
+          inflow: null,
+        };
+
+        const results = transactions.map(t => applyFieldMappings(t, mappings));
+
+        expect(results[0].category).toBe('New Category 1');
+        expect(results[1].category).toBe('New Category 2');
+        expect(results[2].category).toBe('');
+      });
     });
   });
 });

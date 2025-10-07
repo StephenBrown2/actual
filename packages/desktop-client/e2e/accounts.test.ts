@@ -701,5 +701,50 @@ test.describe('Accounts', () => {
       // Verify the transactions were imported
       await expect(importButton).not.toBeVisible();
     });
+
+    test('maps and creates categories from a CSV file', async () => {
+      const fileChooserPromise = page.waitForEvent('filechooser');
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
+
+      const fileChooser = await fileChooserPromise;
+      await fileChooser.setFiles(join(__dirname, 'data/categories.csv'));
+
+      await page
+        .getByRole('checkbox', { name: 'Create categories from import' })
+        .click();
+      await page
+        .getByRole('button', { name: /Import \d+ transactions/ })
+        .click();
+
+      const categoriesDialog = page.getByRole('dialog').filter({
+        has: page.getByRole('heading', { name: 'Import Categories' }),
+      });
+      await expect(categoriesDialog).toBeVisible();
+
+      // Map "Grocery Shopping" to the existing "Food" category; the other
+      // two are created in the default group
+      await categoriesDialog.getByRole('textbox').first().click();
+      await page.keyboard.type('Food');
+      await page.getByTestId('Food-category-item').click();
+
+      await categoriesDialog
+        .getByRole('button', { name: 'Continue Import' })
+        .click();
+      await expect(categoriesDialog).not.toBeVisible();
+
+      const byPayee = (name: string) =>
+        accountPage.transactionTableRow.filter({ hasText: name });
+      await expect(byPayee('Corner Market').getByTestId('category')).toHaveText(
+        'Food',
+      );
+      await expect(byPayee('Hobby Shop').getByTestId('category')).toHaveText(
+        'Model Trains',
+      );
+      await expect(byPayee('Vet Clinic').getByTestId('category')).toHaveText(
+        'Pet Care',
+      );
+    });
   });
 });

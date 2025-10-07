@@ -57,6 +57,21 @@ export type Modal =
       };
     }
   | {
+      name: 'import-categories';
+      options: {
+        newCategories: string[];
+        onConfirm: (
+          mappings: Array<{
+            originalName: string;
+            finalName: string;
+            existingCategoryId: CategoryEntity['id'] | null;
+            groupId: CategoryGroupEntity['id'] | null;
+          }>,
+        ) => void | Promise<void>;
+        onCancel: () => void;
+      };
+    }
+  | {
       name: 'add-account';
       options: {
         upgradingAccountId?: string;
