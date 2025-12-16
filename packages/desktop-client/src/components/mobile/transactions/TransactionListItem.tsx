@@ -30,7 +30,7 @@ import {
 } from '@react-aria/interactions';
 
 import { isPreviewId } from 'loot-core/shared/transactions';
-import { type IntegerAmount, integerToCurrency } from 'loot-core/shared/util';
+import { type IntegerAmount, integerToFormatted } from 'loot-core/shared/util';
 import {
   type AccountEntity,
   type TransactionEntity,
@@ -302,7 +302,7 @@ export function TransactionListItem({
                     ...makeAmountFullStyle(amount),
                   }}
                 >
-                  {integerToCurrency(amount)}
+                  {integerToFormatted(amount)}
                 </Text>
                 {showRunningBalance && runningBalance !== undefined && (
                   <Text
@@ -312,7 +312,7 @@ export function TransactionListItem({
                       ...makeBalanceAmountStyle(runningBalance),
                     }}
                   >
-                    {integerToCurrency(runningBalance)}
+                    {integerToFormatted(runningBalance)}
                   </Text>
                 )}
               </View>

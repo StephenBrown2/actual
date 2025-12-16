@@ -7,7 +7,7 @@ import { getLocale } from '../../shared/locale';
 import * as monthUtils from '../../shared/months';
 import {
   IntegerAmount,
-  integerToCurrency,
+  integerToFormatted,
   safeNumber,
 } from '../../shared/util';
 import { CategoryEntity } from '../../types/models';
@@ -628,7 +628,7 @@ async function addMovementNotes({
   currencyCode: string;
 }) {
   const currency = getCurrency(currencyCode);
-  const displayAmount = integerToCurrency(
+  const displayAmount = integerToFormatted(
     amount,
     undefined,
     currency.decimalPlaces,

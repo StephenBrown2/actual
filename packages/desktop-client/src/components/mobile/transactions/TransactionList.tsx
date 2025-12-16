@@ -37,7 +37,7 @@ import { validForTransfer } from 'loot-core/shared/transfer';
 import {
   groupById,
   type IntegerAmount,
-  integerToCurrency,
+  integerToFormatted,
 } from 'loot-core/shared/util';
 import { type TransactionEntity } from 'loot-core/types/models';
 
@@ -500,7 +500,7 @@ function SelectedTransactionsFloatingActionBar({
                       case 'amount':
                         displayValue = Number.isNaN(Number(value))
                           ? value
-                          : integerToCurrency(Number(value));
+                          : integerToFormatted(Number(value));
                         break;
                       case 'notes':
                         displayValue = `${mode} with ${value}`;
