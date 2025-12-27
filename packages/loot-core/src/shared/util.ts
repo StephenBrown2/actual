@@ -606,7 +606,64 @@ export type CurrencyAmount = {
   amount: IntegerAmount;
 };
 
-// We dont use `Number.MAX_SAFE_NUMBER` and such here because those
+// Placeholder for exchange rate lookup
+function getExchangeRate(from: string, to: string): number | null {
+  // TODO: implement exchange rate lookup
+  return null;
+}
+
+export function addCurrencyAmounts(
+  a: CurrencyAmount,
+  b: CurrencyAmount,
+  exchangeRate?: number
+): CurrencyAmount {
+  if (a.currency.code === b.currency.code) {
+    return { currency: a.currency, amount: a.amount + b.amount };
+  }
+
+  // If no exchange rate provided, attempt to look it up
+  const rate = exchangeRate ?? getExchangeRate(b.currency.code, a.currency.code);
+  if (!rate) {
+    throw new Error(`Cannot add ${a.currency.code} and ${b.currency.code}: no exchange rate available`);
+  }
+
+  // Convert b to a's currency and add
+  const convertedAmount = Math.round(b.amount * rate);
+  return { currency: a.currency, amount: a.amount + convertedAmount };
+}
+
+// Similar functions for subtract, multiply, divide
+export function subtractCurrencyAmounts(
+  a: CurrencyAmount,
+  b: CurrencyAmount,
+  exchangeRate?: number
+): CurrencyAmount {
+  if (a.currency.code === b.currency.code) {
+    return { currency: a.currency, amount: a.amount - b.amount };
+  }
+
+  const rate = exchangeRate ?? getExchangeRate(b.currency.code, a.currency.code);
+  if (!rate) {
+    throw new Error(`Cannot subtract ${a.currency.code} and ${b.currency.code}: no exchange rate available`);
+  }
+
+  const convertedAmount = Math.round(b.amount * rate);
+  return { currency: a.currency, amount: a.amount - convertedAmount };
+}
+
+export function multiplyCurrencyAmount(
+  a: CurrencyAmount,
+  factor: number
+): CurrencyAmount {
+  return { currency: a.currency, amount: Math.round(a.amount * factor) };
+}
+
+export function divideCurrencyAmount(
+  a: CurrencyAmount,
+  divisor: number
+): CurrencyAmount {
+  return { currency: a.currency, amount: Math.round(a.amount / divisor) };
+}
 // numbers are so large that it's not safe to convert them to floats
 // (i.e. N / 100). For example, `9007199254740987 / 100 ===
 // 90071992547409.88`. While the internal arithemetic would be correct
