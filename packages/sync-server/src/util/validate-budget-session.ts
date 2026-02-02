@@ -9,7 +9,7 @@ import { validateSession } from './validate-user';
 
 // Only call this on endpoints that explicitly support budget-scoped keys.
 // All other endpoints must continue to require an ordinary session.
-export function validateBudgetSession(req: Request, res: Response) {
+export async function validateBudgetSession(req: Request, res: Response) {
   const token = req.body?.token || req.headers['x-actual-token'];
   if (typeof token !== 'string' || !token.startsWith('actual_')) {
     return validateSession(req, res);
@@ -54,8 +54,8 @@ export function validateBudgetSession(req: Request, res: Response) {
 export function validateBankSyncSession({
   allowGlobalCredentials = false,
 } = {}) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const session = validateBudgetSession(req, res);
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const session = await validateBudgetSession(req, res);
     if (!session) return;
     if (
       'apiKeyFileIds' in session &&
@@ -75,12 +75,12 @@ export function validateBankSyncSession({
 }
 
 // Setup and connection management continue to require an ordinary session.
-export function validateGlobalBankSyncSession(
+export async function validateGlobalBankSyncSession(
   req: Request,
   res: Response,
   next: NextFunction,
 ) {
-  const session = validateBudgetSession(req, res);
+  const session = await validateBudgetSession(req, res);
   if (!session) return;
   if ('apiKeyFileIds' in session && !session.allowGlobalBankSync) {
     res.status(403).send({ status: 'error', reason: 'permission-denied' });

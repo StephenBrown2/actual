@@ -139,7 +139,7 @@ app.post('/logout', (req, res) => {
 });
 
 app.post('/change-password', authRateLimiter, async (req, res) => {
-  const session = validateSession(req, res);
+  const session = await validateSession(req, res);
   if (!session) return;
 
   if (!isAdmin(session.user_id)) {
@@ -180,8 +180,8 @@ app.post('/change-password', authRateLimiter, async (req, res) => {
   res.send({ status: 'ok', data: {} });
 });
 
-app.post('/server-prefs', (req, res) => {
-  const session = validateSession(req, res);
+app.post('/server-prefs', async (req, res) => {
+  const session = await validateSession(req, res);
   if (!session) return;
 
   if (!isAdmin(session.user_id)) {
@@ -205,8 +205,8 @@ app.post('/server-prefs', (req, res) => {
   res.send({ status: 'ok', data: {} });
 });
 
-app.get('/validate', (req, res) => {
-  const session = validateBudgetSession(req, res);
+app.get('/validate', async (req, res) => {
+  const session = await validateBudgetSession(req, res);
   if (session?.apiKeyFileIds) {
     res.send({
       status: 'ok',

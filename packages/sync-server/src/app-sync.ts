@@ -45,7 +45,7 @@ import type { GroupId } from './util/paths';
 import { validateBudgetSession } from './util/validate-budget-session';
 
 const app = express();
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   const supportsApiKey =
     (req.method === 'GET' &&
       [
@@ -57,7 +57,7 @@ app.use((req, res, next) => {
   if (!supportsApiKey) {
     return validateSessionMiddleware(req, res, next);
   }
-  const session = validateBudgetSession(req, res);
+  const session = await validateBudgetSession(req, res);
   if (session) {
     res.locals = session;
     next();

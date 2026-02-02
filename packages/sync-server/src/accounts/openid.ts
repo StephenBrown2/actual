@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import createDebug from 'debug';
 import { custom, generators, Issuer } from 'openid-client';
+import type { TokenSet } from 'openid-client';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -26,6 +27,20 @@ export type ConfigParameter = {
 };
 
 const debugSensitive = createDebug('actual-sensitive:openid');
+
+function getSessionExpiration(tokenSet: TokenSet): number {
+  const tokenExpiration = config.get('token_expiration');
+  if (tokenExpiration === 'openid-provider') {
+    return tokenSet.expires_at ?? TOKEN_EXPIRATION_NEVER;
+  }
+  if (tokenExpiration === 'never') {
+    return TOKEN_EXPIRATION_NEVER;
+  }
+  if (typeof tokenExpiration === 'number') {
+    return Math.floor(Date.now() / 1000) + tokenExpiration;
+  }
+  return Math.floor(Date.now() / 1000) + 10 * 60; // Default to 10 minutes
+}
 
 // Set here and not when OpenID is enabled, so that it also holds after a
 // restart: the library's own default is too short for a slow provider.
@@ -169,7 +184,7 @@ export async function loginWithOpenIdSetup(
     }
   }
 
-  const { error, client } = await connectToProvider(
+  const { error, client, settings } = await connectToProvider(
     accountDb.first('SELECT extra_data FROM auth WHERE method = ?', ['openid']),
   );
   if (error) {
@@ -194,7 +209,11 @@ export async function loginWithOpenIdSetup(
 
   const url = client.authorizationUrl({
     response_type: 'code',
-    scope: 'openid email profile',
+    // offline_access is an OIDC scope that asks the provider for a refresh token.
+    scope:
+      settings.authMethod === 'oauth2'
+        ? 'openid email profile'
+        : 'openid email profile offline_access',
     state,
     code_challenge,
     code_challenge_method: 'S256',
@@ -336,21 +355,11 @@ export async function loginWithOpenIdFinalize(body) {
 
     const token = uuidv4();
 
-    let expiration;
-    if (config.get('token_expiration') === 'openid-provider') {
-      expiration = tokenSet.expires_at ?? TOKEN_EXPIRATION_NEVER;
-    } else if (config.get('token_expiration') === 'never') {
-      expiration = TOKEN_EXPIRATION_NEVER;
-    } else if (typeof config.get('token_expiration') === 'number') {
-      expiration =
-        Math.floor(Date.now() / 1000) + config.get('token_expiration');
-    } else {
-      expiration = Math.floor(Date.now() / 1000) + 10 * 60; // Default to 10 minutes
-    }
+    const expiration = getSessionExpiration(tokenSet);
 
     accountDb.mutate(
-      'INSERT INTO sessions (token, expires_at, user_id, auth_method) VALUES (?, ?, ?, ?)',
-      [token, expiration, userId, 'openid'],
+      'INSERT INTO sessions (token, expires_at, user_id, auth_method, refresh_token) VALUES (?, ?, ?, ?, ?)',
+      [token, expiration, userId, 'openid', tokenSet.refresh_token ?? null],
     );
 
     clearExpiredSessions();
@@ -360,6 +369,63 @@ export async function loginWithOpenIdFinalize(body) {
     console.error('OpenID grant failed');
     debugSensitive('OpenID grant failed: %O', error);
     return { error: 'openid-grant-failed' };
+  }
+}
+
+// Extends an expired OpenID session with its stored refresh token. Any failure
+// leaves the session expired, so the caller falls back to a new login.
+type RefreshableSession = {
+  token: string;
+  expires_at: number;
+  refresh_token?: string | null;
+};
+
+export async function refreshOpenIdSession<T extends RefreshableSession>(
+  session: T,
+): Promise<{ session?: T; error?: string }> {
+  if (!session?.refresh_token) {
+    return { error: 'missing-refresh-token' };
+  }
+
+  const accountDb = getAccountDb();
+  const { error, client, settings } = await connectToProvider(
+    accountDb.first(
+      "SELECT extra_data FROM auth WHERE method = 'openid' AND active = 1",
+    ),
+  );
+  if (error) {
+    return { error };
+  }
+
+  try {
+    const tokenSet =
+      !settings.authMethod || settings.authMethod === 'openid'
+        ? await client.refresh(session.refresh_token)
+        : await client.grant({
+            grant_type: 'refresh_token',
+            refresh_token: session.refresh_token,
+          });
+
+    const expiration = getSessionExpiration(tokenSet);
+    // Providers that do not rotate refresh tokens omit a new one.
+    const refreshToken = tokenSet.refresh_token ?? session.refresh_token;
+
+    accountDb.mutate(
+      'UPDATE sessions SET expires_at = ?, refresh_token = ? WHERE token = ?',
+      [expiration, refreshToken, session.token],
+    );
+
+    return {
+      session: {
+        ...session,
+        expires_at: expiration,
+        refresh_token: refreshToken,
+      },
+    };
+  } catch (error) {
+    console.error('OpenID refresh failed');
+    debugSensitive('OpenID refresh failed: %O', error);
+    return { error: 'openid-refresh-failed' };
   }
 }
 

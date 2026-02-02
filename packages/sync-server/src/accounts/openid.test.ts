@@ -1,9 +1,12 @@
 import { format } from 'node:util';
 
 import createDebug from 'debug';
+import type { Request, Response } from 'express';
 import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
+import { config } from '#load-config';
+import { validateSession } from '#util/validate-user';
 
 import {
   isValidRedirectUrl,
@@ -15,6 +18,7 @@ const provider = vi.hoisted(() => ({
   discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock('openid-client', async importOriginal => {
@@ -23,6 +27,7 @@ vi.mock('openid-client', async importOriginal => {
     redirect_uris = ['https://actual.example/openid/callback'];
     callback = provider.callback;
     userinfo = provider.userinfo;
+    refresh = provider.refresh;
     authorizationUrl(params: Record<string, string>) {
       return `https://identity.example/authorize?${new URLSearchParams(params).toString()}`;
     }
@@ -61,6 +66,7 @@ beforeEach(() => {
     sub: 'fixed-id',
     preferred_username: 'renamed-admin',
   });
+  provider.refresh.mockReset();
 });
 
 afterEach(() => {
@@ -193,5 +199,106 @@ it('accepts a login state only once', async () => {
 
   expect(await loginWithOpenIdFinalize({ code: 'code', state })).toEqual({
     error: 'invalid-or-expired-state',
+  });
+});
+
+describe('refresh tokens', () => {
+  const configGet = config.get.bind(config);
+  afterEach(() => vi.restoreAllMocks());
+
+  async function logIn() {
+    const start = await loginWithOpenIdSetup('https://actual.example');
+    const url = new URL(start.url ?? '');
+    provider.callback.mockResolvedValue({
+      access_token: 'provider-token',
+      refresh_token: 'refresh-1',
+      expires_at: 1,
+    });
+    provider.userinfo.mockResolvedValue({
+      sub: 'fixed-id',
+      preferred_username: 'admin',
+    });
+    const { url: done } = await loginWithOpenIdFinalize({
+      code: 'code',
+      state: url.searchParams.get('state'),
+    });
+    const token = new URL(done ?? '').searchParams.get('token') ?? '';
+    // Expire the session so the next request has to refresh it.
+    getAccountDb().mutate(
+      'UPDATE sessions SET expires_at = 1 WHERE token = ?',
+      [token],
+    );
+    return { scope: url.searchParams.get('scope'), token };
+  }
+
+  function request(token: string) {
+    const res = {
+      statusCode: 200,
+      body: undefined as unknown,
+      status(code: number) {
+        res.statusCode = code;
+        return res;
+      },
+      send(body: unknown) {
+        res.body = body;
+        return res;
+      },
+    };
+    const req = { body: {}, headers: { 'x-actual-token': token } };
+    return {
+      req: req as unknown as Request,
+      res,
+      resArg: res as unknown as Response,
+    };
+  }
+
+  it('asks for offline access and keeps the refresh token', async () => {
+    const { scope, token } = await logIn();
+    expect(scope).toBe('openid email profile offline_access');
+    expect(
+      getAccountDb().first(
+        'SELECT refresh_token FROM sessions WHERE token = ?',
+        [token],
+      ),
+    ).toEqual({ refresh_token: 'refresh-1' });
+  });
+
+  it('extends an expired session with the refresh token', async () => {
+    const { token } = await logIn();
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    provider.refresh.mockResolvedValue({
+      refresh_token: 'refresh-2',
+      expires_at: expiresAt,
+    });
+    vi.spyOn(config, 'get').mockImplementation(key =>
+      key === 'token_expiration' ? 'openid-provider' : configGet(key),
+    );
+
+    const { req, res, resArg } = request(token);
+    const session = await validateSession(req, resArg);
+
+    expect(provider.refresh).toHaveBeenCalledWith('refresh-1');
+    expect(res.statusCode).toBe(200);
+    expect(session?.refresh_token).toBe('refresh-2');
+    expect(session?.expires_at).toBe(expiresAt);
+    expect(
+      getAccountDb().first(
+        'SELECT expires_at, refresh_token FROM sessions WHERE token = ?',
+        [token],
+      ),
+    ).toEqual({ expires_at: session?.expires_at, refresh_token: 'refresh-2' });
+  });
+
+  it('still rejects the session when the provider refuses the refresh', async () => {
+    const { token } = await logIn();
+    provider.refresh.mockRejectedValue(new Error('invalid_grant'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const { req, res, resArg } = request(token);
+    expect(await validateSession(req, resArg)).toBeNull();
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ status: 'error', reason: 'token-expired' });
+
+    log.mockRestore();
   });
 });
