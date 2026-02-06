@@ -86,7 +86,10 @@ import { AccountAutocomplete } from '#components/autocomplete/AccountAutocomplet
 import { CategoryAutocomplete } from '#components/autocomplete/CategoryAutocomplete';
 import { PayeeAutocomplete } from '#components/autocomplete/PayeeAutocomplete';
 import { TagAutocomplete } from '#components/autocomplete/TagAutocomplete';
+import { makeAmountFullStyle } from '#components/budget/util';
 import { TransferDirectionIcon } from '#components/common/TransferDirectionIcon';
+import { FinancialText } from '#components/FinancialText';
+import { PrivacyFilter } from '#components/PrivacyFilter';
 import { getStatusProps } from '#components/schedules/StatusBadge';
 import type { StatusTypes } from '#components/schedules/StatusBadge';
 import { DateSelect } from '#components/select/DateSelect';
@@ -124,12 +127,15 @@ import type {
   OnDragChangeCallback,
   OnDropCallback,
 } from '#hooks/useDragDrop';
+import { useFormat } from '#hooks/useFormat';
+import { useLocale } from '#hooks/useLocale';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { usePrevious } from '#hooks/usePrevious';
 import { useProperFocus } from '#hooks/useProperFocus';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { SheetNameProvider } from '#hooks/useSheetName';
+import { useSheetValue } from '#hooks/useSheetValue';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
 import type { SplitsExpandedContextValue } from '#hooks/useSplitsExpanded';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -139,6 +145,7 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { getPayeesById } from '#payees';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
+import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
@@ -986,6 +993,191 @@ function PayeeIcons({
         </Button>
       )}
     </>
+  );
+}
+
+const categoryTooltipRowStyle = {
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 12,
+} satisfies CSSProperties;
+
+type CategoryTooltipRowProps = {
+  label: ReactNode;
+  value: number;
+};
+
+function CategoryTooltipRow({ label, value }: CategoryTooltipRowProps) {
+  const format = useFormat();
+
+  return (
+    <View style={categoryTooltipRowStyle}>
+      <Text style={{ color: theme.pageTextSubdued }}>{label}</Text>
+      <FinancialText style={makeAmountFullStyle(value)}>
+        <PrivacyFilter>{format(value, 'financial')}</PrivacyFilter>
+      </FinancialText>
+    </View>
+  );
+}
+
+type CategoryTooltipAmountsProps = {
+  categoryId: CategoryEntity['id'];
+  budgetType: 'envelope' | 'tracking';
+};
+
+function IncomeCategoryTooltipAmounts({
+  categoryId,
+  budgetType,
+}: CategoryTooltipAmountsProps) {
+  const receivedBinding =
+    budgetType === 'tracking'
+      ? trackingBudget.catSumAmount(categoryId)
+      : envelopeBudget.catSumAmount(categoryId);
+  const received = useSheetValue<
+    'envelope-budget' | 'tracking-budget',
+    typeof receivedBinding
+  >(receivedBinding);
+
+  return (
+    <CategoryTooltipRow label={<Trans>Received</Trans>} value={received ?? 0} />
+  );
+}
+
+function ExpenseCategoryTooltipAmounts({
+  categoryId,
+  budgetType,
+}: CategoryTooltipAmountsProps) {
+  const budget = budgetType === 'tracking' ? trackingBudget : envelopeBudget;
+  const budgetedBinding = budget.catBudgeted(categoryId);
+  const spentBinding = budget.catSumAmount(categoryId);
+  const availableBinding = budget.catBalance(categoryId);
+
+  const budgeted = useSheetValue<
+    'envelope-budget' | 'tracking-budget',
+    typeof budgetedBinding
+  >(budgetedBinding);
+  const spent = useSheetValue<
+    'envelope-budget' | 'tracking-budget',
+    typeof spentBinding
+  >(spentBinding);
+  const available = useSheetValue<
+    'envelope-budget' | 'tracking-budget',
+    typeof availableBinding
+  >(availableBinding);
+
+  return (
+    <>
+      <CategoryTooltipRow
+        label={<Trans>Budgeted</Trans>}
+        value={budgeted ?? 0}
+      />
+      <CategoryTooltipRow label={<Trans>Spent</Trans>} value={spent ?? 0} />
+      <CategoryTooltipRow
+        label={<Trans>Available</Trans>}
+        value={available ?? 0}
+      />
+    </>
+  );
+}
+
+type CategoryInfoTooltipContentProps = {
+  categoryId: CategoryEntity['id'];
+  groupName: string;
+  isIncomeCategory: boolean;
+  transactionMonth: string;
+};
+
+function CategoryInfoTooltipContent({
+  categoryId,
+  groupName,
+  isIncomeCategory,
+  transactionMonth,
+}: CategoryInfoTooltipContentProps) {
+  const locale = useLocale();
+  const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const resolvedBudgetType =
+    budgetType === 'tracking' ? 'tracking' : 'envelope';
+  const monthLabel = formatDate(
+    parseISO(`${transactionMonth}-01`),
+    'MMM yyyy',
+    {
+      locale,
+    },
+  );
+
+  return (
+    <SheetNameProvider name={monthUtils.sheetForMonth(transactionMonth)}>
+      <View style={{ padding: 10, minWidth: 220 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <Text style={{ fontWeight: 600 }}>{groupName}</Text>
+          <Text style={{ color: theme.pageTextSubdued }}>{monthLabel}</Text>
+        </View>
+        <View style={{ marginTop: 8, gap: 4 }}>
+          {isIncomeCategory ? (
+            <IncomeCategoryTooltipAmounts
+              categoryId={categoryId}
+              budgetType={resolvedBudgetType}
+            />
+          ) : (
+            <ExpenseCategoryTooltipAmounts
+              categoryId={categoryId}
+              budgetType={resolvedBudgetType}
+            />
+          )}
+        </View>
+      </View>
+    </SheetNameProvider>
+  );
+}
+
+type CategoryInfoTooltipProps = {
+  categoryId: CategoryEntity['id'];
+  categoryGroups: CategoryGroupEntity[];
+  transactionDate: string | undefined;
+  children: ReactNode;
+};
+
+function CategoryInfoTooltip({
+  categoryId,
+  categoryGroups,
+  transactionDate,
+  children,
+}: CategoryInfoTooltipProps) {
+  const category = getCategoriesById(categoryGroups)[categoryId];
+  const group = getGroupByCatId(categoryGroups)[categoryId];
+
+  if (!category || !group) {
+    return children;
+  }
+
+  const transactionMonth = transactionDate
+    ? monthUtils.monthFromDate(transactionDate)
+    : monthUtils.currentMonth();
+
+  return (
+    <Tooltip
+      content={
+        <CategoryInfoTooltipContent
+          categoryId={categoryId}
+          groupName={group.name}
+          isIncomeCategory={Boolean(category.is_income)}
+          transactionMonth={transactionMonth}
+        />
+      }
+      style={{ ...styles.tooltip }}
+      placement="bottom start"
+      triggerProps={{ delay: 750, closeDelay: 250 }}
+    >
+      {children}
+    </Tooltip>
   );
 }
 
@@ -1962,6 +2154,19 @@ const Transaction = memo(function Transaction({
             }
             exposed={focusedField === 'category'}
             onExpose={name => !isPreview && onEdit(id, name)}
+            unexposedContent={props =>
+              categoryId ? (
+                <CategoryInfoTooltip
+                  categoryId={categoryId}
+                  categoryGroups={categoryGroups}
+                  transactionDate={transaction.date}
+                >
+                  <UnexposedCellContent {...props} />
+                </CategoryInfoTooltip>
+              ) : (
+                <UnexposedCellContent {...props} />
+              )
+            }
             valueStyle={
               !categoryId
                 ? {

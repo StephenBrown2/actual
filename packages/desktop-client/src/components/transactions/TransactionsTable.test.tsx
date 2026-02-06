@@ -41,6 +41,7 @@ import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { SelectedProviderWithItems } from '#hooks/useSelected';
 import { SplitsExpandedProvider } from '#hooks/useSplitsExpanded';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { useSyncedPref } from '#hooks/useSyncedPref';
 import { createTestQueryClient, TestProviders } from '#mocks';
 import * as modalsSlice from '#modals/modalsSlice';
 import { payeeQueries } from '#payees';
@@ -2232,6 +2233,180 @@ describe('Transactions', () => {
       // Wait past the tooltip's hover delay to make sure it never opens
       await act(async () => {
         await new Promise(resolve => setTimeout(resolve, 700));
+      });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Category budget tooltip', () => {
+    afterEach(() => {
+      vi.mocked(useSyncedPref).mockReturnValue([undefined, vi.fn()]);
+    });
+
+    test('shows budgeted, spent, and available amounts for an expense category on hover and defers cell queries until hover', async () => {
+      const foodCategory = usualGroup.categories![0];
+      const getCellMock = vi.fn(
+        async ({ sheetName, name }: { sheetName: string; name: string }) => {
+          const values: Record<string, number> = {
+            [`budget-${foodCategory.id}`]: 500_00,
+            [`sum-amount-${foodCategory.id}`]: -125_50,
+            [`leftover-${foodCategory.id}`]: 374_50,
+          };
+          return {
+            name: `${sheetName}!${name}`,
+            value: values[name] ?? 0,
+          };
+        },
+      );
+
+      initServer({
+        query: async query => {
+          switch (query.table) {
+            case 'payees':
+              return { data: payees, dependencies: [] };
+            case 'accounts':
+              return { data: accounts, dependencies: [] };
+            case 'schedules':
+              return { data: schedules, dependencies: [] };
+            default:
+              return { data: [], dependencies: [] };
+          }
+        },
+        'get-cell': getCellMock,
+        'get-categories': async () => ({
+          grouped: categoryGroups,
+          list: categories,
+        }),
+        'tags-get': async () => tags,
+      });
+
+      const transactions = generateTransaction({
+        account: accounts[0].id,
+        payee: 'alice-id',
+        category: foodCategory.id,
+        date: '2026-03-15',
+        amount: -25_00,
+      });
+
+      const { container } = renderTransactions({ transactions });
+
+      // Spreadsheet cells must not be queried before the tooltip opens
+      expect(getCellMock).not.toHaveBeenCalled();
+
+      const categoryText = queryField(container, 'category', 'span', 0);
+      await userEvent.hover(categoryText);
+
+      const tooltip = await screen.findByRole('tooltip', {}, { timeout: 1500 });
+      expect(tooltip.textContent).toContain('Usual Expenses');
+      expect(tooltip.textContent).toContain('Mar 2026');
+      expect(tooltip.textContent).toContain('Budgeted');
+      expect(tooltip.textContent).toContain('500.00');
+      expect(tooltip.textContent).toContain('Spent');
+      expect(tooltip.textContent).toContain('-125.50');
+      expect(tooltip.textContent).toContain('Available');
+      expect(tooltip.textContent).toContain('374.50');
+
+      expect(getCellMock).toHaveBeenCalledWith({
+        sheetName: 'budget202603',
+        name: `budget-${foodCategory.id}`,
+      });
+      expect(getCellMock).toHaveBeenCalledWith({
+        sheetName: 'budget202603',
+        name: `sum-amount-${foodCategory.id}`,
+      });
+      expect(getCellMock).toHaveBeenCalledWith({
+        sheetName: 'budget202603',
+        name: `leftover-${foodCategory.id}`,
+      });
+    });
+
+    test('shows received amount for an income category in tracking budget mode', async () => {
+      vi.mocked(useSyncedPref).mockImplementation(pref => [
+        pref === 'budgetType' ? 'tracking' : undefined,
+        vi.fn(),
+      ]);
+
+      const incomeGroups = generateCategoryGroups([
+        {
+          name: 'Income',
+          is_income: true,
+          categories: [{ name: 'Salary', is_income: true }],
+        },
+      ]);
+      const salaryCategory = incomeGroups[0].categories![0];
+
+      const getCellMock = vi.fn(
+        async ({ sheetName, name }: { sheetName: string; name: string }) => ({
+          name: `${sheetName}!${name}`,
+          value: name === `sum-amount-${salaryCategory.id}` ? 4200_00 : 0,
+        }),
+      );
+
+      initServer({
+        query: async query => {
+          switch (query.table) {
+            case 'payees':
+              return { data: payees, dependencies: [] };
+            case 'accounts':
+              return { data: accounts, dependencies: [] };
+            case 'schedules':
+              return { data: schedules, dependencies: [] };
+            default:
+              return { data: [], dependencies: [] };
+          }
+        },
+        'get-cell': getCellMock,
+        'get-categories': async () => ({
+          grouped: incomeGroups,
+          list: [salaryCategory],
+        }),
+        'tags-get': async () => tags,
+      });
+
+      const transactions = generateTransaction({
+        account: accounts[0].id,
+        payee: 'alice-id',
+        category: salaryCategory.id,
+        date: '2026-04-01',
+        amount: 4200_00,
+      });
+
+      const { container } = renderTransactions({
+        transactions,
+        categoryGroups: incomeGroups,
+      });
+
+      const categoryText = queryField(container, 'category', 'span', 0);
+      await userEvent.hover(categoryText);
+
+      const tooltip = await screen.findByRole('tooltip', {}, { timeout: 1500 });
+      expect(tooltip.textContent).toContain('Income');
+      expect(tooltip.textContent).toContain('Apr 2026');
+      expect(tooltip.textContent).toContain('Received');
+      expect(tooltip.textContent).toContain('4,200.00');
+      expect(tooltip.textContent).not.toContain('Budgeted');
+      expect(getCellMock).toHaveBeenCalledTimes(1);
+      expect(getCellMock).toHaveBeenCalledWith({
+        sheetName: 'budget202604',
+        name: `sum-amount-${salaryCategory.id}`,
+      });
+    });
+
+    test('does not show a tooltip for uncategorized transactions', async () => {
+      const transactions = generateTransaction({
+        account: accounts[0].id,
+        payee: 'alice-id',
+        category: undefined,
+        date: '2026-03-15',
+        amount: -10_00,
+      });
+
+      const { container } = renderTransactions({ transactions });
+      const categoryText = queryField(container, 'category', 'span', 0);
+
+      await userEvent.hover(categoryText);
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 900));
       });
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
