@@ -43,6 +43,8 @@ __metadata:
   dependencies:
     "@octokit/rest": "npm:^22.0.1"
     "@typescript/native-preview": "npm:beta"
+    cldr-core: "npm:^49.0.0"
+    cldr-numbers-full: "npm:^49.0.0"
     extensionless: "npm:^2.0.6"
     gray-matter: "npm:^4.0.3"
     listify: "npm:^1.0.3"
@@ -11999,6 +12001,22 @@ __metadata:
     safe-buffer: "npm:^5.2.1"
     to-buffer: "npm:^1.2.2"
   checksum: 10/9501d2241b7968aaae74fc3db1d6a69a804e0b14117a8fd5d811edf351fcd39a1807bfd98e090a799cfe98b183fbf2e01ebb57f1239080850db07b68dcd9ba02
+  languageName: node
+  linkType: hard
+
+"cldr-core@npm:^49.0.0":
+  version: 49.0.0
+  resolution: "cldr-core@npm:49.0.0"
+  checksum: 10/8719d972f7e76ace566dc8deb252a5f3463b84f5be2023b0a346d94422aabe63b4a87e020cb914c49823ee5d1b90725e2487bbed88cad716061966564ac00fae
+  languageName: node
+  linkType: hard
+
+"cldr-numbers-full@npm:^49.0.0":
+  version: 49.0.0
+  resolution: "cldr-numbers-full@npm:49.0.0"
+  peerDependencies:
+    cldr-core: 49.0.0
+  checksum: 10/a63a490b6601c1a4aa900fd032e5e2845f04f001ee100fda5fd2471a99750c92ff3a564dc4e5fa0f8b900ac0ec42670cc9de1c5eab2fcb2718213aaad6e60940
   languageName: node
   linkType: hard
 

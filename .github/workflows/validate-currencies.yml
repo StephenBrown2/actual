@@ -1,0 +1,45 @@
+name: Validate Currencies
+
+on:
+  pull_request:
+    paths:
+      - 'packages/loot-core/src/shared/currencies.ts'
+      - 'packages/desktop-client/src/components/settings/Currency.tsx'
+      - 'packages/ci-actions/bin/validate-currencies.ts'
+      - 'packages/ci-actions/src/currencies/**'
+      - '.github/workflows/validate-currencies.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Currency Data
+    runs-on: depot-ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+
+      - name: Run currency validation
+        run: yarn validate:currencies
+
+      - name: Report validation results
+        if: failure()
+        run: |
+          echo "::error::Currency validation failed. Please check the logs above for details."
+          echo "Common issues:"
+          echo "  - Currencies not in alphabetical order by code"
+          echo "  - Missing or mismatched translation entries in Currency.tsx"
+          echo "  - Metadata mismatch with Unicode CLDR 49 data (decimal places, symbol, name)"
+          echo "  - Ambiguous '$' symbol for a non-USD currency"

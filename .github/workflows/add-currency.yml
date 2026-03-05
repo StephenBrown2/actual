@@ -1,0 +1,251 @@
+name: Add Currency
+
+on:
+  workflow_dispatch:
+    inputs:
+      currencyCode:
+        description: 'ISO 4217 currency code (e.g., NZD, VND)'
+        required: true
+        type: string
+
+  # Gated to OWNER/MEMBER/COLLABORATOR on non-PR issues, checks out base branch
+  # only, and validates the extracted currency code against /^[A-Z]{3}$/.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  parse-currency-code:
+    name: Parse Currency Code
+    runs-on: depot-ubuntu-latest
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) && contains(github.event.comment.body, 'add currency')) ||
+      (github.event_name == 'issues' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) && contains(github.event.issue.body, 'add currency'))
+
+    outputs:
+      currency_code: ${{ steps.parse.outputs.currency_code }}
+      currency_code_lower: ${{ steps.parse.outputs.currency_code_lower }}
+      trigger_type: ${{ steps.parse.outputs.trigger_type }}
+      issue_number: ${{ steps.parse.outputs.issue_number }}
+
+    steps:
+      - name: Parse currency code from event
+        id: parse
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            let code = null;
+            let triggerType = 'unknown';
+            let issueNumber = null;
+
+            if (context.eventName === 'workflow_dispatch') {
+              code = context.payload.inputs?.currencyCode?.toUpperCase()?.trim();
+              triggerType = 'manual';
+            } else if (context.eventName === 'issue_comment') {
+              const comment = context.payload.comment?.body || '';
+              const match = comment.match(/add\s+currency\s+([A-Z]{3})\b/i);
+              if (match) {
+                code = match[1].toUpperCase();
+                triggerType = 'comment';
+                issueNumber = context.payload.issue.number;
+              }
+            } else if (context.eventName === 'issues') {
+              const body = context.payload.issue?.body || '';
+              const match = body.match(/add\s+currency\s+([A-Z]{3})\b/i);
+              if (match) {
+                code = match[1].toUpperCase();
+                triggerType = 'issue';
+                issueNumber = context.payload.issue.number;
+              }
+            }
+
+            if (!code || !/^[A-Z]{3}$/.test(code)) {
+              core.setFailed('No valid 3-letter ISO 4217 currency code found');
+              return;
+            }
+
+            core.setOutput('currency_code', code);
+            core.setOutput('currency_code_lower', code.toLowerCase());
+            core.setOutput('trigger_type', triggerType);
+            core.setOutput('issue_number', issueNumber ? String(issueNumber) : '');
+
+            core.info(`Currency code: ${code}`);
+            core.info(`Trigger type: ${triggerType}`);
+            if (issueNumber) {
+              core.info(`Issue number: ${issueNumber}`);
+            }
+
+  add-currency:
+    name: Add Currency to Codebase
+    runs-on: depot-ubuntu-latest
+    needs: parse-currency-code
+    if: needs.parse-currency-code.outputs.currency_code != ''
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+
+      - name: Run add-currency script
+        id: add
+        continue-on-error: true
+        env:
+          CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+        run: |
+          set +e
+          yarn add:currency > output.log 2>&1
+          status=$?
+          cat output.log
+          exit "$status"
+
+      - name: Check if currency already exists
+        id: check
+        if: steps.add.outcome == 'failure'
+        env:
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+        run: |
+          if grep -q "already exists" output.log; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            line=$(grep -n "code: '${CURRENCY_CODE}'" packages/loot-core/src/shared/currencies.ts | cut -d: -f1 | head -1)
+            echo "line_number=$line" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Format, validate, and create release note
+        if: steps.add.outcome == 'success'
+        env:
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+          CURRENCY_CODE_LOWER: ${{ needs.parse-currency-code.outputs.currency_code_lower }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          yarn oxfmt packages/loot-core/src/shared/currencies.ts packages/desktop-client/src/components/settings/Currency.tsx
+          yarn validate:currencies
+          cat <<EOF > "upcoming-release-notes/add-currency-${CURRENCY_CODE_LOWER}.md"
+          ---
+          category: Enhancements
+          authors: [${ACTOR}]
+          ---
+
+          Add support for ${CURRENCY_CODE} currency.
+          EOF
+
+      - name: Create Pull Request
+        if: steps.add.outcome == 'success'
+        id: cpr
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'feat(currencies): add ${{ needs.parse-currency-code.outputs.currency_code }} currency support'
+          branch: currency/add-${{ needs.parse-currency-code.outputs.currency_code_lower }}
+          delete-branch: true
+          add-paths: |
+            packages/loot-core/src/shared/currencies.ts
+            packages/desktop-client/src/components/settings/Currency.tsx
+            upcoming-release-notes/add-currency-${{ needs.parse-currency-code.outputs.currency_code_lower }}.md
+          title: 'Add ${{ needs.parse-currency-code.outputs.currency_code }} currency support'
+          body: |
+            ## 👱 Human Summary
+
+            ## Description
+
+            Automatically adds `${{ needs.parse-currency-code.outputs.currency_code }}` currency metadata (derived from Unicode CLDR 49) to `currencies.ts`, adds its translation entry to `Currency.tsx`, and adds an upcoming release note.
+
+            ## Related issue(s)
+
+            ${{ needs.parse-currency-code.outputs.issue_number != '' && format('Relates to #{0}', needs.parse-currency-code.outputs.issue_number) || '' }}
+
+            ## Testing
+
+            1. Open Settings -> Currency.
+            2. Select `${{ needs.parse-currency-code.outputs.currency_code }}` from the Default currency dropdown.
+            3. Confirm the symbol, decimal places, symbol position, and number format match expectations.
+
+            ## Proof
+
+            - [ ] This change has no user-visible effect (e.g. refactor, types, tests), so there is nothing to show
+
+            <!--- actual-bot-sections --->
+          labels: |
+            enhancement
+
+      - name: Comment on issue - Success
+        if: steps.add.outcome == 'success' && needs.parse-currency-code.outputs.issue_number != '' && steps.cpr.outputs.pull-request-number != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+          ISSUE_NUMBER: ${{ needs.parse-currency-code.outputs.issue_number }}
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+        with:
+          script: |
+            const { PR_NUMBER, ISSUE_NUMBER, CURRENCY_CODE } = process.env;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number.parseInt(ISSUE_NUMBER, 10),
+              body: `Created PR #${PR_NUMBER} to add **${CURRENCY_CODE}** currency support using CLDR 49 metadata. The changes are ready for review.`,
+            });
+
+      - name: Comment on issue - Already exists
+        if: steps.check.outputs.exists == 'true' && needs.parse-currency-code.outputs.issue_number != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          LINE_NUMBER: ${{ steps.check.outputs.line_number }}
+          ISSUE_NUMBER: ${{ needs.parse-currency-code.outputs.issue_number }}
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+          REPOSITORY: ${{ github.repository }}
+        with:
+          script: |
+            const { LINE_NUMBER, ISSUE_NUMBER, CURRENCY_CODE, REPOSITORY } = process.env;
+            const link = LINE_NUMBER
+              ? `[currencies.ts#L${LINE_NUMBER}](https://github.com/${REPOSITORY}/blob/master/packages/loot-core/src/shared/currencies.ts#L${LINE_NUMBER})`
+              : `[currencies.ts](https://github.com/${REPOSITORY}/blob/master/packages/loot-core/src/shared/currencies.ts)`;
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number.parseInt(ISSUE_NUMBER, 10),
+              body: `Currency **${CURRENCY_CODE}** already exists in the codebase: ${link}`,
+            });
+
+      - name: Comment on issue - Failure
+        if: steps.add.outcome == 'failure' && steps.check.outputs.exists != 'true' && needs.parse-currency-code.outputs.issue_number != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.parse-currency-code.outputs.issue_number }}
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        with:
+          script: |
+            const { ISSUE_NUMBER, CURRENCY_CODE, REPOSITORY, RUN_ID } = process.env;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number.parseInt(ISSUE_NUMBER, 10),
+              body: `Failed to add currency **${CURRENCY_CODE}**. The code may not exist in CLDR 49 or updating the files failed. See the [workflow logs](https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}) for details.`,
+            });
+
+      - name: Fail workflow if add failed
+        if: steps.add.outcome == 'failure' && steps.check.outputs.exists != 'true'
+        env:
+          CURRENCY_CODE: ${{ needs.parse-currency-code.outputs.currency_code }}
+        run: |
+          echo "::error::Failed to add currency ${CURRENCY_CODE}"
+          cat output.log
+          exit 1
