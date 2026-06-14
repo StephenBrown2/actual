@@ -12,7 +12,10 @@ import {
   splitTransaction,
   updateTransaction,
 } from '@actual-app/core/shared/transactions';
-import { integerToCurrency } from '@actual-app/core/shared/util';
+import {
+  integerToCurrency,
+  setNumberFormat,
+} from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   CategoryEntity,
@@ -1860,5 +1863,44 @@ describe('useAmountColumnWidths', () => {
     expect(result.current.amount).toBeGreaterThan(
       DEFAULT_AMOUNT_COLUMN_WIDTHS.amount,
     );
+  });
+
+  it('recomputes when currency changes at the same numeric magnitude', () => {
+    // Large enough that both formatted strings clear the default-width
+    // floor, so the 2dp-vs-0dp character-count difference actually shows.
+    const transactions = [transaction(123456789012)];
+
+    const { result: usd } = renderHook(() =>
+      useAmountColumnWidths(transactions, null, 'USD'),
+    );
+    const { result: jpy } = renderHook(() =>
+      useAmountColumnWidths(transactions, null, 'JPY'),
+    );
+
+    // Same integer amount, but JPY (0dp) formats to fewer characters than
+    // USD (2dp), so the two currencies must not share a cached width.
+    expect(jpy.current.amount).not.toBe(usd.current.amount);
+  });
+
+  it('measures with the display formatter when no currency is set', () => {
+    // With hideFraction on and currency '', the cells render via
+    // integerToCurrency (no decimals). Measuring with an unguarded
+    // integerToCurrencyWithDecimal would force 2dp and over-measure by
+    // three characters.
+    setNumberFormat({ format: 'comma-dot', hideFraction: true });
+    try {
+      const transactions = [transaction(123456789012)];
+
+      const { result: noCurrency } = renderHook(() =>
+        useAmountColumnWidths(transactions, null, ''),
+      );
+      const { result: usd } = renderHook(() =>
+        useAmountColumnWidths(transactions, null, 'USD'),
+      );
+
+      expect(noCurrency.current.amount).toBeLessThan(usd.current.amount);
+    } finally {
+      setNumberFormat({ format: 'comma-dot', hideFraction: false });
+    }
   });
 });

@@ -67,6 +67,7 @@ import {
   amountToCurrency,
   currencyToAmount,
   integerToCurrency,
+  integerToCurrencyWithDecimal,
   titleFirst,
 } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
@@ -112,6 +113,7 @@ import {
   SchedulesProvider,
   useCachedSchedules,
 } from '#hooks/useCachedSchedules';
+import { useDecimalCurrencyCode } from '#hooks/useDecimalCurrencyCode';
 import { DisplayPayeeProvider, useDisplayPayee } from '#hooks/useDisplayPayee';
 import {
   DropHighlight,
@@ -200,12 +202,21 @@ function measureAmountColumnWidth(values: string[], minWidth: number) {
 export function useAmountColumnWidths(
   transactions: TransactionEntity[],
   balances: Record<TransactionEntity['id'], IntegerAmount> | null,
+  currency: string = '',
 ): AmountColumnWidths {
+  // Must stay in step with how the amount and balance cells render below:
+  // an unguarded integerToCurrencyWithDecimal would measure a different
+  // string than is displayed whenever `currency` is unset.
+  const formatAmount = (value: IntegerAmount) =>
+    currency
+      ? integerToCurrencyWithDecimal(value, currency)
+      : integerToCurrency(value);
+
   const debitCreditValues = transactions.map(t =>
-    integerToCurrency(Math.abs(t.amount ?? 0)),
+    formatAmount(Math.abs(t.amount ?? 0)),
   );
   const balanceValues = balances
-    ? Object.values(balances).map(balance => integerToCurrency(balance))
+    ? Object.values(balances).map(balance => formatAmount(balance))
     : [];
 
   return {
@@ -1106,10 +1117,15 @@ const Transaction = memo(function Transaction({
   const dispatchSelected = useSelectedDispatch();
   const triggerRef = useRef(null);
 
+  // Resolve the budget's base currency for decimal-aware amount I/O, gated on
+  // the currencyPrecision flag ('' = legacy 2dp). MC-2 will swap this for the
+  // per-account currency.
+  const currency = useDecimalCurrencyCode();
+
   const [prevShowZero, setPrevShowZero] = useState(showZeroInDeposit);
   const [prevTransaction, setPrevTransaction] = useState(originalTransaction);
   const [transaction, setTransaction] = useState(() =>
-    serializeTransaction(originalTransaction, showZeroInDeposit),
+    serializeTransaction(originalTransaction, showZeroInDeposit, currency),
   );
   const isPreview = isPreviewId(transaction.id);
 
@@ -1118,7 +1134,7 @@ const Transaction = memo(function Transaction({
     showZeroInDeposit !== prevShowZero
   ) {
     setTransaction(
-      serializeTransaction(originalTransaction, showZeroInDeposit),
+      serializeTransaction(originalTransaction, showZeroInDeposit, currency),
     );
     setPrevTransaction(originalTransaction);
     setPrevShowZero(showZeroInDeposit);
@@ -1271,10 +1287,13 @@ const Transaction = memo(function Transaction({
       const deserialized = deserializeTransaction(
         newTransaction,
         originalTransaction,
+        currency,
       );
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
-      setTransaction(serializeTransaction(deserialized, showZeroInDeposit));
+      setTransaction(
+        serializeTransaction(deserialized, showZeroInDeposit, currency),
+      );
 
       const deserializedName = ['credit', 'debit'].includes(name)
         ? 'amount'
@@ -2041,7 +2060,9 @@ const Transaction = memo(function Transaction({
             value={
               runningBalance == null || isChild || isTemporaryId(id)
                 ? ''
-                : integerToCurrency(runningBalance)
+                : currency
+                  ? integerToCurrencyWithDecimal(runningBalance, currency)
+                  : integerToCurrency(runningBalance)
             }
             valueStyle={{
               color:
@@ -2209,7 +2230,9 @@ const Transaction = memo(function Transaction({
                 textAlign: 'right',
               }}
             >
-              {integerToCurrency(amount)}
+              {currency
+                ? integerToCurrencyWithDecimal(amount, currency)
+                : integerToCurrency(amount)}
             </Text>
           </View>
         )}
@@ -2335,6 +2358,7 @@ function TransactionError({
   onDistributeRemainder,
   style,
 }: TransactionErrorProps) {
+  const currency = useDecimalCurrencyCode();
   switch (error.type) {
     case 'SplitTransactionError':
       if (error.version === 1) {
@@ -2352,9 +2376,14 @@ function TransactionError({
             <Text style={{ whiteSpace: 'nowrap' }}>
               <Trans>Amount left:</Trans>{' '}
               <Text style={{ fontWeight: 500 }}>
-                {integerToCurrency(
-                  isDeposit ? error.difference : -error.difference,
-                )}
+                {currency
+                  ? integerToCurrencyWithDecimal(
+                      isDeposit ? error.difference : -error.difference,
+                      currency,
+                    )
+                  : integerToCurrency(
+                      isDeposit ? error.difference : -error.difference,
+                    )}
               </Text>
             </Text>
             <View style={{ flex: 1 }} />
@@ -2671,6 +2700,7 @@ function TransactionTableInner({
   const containerRef = createRef<HTMLDivElement>();
   const isAddingPrev = usePrevious(props.isAdding);
   const [scrollWidth, setScrollWidth] = useState(0);
+  const currency = useDecimalCurrencyCode();
 
   function saveScrollWidth(parent: number, child: number) {
     const width = parent > 0 && child > 0 && parent - child;
@@ -2727,6 +2757,7 @@ function TransactionTableInner({
   const amountColumnWidths = useAmountColumnWidths(
     transactionsToRender,
     props.balances,
+    currency,
   );
 
   const renderRow: TableProps<TransactionEntity>['renderItem'] = ({
