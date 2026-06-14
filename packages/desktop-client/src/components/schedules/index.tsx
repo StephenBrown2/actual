@@ -6,6 +6,7 @@ import { Button } from '@actual-app/components/button';
 import { SvgAdd } from '@actual-app/components/icons/v1';
 import {
   SvgCalendar,
+  SvgDownloadThickBottom,
   SvgSearchAlternate,
 } from '@actual-app/components/icons/v2';
 import { theme } from '@actual-app/components/theme';
@@ -20,6 +21,7 @@ import { Search } from '#components/common/Search';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import { useSchedules } from '#hooks/useSchedules';
 import { pushModal } from '#modals/modalsSlice';
+import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
 import { SchedulesTable } from './SchedulesTable';
@@ -51,6 +53,26 @@ export function Schedules() {
   const onChangeUpcomingLength = useCallback(() => {
     dispatch(pushModal({ modal: { name: 'schedules-upcoming-length' } }));
   }, [dispatch]);
+
+  async function onExportIcal() {
+    try {
+      const icalStr = await send('schedule/export-ical');
+      await window.Actual.saveFile(
+        icalStr,
+        'actual-schedules.ics',
+        t('Export to Calendar'),
+      );
+    } catch {
+      dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t('Failed to export schedules.'),
+          },
+        }),
+      );
+    }
+  }
 
   const onAction = useCallback(
     async (name: ScheduleItemAction, id: ScheduleEntity['id']) => {
@@ -114,7 +136,7 @@ export function Schedules() {
           />
         }
         menu={
-          <PageMenuButton<'discover' | 'upcoming-length'>
+          <PageMenuButton<'discover' | 'upcoming-length' | 'export-ical'>
             items={[
               {
                 name: 'discover',
@@ -126,12 +148,19 @@ export function Schedules() {
                 text: t('Change upcoming length'),
                 icon: SvgCalendar,
               },
+              {
+                name: 'export-ical',
+                text: t('Export to Calendar'),
+                icon: SvgDownloadThickBottom,
+              },
             ]}
             onMenuSelect={name => {
               if (name === 'discover') {
                 onDiscover();
-              } else {
+              } else if (name === 'upcoming-length') {
                 onChangeUpcomingLength();
+              } else {
+                void onExportIcal();
               }
             }}
           />
