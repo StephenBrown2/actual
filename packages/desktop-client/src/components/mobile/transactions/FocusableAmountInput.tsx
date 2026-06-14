@@ -12,10 +12,11 @@ import type { CSSProperties as EmotionCSSProperties } from '@actual-app/componen
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { getDecimalPlaces } from '@actual-app/core/shared/currencies';
 import {
-  amountToCurrency,
   appendDecimals,
   currencyToAmount,
+  getNumberFormat,
   reapplyThousandSeparators,
 } from '@actual-app/core/shared/util';
 import { css } from '@emotion/css';
@@ -24,8 +25,21 @@ import { makeAmountFullStyle } from '#components/budget/util';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
+// hideFraction forces 0dp; otherwise use the currency's precision (2dp for
+// the default '' / None currency).
+function decimalPlacesFor(currency: string, hideFraction: unknown): number {
+  if (String(hideFraction) === 'true') return 0;
+  return currency ? getDecimalPlaces(currency) : 2;
+}
+
+function makeAmountFormatter(decimalPlaces: number) {
+  return (amount: number) =>
+    getNumberFormat({ decimalPlaces }).formatter.format(amount);
+}
+
 type AmountInputProps = {
   value: number;
+  currency?: string;
   focused?: boolean;
   style?: CSSProperties;
   textStyle?: CSSProperties;
@@ -42,6 +56,7 @@ const AmountInput = memo(function AmountInput({
   focused,
   style,
   textStyle,
+  currency = '',
   ...props
 }: AmountInputProps) {
   const [editing, setEditing] = useState(false);
@@ -49,6 +64,9 @@ const AmountInput = memo(function AmountInput({
   const [value, setValue] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const [hideFraction] = useSyncedPref('hideFraction');
+
+  const decimalPlaces = decimalPlacesFor(currency, hideFraction);
+  const formatAmount = makeAmountFormatter(decimalPlaces);
 
   const mergedInputRef = useMergedRefs<HTMLInputElement>(
     props.inputRef,
@@ -118,7 +136,7 @@ const AmountInput = memo(function AmountInput({
 
   const onChangeText = (text: string) => {
     text = reapplyThousandSeparators(text);
-    text = appendDecimals(text, String(hideFraction) === 'true');
+    text = appendDecimals(text, decimalPlaces);
     setEditing(true);
     setText(text);
     props.onChangeValue?.(text);
@@ -161,7 +179,7 @@ const AmountInput = memo(function AmountInput({
         }}
         data-testid="amount-input-text"
       >
-        {editing ? text || amountToCurrency(0) : amountToCurrency(value)}
+        {editing ? text || formatAmount(0) : formatAmount(value)}
       </Text>
     </View>
   );
@@ -196,6 +214,10 @@ export const FocusableAmountInput = memo(function FocusableAmountInput({
 }: FocusableAmountInputProps) {
   const [isNegative, setIsNegative] = useState(true);
   const [liveValue, setLiveValue] = useState(Math.abs(value));
+  const [hideFraction] = useSyncedPref('hideFraction');
+
+  const decimalPlaces = decimalPlacesFor(props.currency ?? '', hideFraction);
+  const formatAmount = makeAmountFormatter(decimalPlaces);
 
   const maybeApplyNegative = (amount: number, negative: boolean) => {
     const absValue = Math.abs(amount);
@@ -308,7 +330,7 @@ export const FocusableAmountInput = memo(function FocusableAmountInput({
                 ...textStyle,
               }}
             >
-              {amountToCurrency(Math.abs(value))}
+              {formatAmount(Math.abs(value))}
             </Text>
           </View>
         </Button>

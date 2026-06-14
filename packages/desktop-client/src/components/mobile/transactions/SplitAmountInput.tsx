@@ -12,6 +12,7 @@ import { CalculatorAmountInput } from './CalculatorAmountInput';
 
 export type SplitAmountInputProps = {
   value: number;
+  currency?: string;
   negate?: boolean;
   onEnter?: () => void;
   onChange?: (value: number) => void;
@@ -24,6 +25,7 @@ export type SplitAmountInputProps = {
 
 export const SplitAmountInput = memo(function SplitAmountInput({
   autoFocus = false,
+  currency,
   disabled,
   negate = false,
   onBlur,
@@ -47,6 +49,7 @@ export const SplitAmountInput = memo(function SplitAmountInput({
     return (
       <CalculatorAmountInput
         autoFocus={autoFocus}
+        currency={currency}
         disabled={disabled}
         keyboardHeader={keyboardHeader}
         negate={negate}

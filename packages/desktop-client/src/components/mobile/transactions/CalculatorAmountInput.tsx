@@ -11,8 +11,9 @@ import { defaultInputClassName } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
+import { getDecimalPlaces } from '@actual-app/core/shared/currencies';
 import { isIOS } from '@actual-app/core/shared/platform';
-import { amountToCurrency } from '@actual-app/core/shared/util';
+import { getNumberFormat } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
@@ -43,6 +44,7 @@ export const calculatorAmountNormalStyle = {
 
 export type CalculatorAmountInputProps = {
   value: number;
+  currency?: string;
   variant?: 'normal' | 'large';
   negate?: boolean;
   style?: CSSProperties;
@@ -67,6 +69,7 @@ const placeholderClassName = css({
 
 export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   value,
+  currency,
   style,
   onChange,
   onFocus,
@@ -80,6 +83,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   keyboardHeader,
   ...props
 }: CalculatorAmountInputProps) {
+  const decimalPlaces = currency ? getDecimalPlaces(currency) : 2;
+  const formatAmount = useCallback(
+    (amount: number) =>
+      amount === 0
+        ? ''
+        : getNumberFormat({ decimalPlaces }).formatter.format(amount),
+    [decimalPlaces],
+  );
+
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? internalInputRef;
   const [iosInitialInteraction, setIosInitialInteraction] = useState(
@@ -272,10 +284,6 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     </>
   );
 });
-
-function formatAmount(value: number) {
-  return value === 0 ? '' : amountToCurrency(value);
-}
 
 function isNegativeAmount(value: number) {
   return value < 0 || Object.is(value, -0);

@@ -49,13 +49,14 @@ import {
   updateTransaction,
 } from '@actual-app/core/shared/transactions';
 import {
-  amountToInteger,
+  amountToCurrencyInteger,
   applyFindReplace,
   diffItems,
   getChangedValues,
   groupById,
   integerToAmount,
   integerToCurrency,
+  integerToCurrencyAmount,
   titleFirst,
 } from '@actual-app/core/shared/util';
 import type {
@@ -86,6 +87,9 @@ import { shouldApplyRuleChange } from '#components/transactions/table/utils';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useDecimalCurrencyCode } from '#hooks/useDecimalCurrencyCode';
+import { useFormat } from '#hooks/useFormat';
+import { useInputRefValue } from '#hooks/useInputRefValue';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
@@ -120,12 +124,13 @@ function getFieldName(transactionId: TransactionEntity['id'], field: string) {
 function serializeTransaction(
   transaction: TransactionEntity,
   dateFormat: string,
+  currency: string = '',
 ) {
   const { date, amount } = transaction;
   return {
     ...transaction,
     date: formatDate(parseISO(date), dateFormat),
-    amount: integerToAmount(amount || 0),
+    amount: integerToCurrencyAmount(amount || 0, currency),
   };
 }
 
@@ -133,6 +138,7 @@ function deserializeTransaction(
   transaction: TransactionEntity,
   originalTransaction: TransactionEntity | null,
   dateFormat: string,
+  currency: string = '',
 ) {
   const { amount, date: originalDate, ...realTransaction } = transaction;
 
@@ -166,7 +172,11 @@ function deserializeTransaction(
       monthUtils.currentDay();
   }
 
-  return { ...realTransaction, date, amount: amountToInteger(amount || 0) };
+  return {
+    ...realTransaction,
+    date,
+    amount: amountToCurrencyInteger(amount || 0, currency),
+  };
 }
 
 export function lookupName(items: CategoryEntity[], id?: CategoryEntity['id']) {
@@ -257,6 +267,7 @@ function Footer({
   onEditField,
   isFuture,
 }: FooterProps) {
+  const format = useFormat();
   const [transaction, ...childTransactions] = transactions;
   const emptySplitTransaction = childTransactions.find(t => t.amount === 0);
   const onClickRemainingSplit = () => {
@@ -321,10 +332,11 @@ function Footer({
               <Trans>
                 Add new split -{' '}
                 {{
-                  amount: integerToCurrency(
+                  amount: format(
                     transaction.amount > 0
                       ? transaction.error.difference
                       : -transaction.error.difference,
+                    'financial',
                   ),
                 }}{' '}
                 left
@@ -333,10 +345,11 @@ function Footer({
               <Trans>
                 Amount left:{' '}
                 {{
-                  amount: integerToCurrency(
+                  amount: format(
                     transaction.amount > 0
                       ? transaction.error.difference
                       : -transaction.error.difference,
+                    'financial',
                   ),
                 }}
               </Trans>
@@ -402,6 +415,7 @@ function Footer({
 type ChildTransactionEditProps = {
   keyboardHeader: ReactNode;
   transaction: TransactionEntity;
+  currency: string;
   negate: boolean;
   amountFocused: boolean;
   getCategory: (transaction: TransactionEntity, isOffBudget: boolean) => string;
@@ -430,6 +444,7 @@ const ChildTransactionEdit = forwardRef<
   (
     {
       transaction,
+      currency,
       negate,
       amountFocused,
       getCategory,
@@ -498,6 +513,7 @@ const ChildTransactionEdit = forwardRef<
             <FieldLabel title={t('Amount')} style={{ padding: 0 }} />
             <SplitAmountInput
               keyboardHeader={keyboardHeader}
+              currency={currency}
               disabled={
                 !!editingField &&
                 editingField !== getFieldName(transaction.id, 'amount')
@@ -649,12 +665,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     const [upcomingLength = DEFAULT_UPCOMING_SCHEDULE_DAYS] = useSyncedPref(
       'upcomingScheduledTransactionLength',
     );
+    const currency = useDecimalCurrencyCode();
     const transactions = useMemo(
       () =>
         unserializedTransactions.map(t =>
-          serializeTransaction(t, dateFormat),
+          serializeTransaction(t, dateFormat, currency),
         ) || [],
-      [unserializedTransactions, dateFormat],
+      [unserializedTransactions, dateFormat, currency],
     );
     const { data: { grouped: categoryGroups } = { grouped: [] } } =
       useCategories();
@@ -1210,6 +1227,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             <AmountInput
               value={transaction.amount}
               negate
+              currency={currency}
               disabled={
                 !!editingField &&
                 editingField !== getFieldName(transaction.id, 'amount')
@@ -1358,6 +1376,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             <ChildTransactionEdit
               key={childTrans.id}
               transaction={childTrans}
+              currency={currency}
               negate={transaction.amount <= 0}
               amountFocused={arr.findIndex(c => c.amount === 0) === i}
               ref={r => {
@@ -1571,6 +1590,7 @@ function TransactionEditUnconnected({
   const dispatch = useDispatch();
   const updatePayeeLocationMutation = useSavePayeeLocationMutation();
   const navigate = useNavigate();
+  const currency = useDecimalCurrencyCode();
   const [transactions, setTransactions] = useState<TransactionEntity[]>([]);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
@@ -1664,8 +1684,9 @@ function TransactionEditUnconnected({
             lastTransaction?.account ||
             null,
           category: searchParamCategory || locationState?.categoryId || null,
-          amount: -amountToInteger(
+          amount: -amountToCurrencyInteger(
             parseFloat(searchParams.get('amount') || '') || 0,
+            currency,
           ),
           cleared: searchParams.get('cleared') === 'true',
           notes: searchParams.get('notes') || '',
@@ -1680,6 +1701,7 @@ function TransactionEditUnconnected({
     searchParamCategory,
     searchParamPayee,
     searchParams,
+    currency,
   ]);
 
   const onUpdate = useCallback(
@@ -1691,6 +1713,7 @@ function TransactionEditUnconnected({
         serializedTransaction,
         null,
         dateFormat,
+        currency,
       );
 
       // Run the rules to auto-fill in any data. Right now we only do
@@ -1781,7 +1804,7 @@ function TransactionEditUnconnected({
         }
       }
     },
-    [dateFormat, isLocationGranted],
+    [dateFormat, isLocationGranted, currency],
   );
 
   const onSave = useCallback(
@@ -1889,11 +1912,11 @@ function TransactionEditUnconnected({
     }
 
     const updated = {
-      ...serializeTransaction(transaction, dateFormat),
+      ...serializeTransaction(transaction, dateFormat, currency),
       payee: nearestPayee.id,
     };
     void onUpdate(updated, 'payee');
-  }, [transactions, nearestPayee, onUpdate, dateFormat]);
+  }, [transactions, nearestPayee, onUpdate, dateFormat, currency]);
 
   if (accounts.length === 0) {
     return (
