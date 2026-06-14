@@ -12,7 +12,10 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
+import {
+  amountToCurrencyInteger,
+  integerToCurrencyAmount,
+} from '@actual-app/core/shared/util';
 import { t } from 'i18next';
 
 import { BudgetMenu } from '#components/budget/tracking/BudgetMenu';
@@ -26,6 +29,7 @@ import {
 import { AmountInput } from '#components/mobile/transactions/AmountInput';
 import { Notes } from '#components/Notes';
 import { useCategory } from '#hooks/useCategory';
+import { useDecimalCurrencyCode } from '#hooks/useDecimalCurrencyCode';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNotes } from '#hooks/useNotes';
 import type { Modal as ModalType } from '#modals/modalsSlice';
@@ -68,8 +72,12 @@ export function TrackingBudgetMenuModal({
   const notesId = category ? `${category.id}-${month}` : '';
   const originalNotes = useNotes(notesId) ?? '';
 
+  // Budget cells always operate in the budget's base currency. When unset
+  // ('' / None), amounts are always formatted with 2 decimal places.
+  const currency = useDecimalCurrencyCode();
+
   const _onUpdateBudget = (amount: number) => {
-    onUpdateBudget?.(amountToInteger(amount));
+    onUpdateBudget?.(amountToCurrencyInteger(amount, currency));
   };
 
   const _onEditNotes = () => {
@@ -116,7 +124,7 @@ export function TrackingBudgetMenuModal({
               <Trans>Budgeted</Trans>
             </Text>
             <AmountInput
-              value={integerToAmount(budgeted || 0)}
+              value={integerToCurrencyAmount(budgeted || 0, currency)}
               onEnter={() => state.close()}
               onChange={_onUpdateBudget}
               data-testid="budget-amount"
