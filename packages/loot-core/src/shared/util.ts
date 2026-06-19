@@ -459,31 +459,49 @@ export function integerToCurrencyWithDecimal(
   integerAmount: IntegerAmount,
   currencyCode?: string,
 ) {
-  if (currencyCode !== undefined) {
-    const dp = getDecimalPlaces(currencyCode);
+  if (currencyCode === undefined) {
+    // Legacy path: original behavior, no currency precision.
+    if (integerAmount % 100 !== 0) {
+      return integerToCurrency(
+        integerAmount,
+        getNumberFormat({ ...numberFormatConfig, hideFraction: false })
+          .formatter,
+      );
+    }
+    return integerToCurrency(integerAmount);
+  }
+
+  // Per-currency path: callers are responsible for only passing currencyCode
+  // when the currencyPrecision flag is enabled.
+  const dp = getDecimalPlaces(currencyCode);
+  const divisor = Math.pow(10, dp);
+
+  if (integerAmount % divisor !== 0) {
     return integerToCurrency(
       integerAmount,
-      getNumberFormat({ ...numberFormatConfig, decimalPlaces: dp }).formatter,
+      getNumberFormat({ ...numberFormatConfig, hideFraction: false }).formatter,
       dp,
     );
   }
-
-  // If decimal digits exist, keep them. Otherwise format them as usual.
-  if (integerAmount % 100 !== 0) {
-    return integerToCurrency(
-      integerAmount,
-      getNumberFormat({
-        ...numberFormatConfig,
-        hideFraction: false,
-      }).formatter,
-    );
-  }
-
-  return integerToCurrency(integerAmount);
+  return integerToCurrency(
+    integerAmount,
+    getNumberFormat({ ...numberFormatConfig, decimalPlaces: dp }).formatter,
+    dp,
+  );
 }
 
-export function amountToCurrencyInteger(amount: number, code: string): number {
-  return amountToInteger(amount, getDecimalPlaces(code));
+export function amountToCurrencyInteger(
+  amount: number,
+  currencyCode: string,
+): number {
+  return amountToInteger(amount, getDecimalPlaces(currencyCode));
+}
+
+export function integerToCurrencyAmount(
+  integerAmount: IntegerAmount,
+  currencyCode: string,
+): Amount {
+  return integerToAmount(integerAmount, getDecimalPlaces(currencyCode));
 }
 
 export function amountToCurrency(amount: Amount): CurrencyAmount {

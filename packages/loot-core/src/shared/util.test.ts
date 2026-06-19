@@ -2,6 +2,7 @@ import {
   amountToCurrencyInteger,
   currencyToAmount,
   getNumberFormat,
+  integerToCurrencyAmount,
   integerToCurrencyWithDecimal,
   looselyParseAmount,
   setNumberFormat,
@@ -301,6 +302,40 @@ describe('utility functions', () => {
           integerToCurrencyWithDecimal(encoded, currency).replace(/,/g, ''),
         );
         expect(decoded).toBeCloseTo(amount, 8);
+      },
+    );
+  });
+
+  describe('integerToCurrencyAmount', () => {
+    test('empty string (None) uses 2dp', () => {
+      expect(integerToCurrencyAmount(1234, '')).toBeCloseTo(12.34, 8);
+    });
+
+    test('USD uses 2dp', () => {
+      expect(integerToCurrencyAmount(1234, 'USD')).toBeCloseTo(12.34, 8);
+    });
+
+    test('JPY uses 0dp', () => {
+      expect(integerToCurrencyAmount(1234, 'JPY')).toBe(1234);
+    });
+
+    test('IRR uses 0dp', () => {
+      expect(integerToCurrencyAmount(1234, 'IRR')).toBe(1234);
+    });
+
+    test('unknown currency XYZ defaults to 2dp', () => {
+      expect(integerToCurrencyAmount(1234, 'XYZ')).toBeCloseTo(12.34, 8);
+    });
+
+    it.each<[number, string]>([
+      [1234, 'USD'],
+      [1234, 'JPY'],
+      [5678, 'IRR'],
+    ])(
+      'round-trip integerToCurrencyAmount/amountToCurrencyInteger: %s %s',
+      (integer, currency) => {
+        const decoded = integerToCurrencyAmount(integer, currency);
+        expect(amountToCurrencyInteger(decoded, currency)).toBe(integer);
       },
     );
   });

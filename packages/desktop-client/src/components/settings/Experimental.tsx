@@ -157,6 +157,8 @@ export function ExperimentalFeatures() {
   const goalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
   const showGoalTemplatesUI = goalTemplatesEnabled || goalTemplatesUIEnabled;
 
+  const currencyEnabled = useFeatureFlag('currency');
+
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
 
@@ -202,6 +204,25 @@ export function ExperimentalFeatures() {
             >
               <Trans>Currency support</Trans>
             </FeatureToggle>
+            {currencyEnabled && (
+              <View style={{ paddingLeft: 22 }}>
+                <FeatureToggle
+                  flag="currencyPrecision"
+                  note={
+                    <Trans>
+                      Warning: WORK IN PROGRESS! This subfeature will modify how
+                      amounts are stored in the database. If you select a
+                      currency with other than two decimals, it will save all
+                      new amounts with the new precision. This is irreversible
+                      and will cause rounding if you switch to a currency with
+                      different decimals
+                    </Trans>
+                  }
+                >
+                  <Trans>Subfeature: Per-currency decimal precision</Trans>
+                </FeatureToggle>
+              </View>
+            )}
             <FeatureToggle
               flag="mobileCalculator"
               feedbackLink="https://github.com/actualbudget/actual/issues/8255"
