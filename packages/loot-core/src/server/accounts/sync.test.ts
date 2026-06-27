@@ -7,13 +7,19 @@ import { getServer } from '#server/server-config';
 import { setSyncingMode } from '#server/sync';
 import { handlers } from '#server/tests/mockSyncServer';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
+import {
+  getDefaultCurrencyCode,
+  setDefaultCurrencyCode,
+} from '#server/util/currency';
 import * as monthUtils from '#shared/months';
+import { amountToCurrencyInteger, amountToInteger } from '#shared/util';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
 import type { SyncedPrefs } from '#types/prefs';
 
 import { app as accountsApp } from './app';
 import {
   addTransactions,
+  encodeStartingBalance,
   reconcileTransactions,
   simpleFinBatchSync,
 } from './sync';
@@ -946,5 +952,121 @@ describe('SimpleFin batch sync', () => {
     expect(missingResult).toBeDefined();
     expect(missingResult.res.error_code).toBe('ACCOUNT_MISSING');
     expect(missingResult.res.error_type).toBe('ACCOUNT_MISSING');
+  });
+});
+
+describe('sync amount encoding', () => {
+  beforeEach(async () => {
+    await global.emptyDatabase()();
+    await loadMappings();
+  });
+
+  describe('feature flag off (legacy: always 2dp)', () => {
+    it('JPY amounts are inflated by 100 without the flag', async () => {
+      await setDefaultCurrencyCode('JPY');
+      expect(amountToInteger(1234)).toBe(123400);
+    });
+
+    it('USD amounts use 2dp correctly without the flag', async () => {
+      await setDefaultCurrencyCode('USD');
+      expect(amountToInteger(12.34)).toBe(1234);
+    });
+  });
+
+  describe('feature flag on (per-currency precision)', () => {
+    beforeEach(() => {
+      db.runQuery(
+        "INSERT INTO preferences (id, value) VALUES ('flags.currencyPrecision', 'true')",
+      );
+    });
+
+    it('encodes 0dp currency (JPY) without decimal scaling', async () => {
+      await setDefaultCurrencyCode('JPY');
+      const currency = await getDefaultCurrencyCode();
+      expect(amountToCurrencyInteger(1234, currency)).toBe(1234);
+      expect(amountToCurrencyInteger(50000, currency)).toBe(50000);
+    });
+
+    it('encodes 2dp currency (USD) with cent scaling', async () => {
+      await setDefaultCurrencyCode('USD');
+      const currency = await getDefaultCurrencyCode();
+      expect(amountToCurrencyInteger(12.34, currency)).toBe(1234);
+      expect(amountToCurrencyInteger(100, currency)).toBe(10000);
+    });
+
+    it('falls back to 2dp when defaultCurrencyCode is unset', async () => {
+      const currency = await getDefaultCurrencyCode();
+      expect(currency).toBe('');
+      expect(amountToCurrencyInteger(12.34, currency)).toBe(1234);
+    });
+  });
+
+  // Providers all scale `startingBalance` at a fixed 2dp server side, so it has
+  // to be unscaled before it can be combined with amounts encoded at the
+  // budget's precision. Without that, a 0dp budget mixes two scales in one
+  // subtraction and the opening balance is not merely wrong, it is meaningless.
+  describe('starting balance encoding', () => {
+    // 1500.00 current balance, less a 250.00 and a 100.50 transaction
+    const txns = [
+      { transactionAmount: { amount: '250.00' } },
+      { transactionAmount: { amount: '100.50' } },
+    ];
+    // A whole-unit currency: 1500 current, less 250 and 100. JPY is used here
+    // because HUF is still 2dp at this point; DP-7.0 reclassifies HUF (with
+    // CLP, COP, IDR, and PKR) to 0dp, and this path picks that up with no
+    // change, since the precision is read from the live currency table.
+    const zeroDpTxns = [
+      { transactionAmount: { amount: '250' } },
+      { transactionAmount: { amount: '100' } },
+    ];
+
+    describe('feature flag off (legacy: always 2dp)', () => {
+      it('matches the pre-existing cent-scaled result', async () => {
+        await setDefaultCurrencyCode('USD');
+        // 150000 cents in, 1149.50 out
+        expect(encodeStartingBalance(150000 / 100, txns)).toBe(114950);
+      });
+
+      it('is unchanged for a 0dp currency while the flag is off', async () => {
+        await setDefaultCurrencyCode('JPY');
+        expect(encodeStartingBalance(150000 / 100, zeroDpTxns)).toBe(115000);
+      });
+    });
+
+    describe('feature flag on (per-currency precision)', () => {
+      beforeEach(() => {
+        db.runQuery(
+          "INSERT INTO preferences (id, value) VALUES ('flags.currencyPrecision', 'true')",
+        );
+      });
+
+      it('encodes a 2dp budget at cent scale', async () => {
+        await setDefaultCurrencyCode('USD');
+        expect(encodeStartingBalance(150000 / 100, txns)).toBe(114950);
+      });
+
+      it('encodes a 0dp budget at whole-unit scale', async () => {
+        await setDefaultCurrencyCode('JPY');
+        // The provider sent 150000 (¥1500 scaled at 2dp). Unscaled that is
+        // ¥1500; less ¥350 of transactions leaves ¥1150, stored as 1150.
+        expect(encodeStartingBalance(150000 / 100, zeroDpTxns)).toBe(1150);
+      });
+
+      it('encodes a goCardless-style pre-subtracted balance at 0dp', async () => {
+        await setDefaultCurrencyCode('JPY');
+        // goCardless already subtracted server side, so no transactions here.
+        expect(encodeStartingBalance(115000 / 100, [])).toBe(1150);
+      });
+
+      it('handles numeric transaction amounts as well as strings', async () => {
+        await setDefaultCurrencyCode('JPY');
+        expect(
+          encodeStartingBalance(150000 / 100, [
+            { transactionAmount: { amount: 250 } },
+            { transactionAmount: { amount: 100 } },
+          ]),
+        ).toBe(1150);
+      });
+    });
   });
 });

@@ -14,6 +14,7 @@ import { getServer } from '#server/server-config';
 import { batchMessages } from '#server/sync';
 import { batchUpdateTransactions } from '#server/transactions';
 import { runRules } from '#server/transactions/transaction-rules';
+import { displayAmountToInteger } from '#server/util/currency';
 import {
   defaultMappings,
   mappingsFromString,
@@ -24,11 +25,7 @@ import {
   makeChild as makeChildTransaction,
   recalculateSplit,
 } from '#shared/transactions';
-import {
-  amountToInteger,
-  hasFieldsChanged,
-  integerToAmount,
-} from '#shared/util';
+import { hasFieldsChanged, integerToAmount } from '#shared/util';
 import type {
   AccountEntity,
   BankSyncResponse,
@@ -578,7 +575,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     normalized.push({
       payee_name: payeeName,
       trans: {
-        amount: amountToInteger(trans.amount),
+        amount: displayAmountToInteger(trans.amount),
         payee: trans.payee,
         account: trans.account,
         date,
@@ -1064,6 +1061,27 @@ export async function addTransactions(
   return newTransactions;
 }
 
+/**
+ * Encodes an account's starting balance at the budget currency's precision.
+ *
+ * Every bank sync provider scales `startingBalance` at a fixed two decimal
+ * places whatever the account's currency, so it cannot be mixed with amounts
+ * encoded at the budget's precision. `currentBalanceAmount` is that value
+ * unscaled back into a real amount; the transactions are subtracted in real
+ * amounts too, and the single encode happens here. Pass an empty list for a
+ * provider that already subtracted them server side.
+ */
+export function encodeStartingBalance(
+  currentBalanceAmount: number,
+  transactions: Array<{ transactionAmount: { amount: string | number } }>,
+): number {
+  const previousBalance = transactions.reduce(
+    (total, trans) => total - Number(trans.transactionAmount.amount),
+    currentBalanceAmount,
+  );
+  return displayAmountToInteger(previousBalance);
+}
+
 async function processBankSyncDownload(
   download,
   id,
@@ -1097,25 +1115,20 @@ async function processBankSyncDownload(
 
   if (initialSync) {
     const { transactions } = download;
-    let balanceToUse = currentBalance;
+
+    const currentBalanceAmount = currentBalance / 100;
+
+    // goCardless subtracts the transactions server side, so its value is
+    // already the starting balance and only needs encoding.
+    let balanceToUse = encodeStartingBalance(currentBalanceAmount, []);
 
     // Use custom starting balance if provided, otherwise calculate it
     if (customStartingBalance !== undefined) {
       balanceToUse = customStartingBalance;
     } else if (acctRow.account_sync_source === 'simpleFin') {
-      const previousBalance = transactions.reduce((total, trans) => {
-        return (
-          total - parseInt(trans.transactionAmount.amount.replace('.', ''))
-        );
-      }, currentBalance);
-      balanceToUse = previousBalance;
+      balanceToUse = encodeStartingBalance(currentBalanceAmount, transactions);
     } else if (acctRow.account_sync_source === 'pluggyai') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
-        (total, trans) => total - trans.transactionAmount.amount * 100,
-        currentBalance,
-      );
-      balanceToUse = Math.round(previousBalance);
+      balanceToUse = encodeStartingBalance(currentBalanceAmount, transactions);
     } else if (acctRow.account_sync_source === 'enableBanking') {
       const importPending = await aqlQuery(
         q('preferences')
@@ -1125,18 +1138,9 @@ async function processBankSyncDownload(
       const importable = importPending
         ? transactions
         : transactions.filter(trans => Boolean(trans.booked));
-      const previousBalance = importable.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
-      balanceToUse = previousBalance;
+      balanceToUse = encodeStartingBalance(currentBalanceAmount, importable);
     } else if (acctRow.account_sync_source === 'akahu') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
-        (total, trans) =>
-          total - amountToInteger(trans.transactionAmount.amount),
-        currentBalance,
-      );
-      balanceToUse = Math.round(previousBalance);
+      balanceToUse = encodeStartingBalance(currentBalanceAmount, transactions);
     }
 
     const oldestTransaction = transactions[transactions.length - 1];
