@@ -2,7 +2,7 @@
 import { stringify as csvStringify } from 'csv-stringify/sync';
 
 import { aqlQuery } from '#server/aql';
-import { integerToAmount } from '#shared/util';
+import { integerToDisplayAmount } from '#server/util/currency';
 
 const FORMULA_TRIGGERS = /^[=+\-@\t\r]/;
 
@@ -57,7 +57,7 @@ export async function exportToCSV(
       Payee: payeeNamesById[payee],
       Notes: notes,
       Category: categoryNamesById[category],
-      Amount: amount == null ? 0 : integerToAmount(amount),
+      Amount: amount == null ? 0 : integerToDisplayAmount(amount),
       Cleared: cleared,
       Reconciled: reconciled,
     }),
@@ -123,12 +123,11 @@ export async function exportQueryToCSV(query) {
           : trans.Notes,
       Category_Group: trans.CategoryGroup,
       Category: trans.Category,
-      Amount: trans.IsParent
-        ? 0
-        : trans.Amount == null
+      Amount:
+        trans.IsParent || trans.Amount == null
           ? 0
-          : integerToAmount(trans.Amount),
-      Split_Amount: trans.IsParent ? integerToAmount(trans.Amount) : 0,
+          : integerToDisplayAmount(trans.Amount),
+      Split_Amount: trans.IsParent ? integerToDisplayAmount(trans.Amount) : 0,
       Cleared:
         trans.Reconciled === true
           ? 'Reconciled'

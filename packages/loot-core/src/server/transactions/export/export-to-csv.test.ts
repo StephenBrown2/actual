@@ -1,6 +1,11 @@
 import { parse as csvParse } from 'csv-parse/sync';
 
+import * as db from '#server/db';
+import { setDefaultCurrencyCode } from '#server/util/currency';
+
 import { exportToCSV } from './export-to-csv';
+
+beforeEach(global.emptyDatabase());
 
 describe('exportToCSV', () => {
   const accounts = [{ id: 'a1', name: 'Checking' }];
@@ -56,5 +61,20 @@ describe('exportToCSV', () => {
   it('does not prefix negative numeric amounts', async () => {
     const { row } = await payeeCell('Acme', -2500);
     expect(row.Amount).toBe('-25');
+  });
+
+  it('uses 2dp for JPY when feature flag is off', async () => {
+    await setDefaultCurrencyCode('JPY');
+    const { row } = await payeeCell('Acme', 1234);
+    expect(row.Amount).toBe('12.34');
+  });
+
+  it('formats amounts using 0dp for JPY when feature flag is on', async () => {
+    db.runQuery(
+      "INSERT INTO preferences (id, value) VALUES ('flags.currencyPrecision', 'true')",
+    );
+    await setDefaultCurrencyCode('JPY');
+    const { row } = await payeeCell('Acme', 1234);
+    expect(row.Amount).toBe('1234');
   });
 });
