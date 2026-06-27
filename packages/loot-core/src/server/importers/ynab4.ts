@@ -3,11 +3,27 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { logger } from '#platform/server/log';
 import { send } from '#server/main-app';
+import {
+  isCurrencyPrecisionEnabledSync,
+  setDefaultCurrencyCode,
+} from '#server/util/currency';
 import { safeUnzip } from '#server/util/zip';
 import * as monthUtils from '#shared/months';
-import { amountToInteger, groupBy, sortByKey } from '#shared/util';
+import {
+  amountToCurrencyInteger,
+  amountToInteger,
+  groupBy,
+  sortByKey,
+} from '#shared/util';
 
 import type * as YNAB4 from './ynab4-types';
+
+function amountFromYnab4(amount: number, currency: string): number {
+  if (isCurrencyPrecisionEnabledSync()) {
+    return amountToCurrencyInteger(amount, currency);
+  }
+  return amountToInteger(amount);
+}
 
 // Importer
 
@@ -133,6 +149,7 @@ async function importTransactions(
   data: YNAB4.YFull,
   entityIdMap: Map<string, string>,
 ) {
+  const currencyCode = data.budgetMetaData.currencyISOSymbol ?? '';
   const categories = await send('api/categories-get');
   const incomeCategoryId: string = categories.find(
     cat => cat.name === 'Income',
@@ -211,7 +228,7 @@ async function importTransactions(
 
           const newTransaction = {
             id,
-            amount: amountToInteger(transaction.amount),
+            amount: amountFromYnab4(transaction.amount, currencyCode),
             category: isOffBudget(entityIdMap.get(accountId))
               ? null
               : getCategory(transaction.categoryId),
@@ -230,7 +247,7 @@ async function importTransactions(
                 .map(t => {
                   return {
                     id: entityIdMap.get(t.entityId),
-                    amount: amountToInteger(t.amount),
+                    amount: amountFromYnab4(t.amount, currencyCode),
                     category: getCategory(t.categoryId),
                     notes: t.memo || null,
                     ...transferProperties(t),
@@ -286,6 +303,7 @@ async function importBudgets(
   data: YNAB4.YFull,
   entityIdMap: Map<string, string>,
 ) {
+  const currencyCode = data.budgetMetaData.currencyISOSymbol ?? '';
   const budgets = sortByKey(data.monthlyBudgets, 'month');
 
   await send('api/batch-budget-start');
@@ -298,7 +316,7 @@ async function importBudgets(
 
       await Promise.all(
         filled.map(async catBudget => {
-          const amount = amountToInteger(catBudget.budgeted);
+          const amount = amountFromYnab4(catBudget.budgeted, currencyCode);
           const catId = entityIdMap.get(catBudget.categoryId);
           const month = monthUtils.monthFromDate(budget.month);
           if (!catId) {
@@ -376,6 +394,11 @@ function findLatestDevice(
 
 export async function doImport(data: YNAB4.YFull) {
   const entityIdMap = new Map<string, string>();
+
+  const currencyCode = data.budgetMetaData.currencyISOSymbol ?? '';
+  if (currencyCode) {
+    await setDefaultCurrencyCode(currencyCode);
+  }
 
   logger.log('Importing Accounts...');
   await importAccounts(data, entityIdMap);

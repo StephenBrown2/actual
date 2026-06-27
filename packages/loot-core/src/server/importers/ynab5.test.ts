@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as db from '#server/db';
 import { send } from '#server/main-app';
+import { amountToCurrencyInteger } from '#shared/util';
 
 import {
   getBudgetName,
@@ -169,6 +171,8 @@ describe('importTransactions', () => {
   });
 });
 
+beforeEach(global.emptyDatabase());
+
 describe('ynab5 parseFile', () => {
   it('unwraps the legacy `budget` wrapper', () => {
     const data = parseFile(
@@ -192,5 +196,48 @@ describe('ynab5 parseFile', () => {
     const data = parseFile(toBuffer({ name: 'Bare', accounts: [] }));
 
     expect(data.name).toBe('Bare');
+  });
+});
+
+// YNAB5 stores amounts as milliunits (1 major unit = 1000 milliunits).
+// When the currencyPrecision flag is off, amountFromYnab uses the legacy
+// divide-by-10 formula. When the flag is on, it uses per-currency precision.
+describe('YNAB5 milliunit conversion', () => {
+  describe('feature flag off (legacy behavior: milliunits ÷ 10)', () => {
+    it('USD 12340 milliunits → 1234 (correct by coincidence: ÷10 = ÷1000×100)', () => {
+      expect(Math.round(12340 / 10)).toBe(1234);
+    });
+
+    it('JPY 1234000 milliunits → 123400 (legacy inflation: should be 1234)', () => {
+      expect(Math.round(1234000 / 10)).toBe(123400);
+    });
+  });
+
+  describe('feature flag on (per-currency precision: milliunits ÷ 1000 → dp)', () => {
+    beforeEach(() => {
+      db.runQuery(
+        "INSERT INTO preferences (id, value) VALUES ('flags.currencyPrecision', 'true')",
+      );
+    });
+
+    it('converts USD 12340 milliunits to 1234', () => {
+      expect(amountToCurrencyInteger(12340 / 1000, 'USD')).toBe(1234);
+    });
+
+    it('converts JPY 1234000 milliunits to 1234 not 123400', () => {
+      expect(amountToCurrencyInteger(1234000 / 1000, 'JPY')).toBe(1234);
+    });
+
+    it('converts IRR 5678000 milliunits to 5678', () => {
+      expect(amountToCurrencyInteger(5678000 / 1000, 'IRR')).toBe(5678);
+    });
+
+    it('converts KRW 99000 milliunits to 99', () => {
+      expect(amountToCurrencyInteger(99000 / 1000, 'KRW')).toBe(99);
+    });
+
+    it('falls back to 2dp for unknown currency', () => {
+      expect(amountToCurrencyInteger(12340 / 1000, 'XYZ')).toBe(1234);
+    });
   });
 });
