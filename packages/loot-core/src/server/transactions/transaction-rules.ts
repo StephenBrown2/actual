@@ -24,12 +24,18 @@ import {
   Rule,
   RuleIndexer,
 } from '#server/rules';
+import type { CurrencyContext } from '#server/rules/action';
 import {
   collectFormulasFromActions,
   extractBalanceOfLiterals,
   resolveAccountIdForBalanceOf,
 } from '#server/rules/balanceOfFormula';
 import { addSyncListener, batchMessages } from '#server/sync';
+import {
+  getDefaultCurrencyCodeSync,
+  isCurrencyPrecisionEnabledSync,
+} from '#server/util/currency';
+import { getDecimalPlaces } from '#shared/currencies';
 import {
   addDays,
   currentDay,
@@ -317,6 +323,12 @@ export async function getAllRuleIdsFromSchedules(
   return ruleIds;
 }
 
+export function buildCurrencyContext(): CurrencyContext {
+  if (!isCurrencyPrecisionEnabledSync()) return null;
+  const code = getDefaultCurrencyCodeSync();
+  return { code, decimalPlaces: getDecimalPlaces(code) };
+}
+
 // Runner
 export async function runRules(
   trans,
@@ -364,12 +376,14 @@ export async function runRules(
     formulaStrings,
   );
 
+  const currencyCtx = buildCurrencyContext();
+
   for (let i = 0; i < rules.length; i++) {
     // If there is a scheduleRuleID (meaning this transaction came from a schedule) then exclude rules linked to other schedules.
     if (scheduleRuleID !== '') {
       if (rules[i].id === scheduleRuleID) {
         // bypass condition checking to run the rule even if the transaction date falls outside of the schedule's date range.
-        const changes = rules[i].execActions(finalTrans);
+        const changes = rules[i].execActions(finalTrans, currencyCtx);
         finalTrans = Object.assign({}, finalTrans, changes);
         await resolvePayeeNameForRules(finalTrans);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
@@ -381,7 +395,7 @@ export async function runRules(
         continue;
       } else {
         // if a rule is not linked to a schedule, run it.
-        finalTrans = rules[i].apply(finalTrans);
+        finalTrans = rules[i].apply(finalTrans, currencyCtx);
         await resolvePayeeNameForRules(finalTrans);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
@@ -390,7 +404,7 @@ export async function runRules(
       }
     } else {
       // if there is no scheduleRuleID then just run all rules.
-      finalTrans = rules[i].apply(finalTrans);
+      finalTrans = rules[i].apply(finalTrans, currencyCtx);
       await resolvePayeeNameForRules(finalTrans);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
@@ -771,8 +785,9 @@ export async function applyActions(
     trans._balanceOfPrefetched = balanceOfPrefetchResults[i];
   });
 
+  const currencyCtx = buildCurrencyContext();
   const updated = transactionsForRules.flatMap(trans => {
-    return ungroupTransaction(execActions(parsedActions, trans));
+    return ungroupTransaction(execActions(parsedActions, trans, currencyCtx));
   });
 
   const finalized: TransactionEntity[] = [];

@@ -479,4 +479,22 @@ describe('Formula-based rule actions', () => {
 
     expect(transaction.notes).toBe('fallback');
   });
+
+  it('encodes formula amounts using 2dp (default) when no currency context', () => {
+    const action = new Action('set', 'amount', null, {
+      formula: '=500 + 250',
+    });
+    const transaction = { amount: 100 };
+    action.exec(transaction, null);
+    expect(transaction.amount).toBe(75000);
+  });
+
+  it('encodes formula amount using 0dp for JPY when currency context is passed', () => {
+    const action = new Action('set', 'amount', null, {
+      formula: '=500 + 250',
+    });
+    const transaction = { amount: 100 };
+    action.exec(transaction, { code: 'JPY', decimalPlaces: 0 });
+    expect(transaction.amount).toBe(750);
+  });
 });

@@ -12,9 +12,11 @@ import {
 } from '#shared/formulas/customFunctions';
 import { currentDay, format, parseDate } from '#shared/months';
 import { FIELD_TYPES } from '#shared/rules';
-import { amountToInteger } from '#shared/util';
+import { amountToCurrencyInteger, amountToInteger } from '#shared/util';
 
 import { assert } from './rule-utils';
+
+export type CurrencyContext = { code: string; decimalPlaces: number } | null;
 
 if (!HyperFormula.getRegisteredLanguagesCodes().includes('enUS')) {
   HyperFormula.registerLanguage('enUS', enUS);
@@ -88,7 +90,7 @@ export class Action {
     this.options = options;
   }
 
-  exec(object) {
+  exec(object, currencyCtx?: CurrencyContext) {
     switch (this.op) {
       case 'set':
         if (this.options?.formula) {
@@ -100,6 +102,7 @@ export class Action {
             const result = this.executeFormulaSync(
               this.options.formula,
               object,
+              currencyCtx,
             );
 
             switch (this.type) {
@@ -209,6 +212,7 @@ export class Action {
               const result = this.executeFormulaSync(
                 this.options.formula,
                 object,
+                currencyCtx,
               );
               const numValue =
                 typeof result === 'number'
@@ -294,6 +298,7 @@ export class Action {
   executeFormulaSync(
     formula: string,
     transaction: Partial<TransactionForRules>,
+    currencyCtx?: CurrencyContext,
   ): unknown {
     let hfInstance: ReturnType<typeof HyperFormula.buildEmpty> | null = null;
 
@@ -362,6 +367,14 @@ export class Action {
       }
 
       if (typeof cellValue === 'number') {
+        if (currencyCtx) {
+          const { code, decimalPlaces: dp } = currencyCtx;
+          const scale = Math.pow(10, dp);
+          return amountToCurrencyInteger(
+            Math.round(cellValue * scale) / scale,
+            code,
+          );
+        }
         return amountToInteger(Math.round(cellValue * 100) / 100);
       }
 

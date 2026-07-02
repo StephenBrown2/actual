@@ -3,7 +3,10 @@
 import * as db from '#server/db';
 import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
-import { prefetchBalanceOfForTransaction } from '#server/transactions/transaction-rules';
+import {
+  buildCurrencyContext,
+  prefetchBalanceOfForTransaction,
+} from '#server/transactions/transaction-rules';
 import type { Currency } from '#shared/currencies';
 import * as monthUtils from '#shared/months';
 import {
@@ -115,10 +118,15 @@ async function createScheduleList(
       formulaStrings,
     );
 
-    const { amount: postRuleAmount, subtransactions } = rule.execActions({
-      ...scheduleRuleContext,
-      _balanceOfPrefetched: balanceOfPrefetched,
-    });
+    const currencyCtx = buildCurrencyContext();
+
+    const { amount: postRuleAmount, subtransactions } = rule.execActions(
+      {
+        ...scheduleRuleContext,
+        _balanceOfPrefetched: balanceOfPrefetched,
+      },
+      currencyCtx,
+    );
     const categorySubtransactions = subtransactions?.filter(
       t => t.category === category.id,
     );
