@@ -142,7 +142,9 @@ export async function resetSyncState(newKeyState) {
   return {};
 }
 
-export async function exportBuffer() {
+export async function exportBuffer({
+  dropSyncHistory = false,
+}: { dropSyncHistory?: boolean } = {}) {
   const { id, budgetName } = prefs.getPrefs();
   if (!budgetName) {
     return null;
@@ -171,6 +173,19 @@ export async function exportBuffer() {
         DELETE FROM kvcache_key;
       `,
     );
+
+    // Drop the CRDT history from the exported copy and compact it as with backups,
+    // so importing it elsewhere doesn't replay the whole history.
+    if (dropSyncHistory) {
+      sqlite.execQuery(
+        memDb,
+        `
+          DELETE FROM messages_crdt;
+          DELETE FROM messages_clock;
+          VACUUM;
+        `,
+      );
+    }
 
     const dbContent = await sqlite.exportDatabase(memDb);
 
