@@ -28,13 +28,22 @@ import {
 } from '#components/common/Modal';
 import { useAccount } from '#hooks/useAccount';
 import { useAccountGroups } from '#hooks/useAccountGroups';
+import { useAccounts } from '#hooks/useAccounts';
 
 import { AccountGroupPickerSheet } from './AccountGroupPickerSheet';
 import { AccountGroupRow } from './AccountGroupRow';
+import type { AccountGroupCounts } from './AccountGroupRow';
 import { SelectedIndicator } from './SelectedIndicator';
 
 type AccountGroupsModalProps = {
   accountId: AccountEntity['id'];
+};
+
+const emptyCounts: AccountGroupCounts = {
+  onBudget: 0,
+  offBudget: 0,
+  closed: 0,
+  total: 0,
 };
 
 export function AccountGroupsModal({ accountId }: AccountGroupsModalProps) {
@@ -51,6 +60,20 @@ function AccountGroupsDialog({ accountId }: AccountGroupsModalProps) {
   const { t } = useTranslation();
   const account = useAccount(accountId);
   const { data: groups = [], isPlaceholderData } = useAccountGroups();
+  const { data: accounts = [] } = useAccounts();
+
+  const countsByGroupId = new Map<string, AccountGroupCounts>();
+  for (const acct of accounts) {
+    if (!acct.account_group_id) continue;
+    const counts = countsByGroupId.get(acct.account_group_id) ?? {
+      ...emptyCounts,
+    };
+    if (acct.closed) counts.closed++;
+    else if (acct.offbudget) counts.offBudget++;
+    else counts.onBudget++;
+    counts.total++;
+    countsByGroupId.set(acct.account_group_id, counts);
+  }
 
   const createGroup = useCreateAccountGroupMutation();
   const moveGroup = useMoveAccountGroupMutation();
@@ -100,6 +123,7 @@ function AccountGroupsDialog({ accountId }: AccountGroupsModalProps) {
                 <AccountGroupRow
                   key={group.id}
                   group={group}
+                  counts={countsByGroupId.get(group.id) ?? emptyCounts}
                   selected={selectedGroupId === group.id}
                   onSelect={() => onSelect(group.id)}
                   onMoveUp={

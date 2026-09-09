@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgDelete } from '@actual-app/components/icons/v0';
@@ -10,7 +10,10 @@ import {
 import { SvgPencil1 } from '@actual-app/components/icons/v2';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Input } from '@actual-app/components/input';
+import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
+import { theme } from '@actual-app/components/theme';
+import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import type { AccountGroupEntity } from '@actual-app/core/types/models';
 
@@ -23,8 +26,16 @@ import { useDispatch } from '#redux';
 
 import { SelectedIndicator } from './SelectedIndicator';
 
+export type AccountGroupCounts = {
+  onBudget: number;
+  offBudget: number;
+  closed: number;
+  total: number;
+};
+
 type AccountGroupRowProps = {
   group: AccountGroupEntity;
+  counts: AccountGroupCounts;
   selected: boolean;
   onSelect: () => void;
   onMoveUp?: () => void;
@@ -33,6 +44,7 @@ type AccountGroupRowProps = {
 
 export function AccountGroupRow({
   group,
+  counts,
   selected,
   onSelect,
   onMoveUp,
@@ -102,6 +114,29 @@ export function AccountGroupRow({
           </Text>
         </Button>
       )}
+      <Tooltip
+        placement="top"
+        content={
+          <View style={{ padding: 5, ...styles.tnum }}>
+            <Text>
+              <Trans>On budget: {{ onBudget: counts.onBudget }}</Trans>
+            </Text>
+            <Text>
+              <Trans>Off budget: {{ offBudget: counts.offBudget }}</Trans>
+            </Text>
+            <Text>
+              <Trans>Closed: {{ closed: counts.closed }}</Trans>
+            </Text>
+          </View>
+        }
+      >
+        <Text
+          aria-label={t('{{total}} accounts', { total: counts.total })}
+          style={{ color: theme.pageTextSubdued, ...styles.tnum }}
+        >
+          {counts.total}
+        </Text>
+      </Tooltip>
       {!isEditing && (
         <>
           <Button
