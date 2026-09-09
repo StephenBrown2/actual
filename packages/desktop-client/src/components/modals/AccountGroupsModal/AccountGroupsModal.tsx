@@ -28,6 +28,7 @@ import {
 } from '#components/common/Modal';
 import { useAccount } from '#hooks/useAccount';
 import { useAccountGroups } from '#hooks/useAccountGroups';
+import { useAccounts } from '#hooks/useAccounts';
 
 import { AccountGroupPickerSheet } from './AccountGroupPickerSheet';
 import { AccountGroupRow } from './AccountGroupRow';
@@ -51,6 +52,17 @@ function AccountGroupsDialog({ accountId }: AccountGroupsModalProps) {
   const { t } = useTranslation();
   const account = useAccount(accountId);
   const { data: groups = [], isPlaceholderData } = useAccountGroups();
+  const { data: accounts = [] } = useAccounts();
+
+  const accountCountByGroupId = new Map<string, number>();
+  for (const acct of accounts) {
+    if (acct.account_group_id && acct.closed === 0) {
+      accountCountByGroupId.set(
+        acct.account_group_id,
+        (accountCountByGroupId.get(acct.account_group_id) ?? 0) + 1,
+      );
+    }
+  }
 
   const createGroup = useCreateAccountGroupMutation();
   const moveGroup = useMoveAccountGroupMutation();
@@ -100,6 +112,7 @@ function AccountGroupsDialog({ accountId }: AccountGroupsModalProps) {
                 <AccountGroupRow
                   key={group.id}
                   group={group}
+                  accountCount={accountCountByGroupId.get(group.id) ?? 0}
                   selected={selectedGroupId === group.id}
                   onSelect={() => onSelect(group.id)}
                   onMoveUp={

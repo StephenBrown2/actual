@@ -208,6 +208,7 @@ describe('doImport', () => {
             { id: 'checking', offbudget: false },
             { id: 'tracking', offbudget: true },
           ];
+        case 'api/account-groups-get':
         case 'api/payees-get':
           return [];
         default:
