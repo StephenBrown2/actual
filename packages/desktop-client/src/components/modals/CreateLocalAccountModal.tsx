@@ -73,7 +73,7 @@ export function CreateLocalAccountModal({
   const [offbudget, setOffbudget] = useState(initialOffBudget);
   const format = useFormat();
   const available = useMulticurrencyAvailable();
-  const options = useCurrencyOptions(3);
+  const options = useCurrencyOptions(8);
   const [code, setCode] = useState(format.currency.code);
   const currency =
     available && code !== format.currency.code ? code : undefined;

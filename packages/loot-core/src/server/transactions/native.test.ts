@@ -60,6 +60,7 @@ describe('opening balances', () => {
     ['JPY', 0, '150', 150, 150, 100],
     ['EUR', 2, '0.8', -1.01, -101, -126],
     ['KWD', 3, '0.3', 1.234, 1234, 411],
+    ['BTC', 8, '0.00001', 0.00123456, 123456, 12346],
   ] as const)(
     'books %s with the recorded precision',
     async (code, precision, rate, balance, native, base) => {

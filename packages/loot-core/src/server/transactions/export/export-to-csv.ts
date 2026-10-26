@@ -59,6 +59,9 @@ const csvStringifyOptions = {
   cast: {
     string: (value: string) =>
       FORMULA_TRIGGERS.test(value) ? "'" + value : value,
+    // Under 100 satoshis, a number would print as 4.2e-7
+    number: (value: number) =>
+      value !== 0 && Math.abs(value) < 1e-6 ? value.toFixed(8) : String(value),
   },
 };
 

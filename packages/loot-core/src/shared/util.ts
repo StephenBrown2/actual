@@ -300,12 +300,13 @@ export function setNumberFormat(config: typeof numberFormatConfig) {
 
 // A file's scale is fixed at creation. Files predating this field always
 // stored hundredths, including files displaying whole yen.
-export type AmountPrecision = 0 | 2 | 3;
+export type AmountPrecision = 0 | 2 | 3 | 8;
 
 export function readAmountPrecision(value?: string): AmountPrecision {
   if (value === undefined || value === '2') return 2;
   if (value === '0') return 0;
   if (value === '3') return 3;
+  if (value === '8') return 8;
   throw new Error('Unsupported amount precision: ' + value);
 }
 

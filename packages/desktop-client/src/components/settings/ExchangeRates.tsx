@@ -122,7 +122,7 @@ export function ExchangeRatesSettings() {
   const { data: accounts = [] } = useAccounts();
   const { data: { list: categories } = { list: [] } } = useCategories();
   const { data: rates = [] } = useExchangeRates(available);
-  const currencyOptions = useCurrencyOptions().filter(
+  const currencyOptions = useCurrencyOptions(8).filter(
     ([code]) => code !== '' && code !== baseCurrency,
   );
   const foreignCurrencies = [

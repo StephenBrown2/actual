@@ -14,6 +14,7 @@ import {
   readAmountPrecision,
   safeNumber,
 } from '#shared/util';
+import type { AmountPrecision } from '#shared/util';
 
 import { resolveCategoryRates } from './currency-category';
 
@@ -27,7 +28,7 @@ type MonthlyHoldingRow = {
 
 type CurrencyState = {
   currency: string;
-  precision: 0 | 2 | 3;
+  precision: AmountPrecision;
   nativeBal: number;
   bookedBase: number;
   lastGap: number;

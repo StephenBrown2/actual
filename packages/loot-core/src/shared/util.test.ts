@@ -96,6 +96,7 @@ describe('utility functions', () => {
     expect(looselyParseAmount('3.456 €')).toBe(3456);
     expect(looselyParseAmount('1.500 €')).toBe(1500);
     expect(looselyParseAmount('1.234', 3)).toBe(1.234);
+    expect(looselyParseAmount('0.001', 8)).toBe(0.001);
   });
 
   test('number formatting works with comma-dot format', () => {
