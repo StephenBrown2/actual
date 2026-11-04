@@ -549,11 +549,7 @@ export function SelectLinkedAccountsModal({
     return localAccounts.find(acc => acc.id === chosenId);
   };
 
-  // Memoize default starting settings to avoid repeated calculations
-  const defaultStartingSettings = useMemo<CustomStartingSettings>(
-    () => getDefaultStartingSettings(),
-    [],
-  );
+  const defaultStartingSettings = getDefaultStartingSettings(syncSource);
 
   const getCustomStartingDate = (accountId: string) => {
     if (customStartingDates[accountId]) {
@@ -818,9 +814,12 @@ export function externalBalanceToInteger(
  * defaulting it to 0 here would silently override the real balance for anyone
  * who only adjusts the date.
  */
-export function getDefaultStartingSettings(): CustomStartingSettings {
-  // Default to 89 days ago (90 days inclusive, matches server default)
-  return { date: subDays(currentDay(), 89) };
+export function getDefaultStartingSettings(
+  syncSource?: SelectLinkedAccountsModalProps['syncSource'],
+): CustomStartingSettings {
+  // Plaid loads the last 30 days first; other providers default to 90 days.
+  // Both match the server's defaults (inclusive of today).
+  return { date: subDays(currentDay(), syncSource === 'plaid' ? 29 : 89) };
 }
 
 /**

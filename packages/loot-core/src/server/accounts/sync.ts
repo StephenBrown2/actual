@@ -40,7 +40,7 @@ import type {
 } from '#types/models';
 
 import { getStartingBalancePayee } from './payees';
-import { downloadPlaidBalance } from './plaid';
+import { plaidDefaultStartDate, plaidPost } from './plaid';
 import { title } from './title';
 
 function BankSyncError(type: string, code: string, details?: object) {
@@ -323,6 +323,66 @@ async function downloadPluggyAiTransactions(
 
   logger.log('Response:', retVal);
   return retVal;
+}
+
+/** A new account asks for full history; others continue from the cursor. */
+async function downloadPlaidTransactions(
+  id: AccountEntity['id'],
+  acctId: string,
+  itemId: string,
+  newAccount: boolean,
+  syncStartDate: string,
+) {
+  const cursor = newAccount
+    ? undefined
+    : (
+        await db.first<Pick<db.DbPreference, 'value'>>(
+          'SELECT value FROM preferences WHERE id = ?',
+          [`plaid-cursor-${id}`],
+        )
+      )?.value;
+  const res = await plaidPost<
+    Omit<BankSyncResponse, 'startingBalance'> & {
+      startingBalance: string | null;
+    }
+  >('/transactions', {
+    itemId,
+    accountId: acctId,
+    ...(cursor ? { cursor } : { startDate: syncStartDate }),
+  });
+  if (res.error_code) {
+    throw BankSyncError(res.error_type, res.error_code);
+  }
+  if (res.historyPending) {
+    return { historyPending: true, transactions: [] };
+  }
+  // Plaid keeps sending older history after the link, so rows before the
+  // start date are dropped and the starting balance stays right.
+  return {
+    transactions: res.transactions.all.filter(
+      trans => !trans.date || trans.date >= syncStartDate,
+    ),
+    accountBalance: res.balances,
+    startingBalance: null,
+    startingBalanceAmount: res.startingBalance ?? undefined,
+    nextCursor: res.nextCursor,
+  };
+}
+
+/**
+ * Saved with the import it belongs to, so a failed import leaves the old
+ * cursor and the next sync downloads the same rows again.
+ */
+async function savePlaidCursor(
+  id: AccountEntity['id'],
+  download: { nextCursor?: string },
+) {
+  if (download.nextCursor) {
+    await db.update('preferences', {
+      id: `plaid-cursor-${id}`,
+      value: download.nextCursor,
+    });
+  }
 }
 
 async function downloadAkahuTransactions(
@@ -621,6 +681,7 @@ async function normalizeBankSyncTransactions(
         cleared: trans.cleared,
         raw_synced_data: JSON.stringify(trans),
       },
+      pendingTransactionId: trans.pendingTransactionId,
     });
   }
 
@@ -752,7 +813,12 @@ export async function reconcileTransactions(
   });
 
   // Finally, generate & commit the changes
-  for (const { trans, subtransactions, match } of transactionsStep3) {
+  for (const {
+    trans,
+    subtransactions,
+    match,
+    pendingMatch,
+  } of transactionsStep3) {
     // A skipped transaction still takes part in the matching above, so the
     // other transactions match the same way as in the import preview. It is
     // not imported or merged.
@@ -776,6 +842,12 @@ export async function reconcileTransactions(
 
       // Update the transaction
       const updates = {
+        // A posted row replacing its pending row takes the posted amount. A
+        // split parent keeps its amount so its children still sum to it.
+        ...(pendingMatch &&
+          !match.is_parent && {
+            [account?.currency ? 'native_amount' : 'amount']: trans.amount,
+          }),
         imported_id: trans.imported_id || existing.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
@@ -980,6 +1052,7 @@ export async function matchTransactions(
     payee_name,
     trans: originalTrans,
     subtransactions,
+    pendingTransactionId,
   } of normalized) {
     // Run the rules
     const trans = await runRules(originalTrans, accountsMap, { isPreview });
@@ -1006,14 +1079,16 @@ export async function matchTransactions(
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
-    // first.
-    if (trans.imported_id) {
+    // first. A posted row that names its pending row then matches that
+    // row exactly, so the merge gives it the posted id and amount.
+    for (const importedId of [trans.imported_id, pendingTransactionId]) {
+      if (match || !importedId) continue;
       const table = reimportDeleted
         ? 'v_transactions'
         : 'v_transactions_internal';
       match = await db.first<db.DbViewTransaction>(
         `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
-        [trans.imported_id, acctId],
+        [importedId, acctId],
       );
 
       if (match) {
@@ -1115,6 +1190,9 @@ export async function matchTransactions(
       subtransactions: trans.subtransactions || subtransactions,
       match,
       fuzzyDataset,
+      pendingMatch:
+        pendingTransactionId != null &&
+        match?.imported_id === pendingTransactionId,
     });
   }
 
@@ -1269,6 +1347,11 @@ async function processBankSyncDownload(
   customStartingBalance?: number,
   customStartingDate?: string,
 ) {
+  // Nothing is imported or saved until Plaid holds the full history, so a
+  // later sync imports it whole and sets the starting balance once.
+  if (download.historyPending) {
+    return { added: [], updated: [], updatedPreview: [] };
+  }
   const precision = accountPrecision(acctRow);
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1310,12 +1393,12 @@ async function processBankSyncDownload(
       balanceToUse = customStartingBalance;
     } else if (
       currentBalance !== null &&
-      ['simpleFin', 'pluggyai', 'enableBanking', 'akahu'].includes(
+      ['simpleFin', 'pluggyai', 'enableBanking', 'akahu', 'plaid'].includes(
         acctRow.account_sync_source,
       )
     ) {
       const bookedOnly =
-        acctRow.account_sync_source === 'enableBanking' &&
+        ['enableBanking', 'plaid'].includes(acctRow.account_sync_source) &&
         !(await getImportPending(id));
       balanceToUse = transactions.reduce(
         (total, trans) =>
@@ -1371,6 +1454,7 @@ async function processBankSyncDownload(
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
+      await savePlaidCursor(id, download);
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],
@@ -1398,6 +1482,7 @@ async function processBankSyncDownload(
     if (currentBalance != null) {
       await updateAccountBalance(id, currentBalance);
     }
+    await savePlaidCursor(id, download);
 
     return result;
   });
@@ -1415,10 +1500,15 @@ export async function syncAccount(
 ) {
   const acctRow = await db.select('accounts', id);
 
-  const syncStartDate =
-    customStartingDate ?? (await getAccountSyncStartDate(id));
   const oldestTransaction = await getAccountOldestTransaction(id);
   const newAccount = oldestTransaction == null;
+  const syncStartDate =
+    customStartingDate ??
+    (acctRow.account_sync_source === 'plaid'
+      ? // Plaid keeps up to two years of history, so it is not held to the
+        // 90 days other providers can fetch.
+        (oldestTransaction?.date ?? plaidDefaultStartDate())
+      : await getAccountSyncStartDate(id));
 
   let download;
   if (acctRow.account_sync_source === 'simpleFin') {
@@ -1436,7 +1526,13 @@ export async function syncAccount(
   } else if (acctRow.account_sync_source === 'akahu') {
     download = await downloadAkahuTransactions(acctId, syncStartDate);
   } else if (acctRow.account_sync_source === 'plaid') {
-    download = await downloadPlaidBalance(acctId, bankId);
+    download = await downloadPlaidTransactions(
+      id,
+      acctId,
+      bankId,
+      newAccount,
+      syncStartDate,
+    );
   } else if (acctRow.account_sync_source === 'goCardless') {
     download = await downloadGoCardlessTransactions(
       userId,

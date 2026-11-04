@@ -21,7 +21,10 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { sync } from '#app/appSlice';
 import { useAccounts } from '#hooks/useAccounts';
-import { addNotification } from '#notifications/notificationsSlice';
+import {
+  addNotification,
+  removeNotification,
+} from '#notifications/notificationsSlice';
 import { payeeQueries } from '#payees';
 import { useDispatch, useStore } from '#redux';
 import type { AppDispatch } from '#redux/store';
@@ -528,9 +531,44 @@ export function useLinkAccountPlaidMutation() {
   return useMutation({
     mutationFn: async (payload: LinkAccountPlaidPayload) =>
       send('plaid-accounts-link', payload),
-    onSuccess: () => {
+    // The link waits for the bank's history, long after the dialog closed.
+    onMutate: ({ externalAccount }) => {
+      dispatch(
+        addNotification({
+          notification: {
+            id: `plaid-link-${externalAccount.account_id}`,
+            type: 'message',
+            sticky: true,
+            message: t(
+              "Linking {{name}}. The bank's transaction history can take a few minutes.",
+              { name: externalAccount.name },
+            ),
+          },
+        }),
+      );
+    },
+    onSettled: (_result, _error, { externalAccount }) => {
+      dispatch(
+        removeNotification({ id: `plaid-link-${externalAccount.account_id}` }),
+      );
+    },
+    onSuccess: (result, { externalAccount }) => {
       invalidateQueries(queryClient);
       invalidateQueries(queryClient, payeeQueries.lists());
+      if (result === 'history-timeout') {
+        dispatch(
+          addNotification({
+            notification: {
+              type: 'warning',
+              sticky: true,
+              message: t(
+                'The bank has not sent the transaction history of {{name}} yet. Link it again in a few minutes.',
+                { name: externalAccount.name },
+              ),
+            },
+          }),
+        );
+      }
     },
     onError: error => {
       console.error('Error linking account to Plaid:', error);
