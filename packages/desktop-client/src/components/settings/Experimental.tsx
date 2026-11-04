@@ -170,6 +170,7 @@ export function ExperimentalFeatures() {
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
+  const isUsingServer = useSyncServerStatus() !== 'no-server';
 
   return (
     <SettingsGroup
@@ -273,6 +274,11 @@ export function ExperimentalFeatures() {
       {isNativeMobileApp && (
         <FeatureToggle flag="nativeAppFeatures">
           <Trans>Native app features (app lock)</Trans>
+        </FeatureToggle>
+      )}
+      {isUsingServer && (
+        <FeatureToggle flag="plaidBankSync">
+          <Trans>Plaid Bank Sync</Trans>
         </FeatureToggle>
       )}
       {showServerPrefs && (
