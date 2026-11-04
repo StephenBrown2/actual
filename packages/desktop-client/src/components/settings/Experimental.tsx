@@ -174,6 +174,7 @@ export function ExperimentalFeatures() {
     localStorage.getItem('devEnableServerPrefs') === 'true';
   // Only the web app has a choice of storage engine
   const showStoragePrefs = !isElectron();
+  const isUsingServer = useSyncServerStatus() !== 'no-server';
 
   return (
     <SettingsGroup
@@ -283,6 +284,11 @@ export function ExperimentalFeatures() {
       {isNativeMobileApp && (
         <FeatureToggle flag="nativeAppFeatures">
           <Trans>Native app features (app lock)</Trans>
+        </FeatureToggle>
+      )}
+      {isUsingServer && (
+        <FeatureToggle flag="plaidBankSync">
+          <Trans>Plaid Bank Sync</Trans>
         </FeatureToggle>
       )}
       {showServerPrefs && (
