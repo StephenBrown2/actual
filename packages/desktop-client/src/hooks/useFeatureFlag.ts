@@ -11,6 +11,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   balanceForecastReport: false,
   customThemes: false,
   budgetAnalysisReport: false,
+  plaidBankSync: false,
   mobileCalculator: false,
   nativeAppFeatures: false,
 };
