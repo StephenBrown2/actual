@@ -7,6 +7,7 @@ export type FeatureFlag =
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
+  | 'plaidBankSync'
   | 'nativeAppFeatures';
 
 /**
