@@ -15,7 +15,8 @@ vi.mock('#shared/months', async () => ({
   currentDay: vi.fn(),
 }));
 
-const mockServer: Record<string, (body: Record<string, unknown>) => unknown> = handlers;
+const mockServer: Record<string, (body: Record<string, unknown>) => unknown> =
+  handlers;
 
 describe('plaidAccountCurrency', () => {
   const balances = (

@@ -17,6 +17,7 @@ import { batchUpdateTransactions } from '#server/transactions';
 import { settleNativeAmounts } from '#server/transactions/native';
 import type { NewTransaction } from '#server/transactions/native';
 import { runRules } from '#server/transactions/transaction-rules';
+import { getDefaultCurrencyCodeSync } from '#server/util/currency';
 import {
   defaultMappings,
   mappingsFromString,
@@ -36,6 +37,9 @@ import {
 import type {
   AccountEntity,
   BankSyncResponse,
+  PlaidHoldings,
+  PlaidInvestmentTransaction,
+  PlaidQuantitySecurity,
   TransactionEntity,
 } from '#types/models';
 
@@ -44,6 +48,7 @@ import {
   downloadPlaidBalance,
   plaidDefaultStartDate,
   plaidPost,
+  plaidQuantityDownload,
 } from './plaid';
 import { title } from './title';
 
@@ -337,6 +342,10 @@ async function downloadPlaidTransactions(
   newAccount: boolean,
   syncStartDate: string,
 ) {
+  const quantity = await getPlaidQuantity(id);
+  if (quantity) {
+    return downloadPlaidQuantities(acctId, itemId, quantity, syncStartDate);
+  }
   if (!(await getImportTransactions(id))) {
     return downloadPlaidBalance(acctId, itemId);
   }
@@ -374,6 +383,53 @@ async function downloadPlaidTransactions(
     startingBalanceAmount: res.startingBalance ?? undefined,
     nextCursor: res.nextCursor,
   };
+}
+
+/** The security a quantity-synced account follows, in the account currency. */
+async function getPlaidQuantity(
+  id: AccountEntity['id'],
+): Promise<PlaidQuantitySecurity | null> {
+  const row = await db.first<{ value: string | null; currency: string | null }>(
+    `SELECT p.value, a.currency FROM preferences p JOIN accounts a ON a.id = ?
+     WHERE p.id = ?`,
+    [id, `plaid-quantity-${id}`],
+  );
+  return row?.value && row.currency
+    ? { securityId: row.value, currency: row.currency }
+    : null;
+}
+
+async function downloadPlaidQuantities(
+  acctId: string,
+  itemId: string,
+  quantity: PlaidQuantitySecurity,
+  startDate: string,
+) {
+  const [holdings, investments] = await Promise.all([
+    plaidPost<PlaidHoldings & Partial<BankSyncResponse>>(
+      '/investments/holdings',
+      { itemId, accountId: acctId },
+    ),
+    plaidPost<
+      { transactions: PlaidInvestmentTransaction[] } & Partial<BankSyncResponse>
+    >('/investments/transactions', {
+      itemId,
+      accountId: acctId,
+      startDate,
+      endDate: monthUtils.currentDay(),
+    }),
+  ]);
+  for (const res of [holdings, investments]) {
+    if (res.error_code) {
+      throw BankSyncError(res.error_type, res.error_code);
+    }
+  }
+  return plaidQuantityDownload(
+    quantity,
+    holdings,
+    investments.transactions,
+    getDefaultCurrencyCodeSync(),
+  );
 }
 
 /**
@@ -685,7 +741,12 @@ async function normalizeBankSyncTransactions(
     normalized.push({
       payee_name: payeeName,
       trans: {
-        amount: amountToInteger(trans.amount, precision),
+        ...(precision !== undefined && trans.baseAmount != null
+          ? {
+              amount: amountToInteger(trans.baseAmount),
+              native_amount: amountToInteger(trans.amount, precision),
+            }
+          : { amount: amountToInteger(trans.amount, precision) }),
         payee: trans.payee,
         account: trans.account,
         date,
@@ -1340,10 +1401,12 @@ export async function addTransactions(
 /** Fetches rates before the write, which fails as a whole if one is missing. */
 async function ensureForeignRates(
   account: db.DbAccount,
-  rows: Array<{ date: string }>,
+  rows: Array<{ date: string; baseAmount?: string }>,
 ) {
   await ensureRates({
-    pairs: rows.map(({ date }) => ({ quoteCurrency: account.currency!, date })),
+    pairs: rows
+      .filter(row => row.baseAmount == null)
+      .map(({ date }) => ({ quoteCurrency: account.currency!, date })),
   });
 }
 
@@ -1387,6 +1450,7 @@ async function processBankSyncDownload(
     transactions: originalTransactions,
     startingBalance,
     startingBalanceAmount,
+    startingBalanceBase,
   } = download;
   const currentBalance =
     startingBalanceAmount != null
@@ -1440,7 +1504,17 @@ async function processBankSyncDownload(
       [acctRow.currency ? 'native_amount' : 'amount']: balanceToUse,
     };
     if (acctRow.currency) {
-      await ensureForeignRates(acctRow, [opening, ...transactions]);
+      // The opening balance is valued at the price of the current one.
+      if (startingBalanceBase != null && currentBalance) {
+        opening.amount = Math.round(
+          (amountToInteger(Number(startingBalanceBase)) * balanceToUse) /
+            currentBalance,
+        );
+      }
+      await ensureForeignRates(acctRow, [
+        ...(opening.amount == null ? [opening] : []),
+        ...transactions,
+      ]);
     }
 
     return runMutator(async () => {

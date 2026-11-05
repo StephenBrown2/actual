@@ -11,6 +11,11 @@ export type BankSyncTransaction = GoCardlessTransaction & {
   pendingTransactionId?: string;
   /** The row's date (YYYY-MM-DD), as providers send it beside bookingDate. */
   date?: string;
+  /**
+   * The row's value in the budget currency, which a foreign account stores as
+   * its base instead of one derived from a saved rate.
+   */
+  baseAmount?: string;
 };
 
 export type BankSyncResponse = {

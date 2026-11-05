@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -46,6 +47,8 @@ import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import type { AutocompleteItem } from '#components/autocomplete/Autocomplete';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
+import { Checkbox } from '#components/forms';
+import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
@@ -56,7 +59,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { useMulticurrencyAvailable } from '#hooks/useMulticurrencyAvailable';
 import { useSyncedPref } from '#hooks/useSyncedPref';
-import { closeModal } from '#modals/modalsSlice';
+import { closeModal, replaceModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
 import { liveQuery } from '#queries/liveQuery';
 import { useDispatch } from '#redux';
@@ -248,12 +251,48 @@ export type SelectLinkedAccountsModalProps =
       upgradingAccountId?: string;
     };
 
+/** A Plaid account as linked once its quantity offer is accepted. */
+function withQuantitySync(
+  account: SyncServerPlaidAccount,
+): SyncServerPlaidAccount {
+  return account.quantityOffer
+    ? {
+        ...account,
+        currency: account.quantityOffer.currency,
+        balance: account.quantityOffer.quantity,
+        balanceOnly: false,
+        syncQuantity: true,
+      }
+    : account;
+}
+
 export function SelectLinkedAccountsModal({
   requisitionId,
   externalAccounts,
   syncSource,
   upgradingAccountId,
 }: SelectLinkedAccountsModalProps) {
+  const { data: allAccounts = [] } = useAccounts();
+  // Plaid accounts to sync as a quantity. One already linked that way starts
+  // out selected, so linking it again keeps its currency.
+  const [quantityOptIns, setQuantityOptIns] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        syncSource === 'plaid'
+          ? externalAccounts
+              .filter(
+                ({ account_id, quantityOffer }) =>
+                  quantityOffer &&
+                  allAccounts.some(
+                    acc =>
+                      acc.account_id === account_id &&
+                      acc.currency === quantityOffer.currency,
+                  ),
+              )
+              .map(({ account_id }) => account_id)
+          : [],
+      ),
+  );
   const propsWithSortedExternalAccounts =
     useMemo<SelectLinkedAccountsModalProps>(() => {
       const toSort = externalAccounts ? [...externalAccounts] : [];
@@ -284,7 +323,12 @@ export function SelectLinkedAccountsModal({
         case 'plaid':
           return {
             syncSource: 'plaid',
-            externalAccounts: toSort as SyncServerPlaidAccount[],
+            externalAccounts: (toSort as SyncServerPlaidAccount[]).map(
+              account =>
+                quantityOptIns.has(account.account_id)
+                  ? withQuantitySync(account)
+                  : account,
+            ),
             upgradingAccountId,
           };
         case 'goCardless':
@@ -303,12 +347,17 @@ export function SelectLinkedAccountsModal({
         default:
           throw new Error(`Unrecognized sync source: ${String(syncSource)}`);
       }
-    }, [externalAccounts, syncSource, requisitionId, upgradingAccountId]);
+    }, [
+      externalAccounts,
+      syncSource,
+      requisitionId,
+      upgradingAccountId,
+      quantityOptIns,
+    ]);
 
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const dispatch = useDispatch();
-  const { data: allAccounts = [] } = useAccounts();
   const multicurrency = useMulticurrencyAvailable();
   const [baseCurrency] = useSyncedPref('defaultCurrencyCode');
   const localAccounts = allAccounts.filter(a => a.closed === 0);
@@ -586,6 +635,73 @@ export function SelectLinkedAccountsModal({
       : localAccounts;
   }
 
+  function onSetQuantitySync(account: SyncServerPlaidAccount, accept: boolean) {
+    const { account_id } = account;
+    setQuantityOptIns(previous => {
+      const next = new Set(previous);
+      if (accept) next.add(account_id);
+      else next.delete(account_id);
+      return next;
+    });
+    // The typed balance and the chosen account were in the other currency.
+    setCustomStartingDates(({ [account_id]: _dropped, ...rest }) => rest);
+    if (localAccounts.some(acc => acc.id === chosenAccounts[account_id])) {
+      setChosenAccounts(({ [account_id]: _dropped, ...rest }) => rest);
+    }
+  }
+
+  function onAddInvestments({ itemId, institution }: SyncServerPlaidAccount) {
+    dispatch(
+      replaceModal({
+        modal: {
+          name: 'plaid-link',
+          options: {
+            upgradingAccountId,
+            update: {
+              itemId,
+              investmentsFor: {
+                itemId,
+                institutionId: null,
+                institutionName: institution ?? null,
+                products: ['investments'],
+              },
+            },
+          },
+        },
+      }),
+    );
+  }
+
+  const canSyncQuantity = ({
+    quantityOffer,
+    needsInvestments,
+  }: SyncServerPlaidAccount) =>
+    multicurrency &&
+    (quantityOffer
+      ? quantityOffer.currency !== baseCurrency
+      : needsInvestments === true);
+
+  // Desktop shows quantity offers in their own column when any account has one.
+  const showQuantityColumn =
+    propsWithSortedExternalAccounts.syncSource === 'plaid' &&
+    propsWithSortedExternalAccounts.externalAccounts.some(canSyncQuantity);
+
+  function renderQuantityOption(accountId: string, inTable = false) {
+    const account =
+      propsWithSortedExternalAccounts.syncSource === 'plaid' &&
+      propsWithSortedExternalAccounts.externalAccounts.find(
+        acc => acc.account_id === accountId,
+      );
+    return account && canSyncQuantity(account) ? (
+      <PlaidQuantityOption
+        account={account}
+        inTable={inTable}
+        onSetQuantitySync={onSetQuantitySync}
+        onAddInvestments={onAddInvestments}
+      />
+    ) : null;
+  }
+
   const label = useMemo(() => {
     const s = new Set(draftLinkAccounts.values());
     if (s.has('linking') && s.has('unlinking')) {
@@ -665,6 +781,7 @@ export function SelectLinkedAccountsModal({
                       account.account_id,
                     )}
                     onSetCustomStartingDate={setCustomStartingDate}
+                    quantityOption={renderQuantityOption(account.account_id)}
                   />
                 </AccountCurrencyFormat>
               ))}
@@ -675,11 +792,14 @@ export function SelectLinkedAccountsModal({
             >
               <TableHeader>
                 <Cell value={t('Institution to Sync')} width={150} />
-                <Cell value={t('Bank Account To Sync')} width={150} />
+                <Cell value={t('Bank Account')} width={120} />
                 <Cell value={t('Balance')} width={120} />
                 <Cell value={t('Account in Actual')} width="flex" />
                 <Cell value={t('Starting Date')} width={120} />
                 <Cell value={t('Starting Balance')} width={120} />
+                {showQuantityColumn && (
+                  <Cell value={t('Quantity')} width={80} textAlign="center" />
+                )}
                 <Cell value={t('Actions')} width={150} textAlign="center" />
               </TableHeader>
 
@@ -714,6 +834,11 @@ export function SelectLinkedAccountsModal({
                         )}
                         onSetCustomStartingDate={setCustomStartingDate}
                         showStartingOptions={shouldShowStartingOptions}
+                        quantityOption={
+                          showQuantityColumn
+                            ? renderQuantityOption(item.account_id, true)
+                            : undefined
+                        }
                       />
                     </AccountCurrencyFormat>
                   );
@@ -755,6 +880,57 @@ export function SelectLinkedAccountsModal({
         </View>
       )}
     </Modal>
+  );
+}
+
+/** One Plaid investment account's choice to sync its quantity. */
+function PlaidQuantityOption({
+  account,
+  inTable,
+  onSetQuantitySync,
+  onAddInvestments,
+}: {
+  account: SyncServerPlaidAccount;
+  inTable: boolean;
+  onSetQuantitySync: (account: SyncServerPlaidAccount, accept: boolean) => void;
+  onAddInvestments: (account: SyncServerPlaidAccount) => void;
+}) {
+  const { t } = useTranslation();
+  if (account.quantityOffer) {
+    const label = t(
+      'Sync as its quantity of {{currency}}, instead of only its balance',
+      { currency: account.quantityOffer.currency },
+    );
+    const props = {
+      id: `plaid-quantity-${account.account_id}`,
+      checked: account.syncQuantity === true,
+      onChange: ({ currentTarget }: { currentTarget: HTMLInputElement }) =>
+        onSetQuantitySync(account, currentTarget.checked),
+    };
+    return inTable ? (
+      <Tooltip content={label}>
+        <Checkbox {...props} aria-label={label} style={{ marginRight: 0 }} />
+      </Tooltip>
+    ) : (
+      <LabeledCheckbox {...props}>{label}</LabeledCheckbox>
+    );
+  }
+  const why = t(
+    'This account may hold a currency whose quantity can be synced. Checking needs investment access from the bank.',
+  );
+  return inTable ? (
+    <Tooltip content={why}>
+      <Button onPress={() => onAddInvestments(account)}>
+        <Trans>Allow</Trans>
+      </Button>
+    </Tooltip>
+  ) : (
+    <View style={{ gap: 10 }}>
+      <Text>{why}</Text>
+      <Button onPress={() => onAddInvestments(account)}>
+        <Trans>Allow investment access</Trans>
+      </Button>
+    </View>
   );
 }
 
@@ -837,6 +1013,8 @@ export function resolveStartingSettings(
 }
 
 type SharedAccountRowProps = {
+  /** Undefined leaves the Quantity column out. */
+  quantityOption?: ReactNode;
   externalAccount: ExternalAccount;
   chosenAccount: { id: string; name: string } | undefined;
   localAccounts: AccountEntity[];
@@ -898,6 +1076,7 @@ function TableRow({
   customStartingDate,
   onSetCustomStartingDate,
   showStartingOptions,
+  quantityOption,
 }: TableRowProps) {
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const { addOnBudgetAccountOption, addOffBudgetAccountOption } =
@@ -939,8 +1118,8 @@ function TableRow({
           </View>
         </Tooltip>
       </Field>
-      {/* Bank Account To Sync */}
-      <Field width={150}>
+      {/* Bank Account */}
+      <Field width={120}>
         <Tooltip content={externalAccount.name}>
           <View
             style={{
@@ -1030,6 +1209,15 @@ function TableRow({
             ) : null}
           </Field>
         </>
+      )}
+      {quantityOption !== undefined && (
+        <Field
+          width={80}
+          truncate={false}
+          style={{ alignItems: 'center', justifyContent: 'center' }}
+        >
+          {quantityOption}
+        </Field>
       )}
       {/* Actions */}
       <Field width={150}>
@@ -1203,6 +1391,7 @@ function AccountCard({
   onSetLinkedAccount,
   customStartingDate,
   onSetCustomStartingDate,
+  quantityOption,
 }: AccountCardProps) {
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const { addOnBudgetAccountOption, addOffBudgetAccountOption } =
@@ -1383,6 +1572,8 @@ function AccountCard({
           layout="stacked"
         />
       )}
+
+      {quantityOption}
 
       {chosenAccount ? (
         <Button

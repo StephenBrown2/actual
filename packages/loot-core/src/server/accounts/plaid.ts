@@ -10,7 +10,10 @@ import type {
   AccountEntity,
   BankSyncResponse,
   PlaidAccount,
+  PlaidHoldings,
+  PlaidInvestmentTransaction,
   PlaidItem,
+  PlaidQuantitySecurity,
   SyncServerPlaidAccount,
 } from '#types/models';
 
@@ -83,20 +86,113 @@ async function fetchPlaidAccounts(itemId: string) {
   return accounts;
 }
 
+/**
+ * The account's security when its holdings, cash aside, are exactly one
+ * security whose ticker or unofficial code is a supported currency.
+ */
+export function plaidQuantitySecurity(
+  accountId: string,
+  { holdings, securities }: PlaidHoldings,
+): (PlaidQuantitySecurity & { quantity: number }) | null {
+  const held = holdings.flatMap(holding => {
+    const security = securities.find(
+      candidate => candidate.security_id === holding.security_id,
+    );
+    return holding.account_id === accountId && security?.type !== 'cash'
+      ? [{ holding, security }]
+      : [];
+  });
+  if (held.length !== 1) return null;
+  const [{ holding, security }] = held;
+  const currency = [
+    security?.ticker_symbol,
+    security?.unofficial_currency_code,
+  ].find(code => code && getCurrency(code).code);
+  return currency
+    ? {
+        securityId: holding.security_id,
+        currency,
+        quantity: holding.quantity,
+      }
+    : null;
+}
+
 export async function getPlaidAccounts(
   item: PlaidItem,
 ): Promise<SyncServerPlaidAccount[]> {
-  return (await fetchPlaidAccounts(item.itemId)).map(account => ({
-    account_id: account.account_id,
-    name: account.name,
-    official_name: account.official_name,
-    mask: account.mask,
-    balance: plaidBalance(account) ?? 0,
-    currency: plaidAccountCurrency(account.balances),
-    institution: item.institutionName ?? undefined,
-    itemId: item.itemId,
-    balanceOnly: account.type === 'investment',
-  }));
+  const accounts = await fetchPlaidAccounts(item.itemId);
+  const hasInvestments = item.products.includes('investments');
+  // Holdings only refine the offer, so without them investment accounts
+  // still link balance-only.
+  const holdings =
+    hasInvestments && accounts.some(account => account.type === 'investment')
+      ? await plaidPost<PlaidHoldings & { error_code?: string }>(
+          '/investments/holdings',
+          { itemId: item.itemId },
+        ).then(
+          res => (res.error_code ? null : res),
+          () => null,
+        )
+      : null;
+  return accounts.map(account => {
+    const investment = account.type === 'investment';
+    const quantityOffer =
+      investment && holdings
+        ? plaidQuantitySecurity(account.account_id, holdings)
+        : null;
+    return {
+      account_id: account.account_id,
+      name: account.name,
+      official_name: account.official_name,
+      mask: account.mask,
+      balance: plaidBalance(account) ?? 0,
+      currency: plaidAccountCurrency(account.balances),
+      institution: item.institutionName ?? undefined,
+      itemId: item.itemId,
+      balanceOnly: investment,
+      ...(quantityOffer && { quantityOffer }),
+      ...(investment && !hasInvestments && { needsInvestments: true }),
+    };
+  });
+}
+
+/**
+ * A quantity-synced account's download: each row's native amount is its
+ * quantity. A row Plaid values in the budget currency takes `|amount|` with
+ * the quantity's sign as its base (Plaid's amount sign does not follow
+ * quantity: interest has a negative amount for a positive quantity).
+ */
+export function plaidQuantityDownload(
+  { securityId, currency }: PlaidQuantitySecurity,
+  { holdings }: PlaidHoldings,
+  investmentTransactions: PlaidInvestmentTransaction[],
+  budgetCurrency: string,
+) {
+  const transactions = investmentTransactions
+    .filter(trans => trans.security_id === securityId)
+    .map(trans => ({
+      transactionId: trans.investment_transaction_id,
+      booked: true,
+      date: trans.date,
+      payeeName: trans.name,
+      transactionAmount: { amount: String(trans.quantity), currency },
+      ...(trans.iso_currency_code === budgetCurrency && {
+        baseAmount: String(Math.sign(trans.quantity) * Math.abs(trans.amount)),
+      }),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const holding = holdings.find(
+    candidate => candidate.security_id === securityId,
+  );
+  return {
+    transactions,
+    startingBalance: null,
+    // A holding sold off is no longer listed.
+    startingBalanceAmount: String(holding?.quantity ?? 0),
+    ...(holding?.iso_currency_code === budgetCurrency && {
+      startingBalanceBase: String(holding.institution_value),
+    }),
+  };
 }
 
 /** A balance-only account's current balance, with no transactions. */

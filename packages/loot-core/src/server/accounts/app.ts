@@ -455,6 +455,10 @@ async function linkPlaidAccount({
 }: LinkAccountBaseParams & {
   externalAccount: SyncServerPlaidAccount;
 }): Promise<'ok' | 'history-timeout'> {
+  // An accepted quantity offer arrives in the offer's currency.
+  const quantity = externalAccount.syncQuantity
+    ? externalAccount.quantityOffer
+    : undefined;
   const id = upgradingId ?? uuidv4();
   const currency = await getLinkedCurrency(
     externalAccount.currency,
@@ -465,6 +469,7 @@ async function linkPlaidAccount({
   // ready, so the starting balance accounts for every row the link imports.
   if (
     !externalAccount.balanceOnly &&
+    !quantity &&
     !(await waitForPlaidHistory(
       externalAccount.account_id,
       externalAccount.itemId,
@@ -490,6 +495,17 @@ async function linkPlaidAccount({
     await db.update('preferences', {
       id: `sync-import-transactions-${id}`,
       value: 'false',
+    });
+  }
+  if (quantity) {
+    await db.update('preferences', {
+      id: `plaid-quantity-${id}`,
+      value: quantity.securityId,
+    });
+    // A relink of a balance-only account imports its quantity rows.
+    await db.update('preferences', {
+      id: `sync-import-transactions-${id}`,
+      value: 'true',
     });
   }
 
@@ -1133,7 +1149,11 @@ async function plaidStatus() {
 }
 
 /** Omit `itemId` for a new connection; pass it to repair or extend one. */
-async function plaidLinkToken(args: { itemId?: string }) {
+async function plaidLinkToken(args: {
+  itemId?: string;
+  /** Update mode on the Item asks consent for Investments. */
+  addInvestments?: boolean;
+}) {
   return plaidLinkPost<{ linkToken: string; hostedLinkUrl: string }>(
     '/link-token',
     args,
@@ -2011,6 +2031,7 @@ async function unlinkAccount({ id }: { id: AccountEntity['id'] }) {
   // A relink, possibly to another Item, starts again from full history.
   if (accRow.account_sync_source === 'plaid') {
     await db.update('preferences', { id: `plaid-cursor-${id}`, value: null });
+    await db.update('preferences', { id: `plaid-quantity-${id}`, value: null });
   }
 
   if (isGoCardless === false) {
