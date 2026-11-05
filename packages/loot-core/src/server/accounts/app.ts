@@ -464,6 +464,7 @@ async function linkPlaidAccount({
   // Nothing is written until the bank's history from the starting date is
   // ready, so the starting balance accounts for every row the link imports.
   if (
+    !externalAccount.balanceOnly &&
     !(await waitForPlaidHistory(
       externalAccount.account_id,
       externalAccount.itemId,
@@ -484,6 +485,13 @@ async function linkPlaidAccount({
     account_sync_source: 'plaid' as const,
     mask: externalAccount.mask,
   };
+  // Turns off transaction import, as the Investment Account option does.
+  if (externalAccount.balanceOnly) {
+    await db.update('preferences', {
+      id: `sync-import-transactions-${id}`,
+      value: 'false',
+    });
+  }
 
   if (upgradingId) {
     await db.update('accounts', { id, ...linked });

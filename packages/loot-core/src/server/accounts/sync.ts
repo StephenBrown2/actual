@@ -40,7 +40,11 @@ import type {
 } from '#types/models';
 
 import { getStartingBalancePayee } from './payees';
-import { plaidDefaultStartDate, plaidPost } from './plaid';
+import {
+  downloadPlaidBalance,
+  plaidDefaultStartDate,
+  plaidPost,
+} from './plaid';
 import { title } from './title';
 
 function BankSyncError(type: string, code: string, details?: object) {
@@ -333,6 +337,9 @@ async function downloadPlaidTransactions(
   newAccount: boolean,
   syncStartDate: string,
 ) {
+  if (!(await getImportTransactions(id))) {
+    return downloadPlaidBalance(acctId, itemId);
+  }
   const cursor = newAccount
     ? undefined
     : (
@@ -422,6 +429,14 @@ async function downloadAkahuTransactions(
 
   logger.log('Response:', retVal);
   return retVal;
+}
+
+function getImportTransactions(id: string): Promise<boolean> {
+  return aqlQuery(
+    q('preferences')
+      .filter({ id: `sync-import-transactions-${id}` })
+      .select('value'),
+  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
 }
 
 function getImportPending(id: string): Promise<boolean> {
@@ -1358,11 +1373,7 @@ async function processBankSyncDownload(
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
   const useStrictIdChecking = !acctRow.account_sync_source;
 
-  const importTransactions = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-transactions-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  const importTransactions = await getImportTransactions(id);
 
   const updateDates = await aqlQuery(
     q('preferences')
