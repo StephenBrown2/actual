@@ -1280,12 +1280,9 @@ function StartingOptionsFields({
   onSetCustomStartingDate,
   layout,
 }: StartingOptionsFieldsProps) {
-  const { precision } = useFormat();
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
   const setAmount = (amount: IntegerAmount) =>
     onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
-  const setCalculatorAmount = (amount: number) =>
-    setAmount(amountToInteger(amount, precision));
 
   if (layout === 'inline') {
     return (
@@ -1306,11 +1303,11 @@ function StartingOptionsFields({
         </Field>
         {/* Starting Balance */}
         <Field width={120} truncate={false} style={{ textAlign: 'right' }}>
-          <AmountInput
-            value={customStartingDate.amount ?? 0}
+          <StartingBalanceInput
+            layout={layout}
             zeroSign={zeroSign}
+            amount={customStartingDate.amount}
             onUpdate={setAmount}
-            style={{ width: '100%' }}
           />
         </Field>
       </>
@@ -1359,18 +1356,89 @@ function StartingOptionsFields({
           >
             <Trans>Balance on that date:</Trans>
           </Text>
-          <CalculatorAmountInput
-            variant="signed"
-            negate={zeroSign === '-'}
-            value={integerToAmount(customStartingDate.amount ?? 0, precision)}
-            onChange={setCalculatorAmount}
-            // Applying an unchanged 0 is still a chosen starting balance
-            onEnter={setCalculatorAmount}
-            style={{ width: '100%' }}
+          <StartingBalanceInput
+            layout={layout}
+            zeroSign={zeroSign}
+            amount={customStartingDate.amount}
+            onUpdate={setAmount}
           />
         </View>
       </View>
     </View>
+  );
+}
+
+/**
+ * Without a typed amount, the server works out the starting balance from the
+ * bank's current balance and the imported transactions. The field says so
+ * instead of showing 0, and only a typed amount replaces it.
+ */
+function StartingBalanceInput({
+  amount,
+  layout,
+  zeroSign,
+  onUpdate,
+}: {
+  amount: number | undefined;
+  layout: StartingOptionsFieldsProps['layout'];
+  zeroSign: '-' | '+';
+  onUpdate: (amount: number) => void;
+}) {
+  const { precision } = useFormat();
+  const [isEditing, setIsEditing] = useState(false);
+  const [hasTyped, setHasTyped] = useState(false);
+
+  if (amount === undefined && !isEditing) {
+    return (
+      <Button
+        variant="bare"
+        onPress={() => setIsEditing(true)}
+        style={{
+          width: '100%',
+          justifyContent: 'flex-start',
+          border: '1px solid ' + theme.formInputBorder,
+          color: theme.pageTextSubdued,
+          fontStyle: 'italic',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {layout === 'inline' ? (
+          <Trans>From bank</Trans>
+        ) : (
+          <Trans>From bank history</Trans>
+        )}
+      </Button>
+    );
+  }
+  if (layout === 'stacked') {
+    const update = (value: number) =>
+      onUpdate(amountToInteger(value, precision));
+    return (
+      <CalculatorAmountInput
+        variant="signed"
+        negate={zeroSign === '-'}
+        autoFocus={isEditing}
+        value={integerToAmount(amount ?? 0, precision)}
+        onChange={update}
+        // Applying an unchanged 0 is still a chosen starting balance
+        onEnter={update}
+        onBlur={() => setIsEditing(false)}
+        style={{ width: '100%' }}
+      />
+    );
+  }
+  return (
+    <AmountInput
+      focused={isEditing}
+      value={amount ?? 0}
+      zeroSign={zeroSign}
+      onChangeValue={() => setHasTyped(true)}
+      onUpdate={value => {
+        setIsEditing(false);
+        if (hasTyped) onUpdate(value);
+      }}
+      style={{ width: '100%' }}
+    />
   );
 }
 

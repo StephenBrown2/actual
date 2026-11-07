@@ -1,5 +1,6 @@
 import type { AccountEntity } from '@actual-app/core/types/models';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { TestProviders } from '#mocks';
 
@@ -90,4 +91,22 @@ it('drops the chosen account when the quantity choice changes currency', () => {
 
   expect(quantity()).toBeChecked();
   expect(screen.queryByText('Dollars')).not.toBeInTheDocument();
+});
+
+it('keeps the bank balance until an amount is typed', async () => {
+  mocks.accounts = [];
+  open();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Set up bank sync' }),
+  );
+  await userEvent.click(await screen.findByText('Create new account'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'From bank' }));
+  fireEvent.blur(screen.getByDisplayValue(/0\.00/));
+  expect(screen.getByRole('button', { name: 'From bank' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Link accounts' }));
+  expect(mocks.link).toHaveBeenCalledWith(
+    expect.objectContaining({ startingBalance: undefined }),
+  );
 });
