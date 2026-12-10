@@ -46,10 +46,14 @@ describe('useFormat', () => {
   });
 
   it('stores and displays native 3dp amounts accurately', () => {
-    mockPrefs = { defaultCurrencyCode: '', amountDecimalPlaces: '3' };
+    mockPrefs = {
+      defaultCurrencyCode: 'KWD',
+      amountDecimalPlaces: '3',
+      currencySpaceBetweenAmountAndSymbol: 'true',
+    };
     const format = renderHook(() => useFormat()).result.current;
 
-    expect(format(1234, 'financial')).toBe('1.234');
+    expect(format(1234, 'financial')).toBe('\u202AKWD\u202C\u202F1.234');
     expect(format.forEdit(1234)).toBe('1.234');
     expect(format.fromEdit('1.234')).toBe(1234);
     expect(format.fromEdit('1.0005')).toBe(1000);
