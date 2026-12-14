@@ -191,7 +191,7 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
       ast.args,
       state,
       this.metadata('INTEGER_TO_AMOUNT'),
-      (integerAmount: number, decimalPlaces: number = 2) => {
+      (integerAmount: number, decimalPlaces?: number) => {
         return integerToAmount(integerAmount, decimalPlaces);
       },
     );
@@ -552,7 +552,6 @@ CustomFunctionsPlugin.implementedFunctions = {
       {
         argumentType: FunctionArgumentType.NUMBER,
         optionalArg: true,
-        defaultValue: 2,
       },
     ],
   },

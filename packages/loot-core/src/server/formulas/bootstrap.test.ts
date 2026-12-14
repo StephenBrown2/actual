@@ -6,6 +6,7 @@ import * as db from '#server/db';
 import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
 import { Action } from '#server/rules/action';
+import { setBudgetPrecision } from '#shared/util';
 
 import {
   ensureFormulaPreferencesLoaded,
@@ -28,6 +29,18 @@ describe('formula preference bootstrap', () => {
     await (global as any).emptyDatabase()();
     vi.clearAllMocks();
     resetFormulaPreferencesCache();
+  });
+
+  it('uses the file precision unless the formula supplies one', async () => {
+    setBudgetPrecision('3');
+    try {
+      await ensureFormulaPreferencesLoaded();
+      expect(executeFormula('=FORMATNUMBER(1.234)')).toBe('1.234');
+      expect(executeFormula('=INTEGER_TO_AMOUNT(1234)')).toBe('1.234');
+      expect(executeFormula('=INTEGER_TO_AMOUNT(1234, 2)')).toBe('12.34');
+    } finally {
+      setBudgetPrecision();
+    }
   });
 
   it('reloads cached user preferences after reset', async () => {

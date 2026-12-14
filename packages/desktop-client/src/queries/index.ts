@@ -134,7 +134,7 @@ export function transactionsSearch(
         absAmount != null &&
           Number.isInteger(absAmount) && {
             amount: {
-              $transform: { $abs: { $idiv: ['$', 100] } },
+              $transform: { $abs: { $idiv: ['$', amountToInteger(1)] } },
               $eq: absAmount,
             },
           },
