@@ -10,6 +10,7 @@ import { setSyncingMode } from '#server/sync';
 import { handlers } from '#server/tests/mockSyncServer';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
+import { setBudgetPrecision } from '#shared/util';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
 import type { SyncedPrefs } from '#types/prefs';
 
@@ -997,6 +998,7 @@ describe('SimpleFin batch sync', () => {
   }
 
   afterEach(() => {
+    setBudgetPrecision();
     delete handlers['/simplefin/transactions'];
     if (previousGoCardlessTransactionsHandler) {
       handlers['/gocardless/transactions'] =
@@ -1048,7 +1050,12 @@ describe('SimpleFin batch sync', () => {
     },
   );
 
-  test('derives the opening balance from amounts without two decimal places', async () => {
+  test.each([
+    { places: '2', opening: 13550, amounts: [-2550, -1000] },
+    { places: '0', opening: 136, amounts: [-26, -10] },
+    { places: '3', opening: 135501, amounts: [-25500, -10000] },
+  ])('opening balance at $places places', async expected => {
+    setBudgetPrecision(expected.places);
     const providerAccountId = 'sf-account-decimals';
     const acctId = await db.insertAccount({
       id: 'acct-decimals',
@@ -1076,7 +1083,7 @@ describe('SimpleFin batch sync', () => {
     mockSimpleFinTransactions({
       [providerAccountId]: {
         transactions: { all: transactions, booked: transactions, pending: [] },
-        balances: [],
+        balances: [{ balanceAmount: { amount: '100.001' } }],
         startingBalance: 10000,
       },
       errors: {},
@@ -1089,13 +1096,13 @@ describe('SimpleFin batch sync', () => {
 
     const imported = await getAllTransactions();
     const openingBalance = imported.find(t => t.starting_balance_flag);
-    expect(openingBalance?.amount).toBe(13550);
+    expect(openingBalance?.amount).toBe(expected.opening);
     expect(
       imported
         .filter(t => !t.starting_balance_flag)
         .map(t => t.amount)
         .sort((a, b) => a - b),
-    ).toEqual([-2550, -1000]);
+    ).toEqual(expected.amounts);
   });
 
   test('does not emit transaction CRDT messages when provider category appears later', async () => {
@@ -1438,19 +1445,30 @@ describe('Enable Banking sync', () => {
         ]);
       }
 
+      const pending = {
+        transactionId: 'pending',
+        payeeName: 'Coffee Shop',
+        date: '2017-10-02',
+        transactionAmount: { amount: '-12.34', currency: 'EUR' },
+        booked: false,
+      };
       let sent: { importPending?: boolean } = {};
       handlers['/enablebanking/transactions'] = body => {
         sent = body;
         return {
-          transactions: { all: [], booked: [], pending: [] },
+          transactions: { all: [pending], booked: [], pending: [pending] },
           balances: [],
-          startingBalance: null,
+          startingBalance: 10000,
         };
       };
 
       await accountsApp.handlers['accounts-bank-sync']({ ids: [acctId] });
 
       expect(sent.importPending).toBe(expected);
+      const opening = (await getAllTransactions()).find(
+        t => t.starting_balance_flag,
+      );
+      expect(opening?.amount).toBe(expected ? 11234 : 10000);
     },
   );
 });

@@ -238,6 +238,7 @@ async function downloadSimpleFinTransactions(
         transactions: data?.transactions?.all,
         accountBalance: data?.balances,
         startingBalance: data?.startingBalance,
+        startingBalanceAmount: data?.balances?.[0]?.balanceAmount?.amount,
       };
 
       if (error) {
@@ -270,6 +271,7 @@ async function downloadSimpleFinTransactions(
       transactions: res.transactions.all,
       accountBalance: res.balances,
       startingBalance: res.startingBalance,
+      startingBalanceAmount: res.balances?.[0]?.balanceAmount?.amount,
     };
   }
 
@@ -1152,11 +1154,19 @@ async function processBankSyncDownload(
       .select('value'),
   ).then(data => String(data?.data?.[0]?.value ?? 'false') === 'true');
 
-  /** Starting balance is actually the current balance of the account. */
+  // Prefer the provider's unrounded decimal balance. The legacy wire
+  // field is always in hundredths, regardless of the file's precision.
   const {
     transactions: originalTransactions,
-    startingBalance: currentBalance,
+    startingBalance,
+    startingBalanceAmount,
   } = download;
+  const currentBalance =
+    startingBalanceAmount != null
+      ? amountToInteger(Number(startingBalanceAmount))
+      : startingBalance == null
+        ? null
+        : amountToInteger(integerToAmount(startingBalance, 2));
 
   if (initialSync) {
     const { transactions } = download;
@@ -1165,38 +1175,22 @@ async function processBankSyncDownload(
     // Use custom starting balance if provided, otherwise calculate it
     if (customStartingBalance !== undefined) {
       balanceToUse = customStartingBalance;
-    } else if (acctRow.account_sync_source === 'simpleFin') {
-      const previousBalance = transactions.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
-      balanceToUse = previousBalance;
-    } else if (acctRow.account_sync_source === 'pluggyai') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
-        (total, trans) => total - trans.transactionAmount.amount * 100,
-        currentBalance,
-      );
-      balanceToUse = Math.round(previousBalance);
     } else if (
-      acctRow.account_sync_source === 'enableBanking' &&
-      currentBalance !== null
+      currentBalance !== null &&
+      ['simpleFin', 'pluggyai', 'enableBanking', 'akahu'].includes(
+        acctRow.account_sync_source,
+      )
     ) {
-      const importPending = await getImportPending(id);
-      const importable = importPending
-        ? transactions
-        : transactions.filter(trans => Boolean(trans.booked));
-      const previousBalance = importable.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
-      balanceToUse = previousBalance;
-    } else if (acctRow.account_sync_source === 'akahu') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
+      const bookedOnly =
+        acctRow.account_sync_source === 'enableBanking' &&
+        !(await getImportPending(id));
+      balanceToUse = transactions.reduce(
         (total, trans) =>
-          total - amountToInteger(trans.transactionAmount.amount),
+          bookedOnly && !trans.booked
+            ? total
+            : total - amountToInteger(trans.transactionAmount.amount),
         currentBalance,
       );
-      balanceToUse = Math.round(previousBalance);
     }
 
     const oldestTransaction = transactions[transactions.length - 1];

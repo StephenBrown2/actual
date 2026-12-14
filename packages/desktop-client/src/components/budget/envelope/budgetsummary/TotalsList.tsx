@@ -27,9 +27,7 @@ function makeSignedFormatter(
 ) {
   return (value: number, type?: FormatType) => {
     const v = format(Math.abs(value), type);
-    if (value === 0) {
-      return '-' + v;
-    }
+    if (value === 0) return v;
     const isPositive = value > 0;
     return invert
       ? isPositive

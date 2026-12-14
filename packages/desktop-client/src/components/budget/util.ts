@@ -4,12 +4,6 @@ import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
-import {
-  amountToInteger,
-  currencyToAmount,
-  getNumberFormat,
-  integerToCurrency,
-} from '@actual-app/core/shared/util';
 import type { Handlers } from '@actual-app/core/types/handlers';
 import type {
   CategoryEntity,
@@ -70,23 +64,17 @@ export function makeAmountGrey(value: number | string | null): CSSProperties {
     : null;
 }
 
-// Converts an integer currency value to a normalized decimal amount.
-// First converts the integer to currency format, then to a decimal amount.
-// Uses integerToCurrency to display the value correctly according to user prefs
-// and the currency's decimal places.
+type GoalFormat = { precision: number; inputDecimalPlaces: number };
+
+// Match Intl's half-away-from-zero rounding without formatting or parsing text.
 function normalizeIntegerValue(
-  val: number | null | undefined,
-  decimalPlaces = 2,
+  value: number | null | undefined,
+  format?: GoalFormat,
 ) {
-  if (typeof val !== 'number') {
-    return 0;
-  }
-  // Round to the currency's digits when it shows fewer than the stored two
-  const formatter =
-    decimalPlaces < 2
-      ? getNumberFormat({ decimalPlaces }).formatter
-      : undefined;
-  return currencyToAmount(integerToCurrency(val, formatter));
+  if (!value) return 0;
+  if (!format || format.inputDecimalPlaces >= format.precision) return value;
+  const step = 10 ** (format.precision - format.inputDecimalPlaces);
+  return Math.sign(value) * Math.round(Math.abs(value) / step) * step;
 }
 
 /**
@@ -98,11 +86,11 @@ function normalizeIntegerValue(
 export function getGoalDifference(
   have: number | null | undefined,
   goalValue: number,
-  decimalPlaces = 2,
+  format?: GoalFormat,
 ): number {
-  return amountToInteger(
-    normalizeIntegerValue(have, decimalPlaces) -
-      normalizeIntegerValue(goalValue, decimalPlaces),
+  return (
+    normalizeIntegerValue(have, format) -
+    normalizeIntegerValue(goalValue, format)
   );
 }
 
@@ -113,9 +101,9 @@ export function getGoalDifference(
 export function getGoalProgress(
   have: number | null | undefined,
   goalValue: number,
-  decimalPlaces = 2,
+  format?: GoalFormat,
 ): number {
-  if (getGoalDifference(have, goalValue, decimalPlaces) >= 0) {
+  if (getGoalDifference(have, goalValue, format) >= 0) {
     return 100;
   }
   if (goalValue <= 0) {
@@ -134,25 +122,25 @@ export function getGoalRingProgress(
   balance: number,
   goalValue: number | null | undefined,
   have: number | null | undefined,
-  decimalPlaces = 2,
+  format?: GoalFormat,
 ): number | null {
   if (
     goalValue == null ||
-    normalizeIntegerValue(balance, decimalPlaces) < 0 ||
-    getGoalDifference(have, goalValue, decimalPlaces) >= 0
+    normalizeIntegerValue(balance, format) < 0 ||
+    getGoalDifference(have, goalValue, format) >= 0
   ) {
     return null;
   }
-  return getGoalProgress(have, goalValue, decimalPlaces);
+  return getGoalProgress(have, goalValue, format);
 }
 
 export function makeBalanceAmountStyle(
   value: number,
   goalValue?: number | null,
   budgetedValue?: number | null,
-  decimalPlaces = 2,
+  format?: GoalFormat,
 ) {
-  const currencyValue = normalizeIntegerValue(value, decimalPlaces);
+  const currencyValue = normalizeIntegerValue(value, format);
 
   if (currencyValue < 0) {
     return { color: theme.budgetNumberNegative };
@@ -165,7 +153,7 @@ export function makeBalanceAmountStyle(
     }
     return { color: theme.budgetNumberPositive };
   } else {
-    if (getGoalDifference(budgetedValue, goalValue, decimalPlaces) < 0) {
+    if (getGoalDifference(budgetedValue, goalValue, format) < 0) {
       return { color: theme.templateNumberUnderFunded };
     }
     return { color: theme.templateNumberFunded };

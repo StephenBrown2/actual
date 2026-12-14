@@ -107,7 +107,7 @@ export function BalanceWithCarryover({
   const budgetedValue = useSheetValue(budgeted);
   const longGoalValue = useSheetValue(longGoal);
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const { decimalPlaces } = useFormat().currency;
+  const format = useFormat();
 
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const canShowGoal =
@@ -122,7 +122,7 @@ export function BalanceWithCarryover({
           balanceValue,
           goalValue,
           getHave(balanceValue),
-          decimalPlaces,
+          format,
         )
       : null;
 
@@ -131,7 +131,7 @@ export function BalanceWithCarryover({
       balanceValue,
       canShowGoal ? goalValue : null,
       getHave(balanceValue),
-      decimalPlaces,
+      format,
     );
 
   const getDefaultClassName = (balanceValue: number) =>

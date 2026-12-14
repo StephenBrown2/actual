@@ -717,7 +717,7 @@ type CustomStartingSettings = {
 };
 
 /**
- * Converts a provider balance to integer cents, or `null` if it is missing,
+ * Converts a provider balance to budget units, or `null` if it is missing,
  * invalid, or too large to format. Enable Banking already reports cents; other
  * providers report decimal amounts.
  */
@@ -730,8 +730,14 @@ export function externalBalanceToInteger(
   }
   const value = Number(balance);
   const amount =
-    syncSource === 'enableBanking' ? value : amountToInteger(value);
-  return Number.isInteger(amount) && Math.abs(amount) <= MAX_SAFE_NUMBER
+    syncSource === 'enableBanking'
+      ? Number.isInteger(value)
+        ? amountToInteger(integerToAmount(value, 2))
+        : null
+      : amountToInteger(value);
+  return amount != null &&
+    Number.isInteger(amount) &&
+    Math.abs(amount) <= MAX_SAFE_NUMBER
     ? amount
     : null;
 }

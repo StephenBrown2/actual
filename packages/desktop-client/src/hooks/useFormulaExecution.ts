@@ -281,10 +281,7 @@ async function prefetchFormulaQueries(
     }
 
     const data = await fetchQuerySum(queryConfig);
-    formulaQueryContext.querySumPrefetch.set(
-      queryName,
-      integerToAmount(data, 2),
-    );
+    formulaQueryContext.querySumPrefetch.set(queryName, integerToAmount(data));
   }
 
   for (const queryName of formulaQueryContext.queryCountNames) {
@@ -351,7 +348,7 @@ async function fetchAccountBalance(accountId: string): Promise<number> {
       .filter({ account: accountId })
       .calculate({ $sum: '$amount' });
     const { data } = await send('query', balanceQuery.serialize());
-    return integerToAmount(data || 0, 2);
+    return integerToAmount(data || 0);
   } catch (err) {
     console.error('Error fetching account balance:', err);
     return 0;
@@ -661,15 +658,15 @@ async function fetchBudgetDimensionValueDirect(
   };
 
   if (dim === 'budgeted') {
-    return integerToAmount(await sumDimension('budget-{catId}'), 2);
+    return integerToAmount(await sumDimension('budget-{catId}'));
   }
 
   if (dim === 'spent') {
-    return integerToAmount(await sumDimension('sum-amount-{catId}'), 2);
+    return integerToAmount(await sumDimension('sum-amount-{catId}'));
   }
 
   if (dim === 'goal') {
-    return integerToAmount(await sumDimension('goal-{catId}'), 2);
+    return integerToAmount(await sumDimension('goal-{catId}'));
   }
 
   // Handle balance dimensions: chain month-by-month with carryover logic
@@ -728,12 +725,9 @@ async function fetchBudgetDimensionValueDirect(
     }
 
     if (dim === 'balance_start') {
-      return integerToAmount(balances[intervals[0]]?.start || 0, 2);
+      return integerToAmount(balances[intervals[0]]?.start || 0);
     }
-    return integerToAmount(
-      balances[intervals[intervals.length - 1]]?.end || 0,
-      2,
-    );
+    return integerToAmount(balances[intervals[intervals.length - 1]]?.end || 0);
   }
 
   return 0;

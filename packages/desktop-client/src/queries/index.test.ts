@@ -1,8 +1,25 @@
 import { q } from '@actual-app/core/shared/query';
+import { setBudgetPrecision } from '@actual-app/core/shared/util';
 
 import { transactionsSearch } from './index';
 
 describe('transactionsSearch', () => {
+  afterEach(() => setBudgetPrecision());
+
+  it('uses the file scale for exact and whole-unit searches', () => {
+    setBudgetPrecision('3');
+    const query = transactionsSearch(
+      q('transactions'),
+      'KWD 12',
+      'yyyy-MM-dd',
+      'KWD',
+    );
+    expect(query.serialize().filterExpressions).toHaveProperty('0.$or.$or', [
+      { amount: { $transform: '$abs', $eq: 12000 } },
+      { amount: { $transform: { $abs: { $idiv: ['$', 1000] } }, $eq: 12 } },
+    ]);
+  });
+
   it.each(['XF 35mm', '12kr34'])(
     'searches %s as text without matching amounts',
     search => {

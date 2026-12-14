@@ -13,7 +13,7 @@ import { useFormat } from '#hooks/useFormat';
 import { useSheetValue } from '#hooks/useSheetValue';
 import type { Binding } from '#spreadsheet';
 
-import { getGoalDifference } from './util';
+import { getGoalDifference, getGoalProgress } from './util';
 
 type GoalStatusProps = {
   balance: Binding<
@@ -47,14 +47,8 @@ export function GoalStatus({
 
   const have = longGoalValue === 1 ? balanceValue : budgetedValue;
   // Compare as displayed, like the balance colour
-  const diff = getGoalDifference(
-    have,
-    goalValue,
-    format.currency.decimalPlaces,
-  );
-  // Round down while underfunded so the bar only reads 100% once the goal is met
-  const progress =
-    diff < 0 ? Math.floor(Math.max(0, have / goalValue) * 100) : 100;
+  const diff = getGoalDifference(have, goalValue, format);
+  const progress = getGoalProgress(have, goalValue, format);
 
   return (
     <View style={{ minWidth: 160, ...style }}>

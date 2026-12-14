@@ -349,7 +349,7 @@ export class CategoryTemplateContext {
     if (this.hideDecimal) {
       // handle hideDecimal
       toBudget = this.removeFraction(toBudget);
-      smallest = 100;
+      smallest = amountToInteger(1);
     }
 
     //check possible overbudget from rounding, 1cent leftover
