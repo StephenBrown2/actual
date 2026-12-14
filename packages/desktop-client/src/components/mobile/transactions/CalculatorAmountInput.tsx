@@ -40,7 +40,6 @@ import {
   useCaretAfterRender,
 } from '#hooks/useCaretAfterRender';
 import { useFormat } from '#hooks/useFormat';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import { CalculatorKeyboard } from './CalculatorKeyboard';
 
@@ -140,9 +139,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   );
 
   const format = useFormat();
-  const [hideFraction] = useSyncedPref('hideFraction');
-  const autoDecimals =
-    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+  const autoDecimals = format.inputDecimalPlaces > 0;
   // Thousands are grouped with a space in some number formats, which reads as
   // a gap between two numbers in an expression
   const formatInteger = useCallback(
@@ -151,8 +148,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   );
   const formatAmount = useCallback(
     (amount: number) =>
-      amount === 0 ? '' : formatInteger(amountToInteger(amount)),
-    [formatInteger],
+      amount === 0
+        ? ''
+        : formatInteger(amountToInteger(amount, format.precision)),
+    [formatInteger, format.precision],
   );
   const setCaret = useCaretAfterRender(inputRef);
 
@@ -300,7 +299,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   ) => {
     const edit =
       autoDecimals && caret !== null && isNumberEdit(expression, rawText)
-        ? formatNumberAtCaret(rawText, caret, inputType)
+        ? formatNumberAtCaret(
+            rawText,
+            caret,
+            inputType,
+            format.inputDecimalPlaces,
+          )
         : null;
     if (edit) {
       setCaret(edit.caret);
@@ -323,7 +327,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       number.end === to &&
       !number.isFactor &&
       SINGLE_NUMBER.test(pasted)
-        ? currencyToInteger(pasted)
+        ? currencyToInteger(pasted, format.precision)
         : null;
     const inserted = amount === null ? pasted : formatInteger(amount);
     setCaret(from + inserted.length);
@@ -529,7 +533,12 @@ const NUMBER_CHAR = /[^-+*/^() ]/;
 // Typed digits fill in from the cents, like the amount input this replaces:
 // 1, 2, 3 reads 1.23. A number right after *, / or ^ is left as typed, so
 // "* 2" doubles instead of multiplying by 0.02.
-function formatNumberAtCaret(text: string, caret: number, inputType: string) {
+function formatNumberAtCaret(
+  text: string,
+  caret: number,
+  inputType: string,
+  places: number,
+) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
     return null;
@@ -542,10 +551,10 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const isLast = text.slice(end).trim() === '';
   const formatted = removeSpaces(
     isZeroed && !isLast
-      ? appendDecimals('0')
+      ? appendDecimals('0', places)
       : digits === '' || isZeroed
         ? ''
-        : appendDecimals(digits),
+        : appendDecimals(digits, places),
   );
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 

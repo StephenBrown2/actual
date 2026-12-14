@@ -4,11 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FocusableAmountInput } from './FocusableAmountInput';
 
-const mockPrefs = vi.hoisted(() => ({ currencyCode: 'JPY' }));
+const mockPrefs = vi.hoisted(() => ({ currencyCode: 'JPY', precision: '2' }));
 
 vi.mock('#hooks/useSyncedPref', () => ({
   useSyncedPref: (name: string) => [
-    name === 'defaultCurrencyCode' ? mockPrefs.currencyCode : undefined,
+    name === 'defaultCurrencyCode'
+      ? mockPrefs.currencyCode
+      : name === 'amountPrecision'
+        ? mockPrefs.precision
+        : undefined,
     vi.fn(),
   ],
 }));
@@ -16,6 +20,7 @@ vi.mock('#hooks/useSyncedPref', () => ({
 describe('FocusableAmountInput', () => {
   beforeEach(() => {
     mockPrefs.currencyCode = 'JPY';
+    mockPrefs.precision = '2';
   });
 
   it('takes typed digits as whole units in a currency without decimals', () => {
@@ -27,6 +32,21 @@ describe('FocusableAmountInput', () => {
       fireEvent.change(input, { target: { value: input.value + digit } });
     }
     expect(input.value).toBe('1,500');
+  });
+
+  it('preserves the decimal point when editing legacy yen fractions', () => {
+    const onUpdateAmount = vi.fn();
+    render(
+      <FocusableAmountInput
+        value={12.34}
+        focused
+        onUpdateAmount={onUpdateAmount}
+      />,
+    );
+    const input = screen.getByTestId('amount-input');
+    fireEvent.change(input, { target: { value: '12.3' } });
+    fireEvent.blur(input);
+    expect(onUpdateAmount).toHaveBeenCalledWith(12.3);
   });
 
   it('shows the same amount in the input and the visible text', () => {

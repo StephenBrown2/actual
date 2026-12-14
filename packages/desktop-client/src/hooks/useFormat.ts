@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo } from 'react';
 
+import { readAmountPrecision } from '@actual-app/core/shared/amounts';
+import type { AmountPrecision } from '@actual-app/core/shared/amounts';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
-import { getCurrency } from '@actual-app/core/shared/currencies';
+import {
+  placeCurrencySymbol,
+  resolveMoneyFormat,
+} from '@actual-app/core/shared/currencies';
 import type { Currency } from '@actual-app/core/shared/currencies';
 import {
   amountToInteger,
   currencyToAmount,
+  currencyToInteger,
   getNumberFormat,
   integerToAmount,
   integerToCurrency,
@@ -32,6 +38,8 @@ export type UseFormatResult = {
     defaultValue?: number | null,
   ) => IntegerAmount | null;
   currency: Currency;
+  inputDecimalPlaces: AmountPrecision;
+  precision: AmountPrecision;
 };
 
 export type FormatResult = {
@@ -43,6 +51,8 @@ function format(
   value: unknown,
   type: FormatType,
   formatter: { format: (value: number) => string },
+  precision: AmountPrecision,
+  thousandsSeparator: string,
 ): FormatResult {
   switch (type) {
     case 'string': {
@@ -69,18 +79,12 @@ function format(
       if (localValue == null || localValue === '') {
         localValue = 0;
       } else if (typeof localValue === 'string') {
-        // This case is generally flawed, but we need to support it for
-        // backwards compatibility for now.
-        // For example, it is not clear how the string might look like
-        // The Budget sends 12300, if the user inputs 123.00, but
-        // there might be other components that send 123 with the same user input.
-        // Ideally the string case will be removed in the future. We should always
-        // use the IntegerAmount.
-        // The parseInt with the replace is a workaround for the case and looks like
-        // the "least wrong" solution.
-        const integerString = localValue.replace(/[^\d-]/g, '');
-        const parsed = parseInt(integerString, 10);
-        if (isNaN(parsed)) {
+        // Spreadsheet values arrive as integer strings. A formatted amount
+        // with separators is already in major units.
+        const parsed = /^-?\d+$/.test(localValue.trim())
+          ? Number(localValue)
+          : currencyToInteger(localValue, precision, thousandsSeparator);
+        if (parsed == null) {
           throw new Error(`Invalid numeric value: ${localValue}`);
         }
         localValue = parsed;
@@ -94,7 +98,7 @@ function format(
 
       return {
         numericValue: localValue,
-        formattedString: integerToCurrency(localValue, formatter),
+        formattedString: integerToCurrency(localValue, formatter, precision),
       };
     }
     default:
@@ -103,6 +107,8 @@ function format(
 }
 
 export function useFormat(): UseFormatResult {
+  const [filePrecision] = useSyncedPref('amountPrecision');
+
   const [numberFormatPref] = useSyncedPref('numberFormat');
   const [hideFractionPref] = useSyncedPref('hideFraction');
   const [defaultCurrencyCodePref] = useSyncedPref('defaultCurrencyCode');
@@ -111,9 +117,21 @@ export function useFormat(): UseFormatResult {
     'currencySpaceBetweenAmountAndSymbol',
   );
 
-  const activeCurrency = useMemo(() => {
-    return getCurrency(defaultCurrencyCodePref || '');
-  }, [defaultCurrencyCodePref]);
+  const {
+    currency: activeCurrency,
+    precision,
+    inputDecimalPlaces,
+    symbolFirst,
+    spaceBetween,
+  } = resolveMoneyFormat(
+    {
+      defaultCurrencyCode: defaultCurrencyCodePref,
+      hideFraction: hideFractionPref,
+      currencySymbolPosition: symbolPositionPref,
+      currencySpaceBetweenAmountAndSymbol: spaceEnabledPref,
+    },
+    readAmountPrecision(filePrecision),
+  );
 
   const numberFormatConfig = useMemo(
     () =>
@@ -124,39 +142,11 @@ export function useFormat(): UseFormatResult {
     [numberFormatPref, hideFractionPref],
   );
 
-  // Hack: keep the global number format in sync - update the settings when
-  // the underlying configuration changes.
-  // This should be patched by moving all number-formatting utilities away from
-  // the global `getNumberFormat()` and to using the reactive `useFormat` hook.
+  const { thousandsSeparator } = getNumberFormat(numberFormatConfig);
+
   useEffect(() => {
     setNumberFormat(numberFormatConfig);
   }, [numberFormatConfig]);
-
-  const applyCurrencyStyling = useCallback(
-    (formattedNumericValue: string, currencySymbol: string): string => {
-      if (!currencySymbol) {
-        return formattedNumericValue;
-      }
-
-      let sign = '';
-      let valueWithoutSign = formattedNumericValue;
-      if (formattedNumericValue.startsWith('-')) {
-        sign = '-';
-        valueWithoutSign = formattedNumericValue.slice(1);
-      }
-
-      const space = spaceEnabledPref === 'true' ? '\u202F' : '';
-      const position = symbolPositionPref || 'before';
-
-      const styledAmount =
-        position === 'after'
-          ? `${valueWithoutSign}${space}${currencySymbol}`
-          : `\u202A${currencySymbol}\u202C${space}${valueWithoutSign}`;
-
-      return sign + styledAmount;
-    },
-    [symbolPositionPref, spaceEnabledPref],
-  );
 
   const formatDisplay = useCallback(
     (value: unknown, type: FormatType = 'string'): string => {
@@ -165,16 +155,12 @@ export function useFormat(): UseFormatResult {
         type === 'financial-with-sign' ||
         type === 'financial-no-decimals';
 
-      let displayDecimalPlaces: number | undefined;
-
-      if (isFinancialType) {
-        if (type === 'financial-no-decimals' || hideFractionPref === 'true') {
-          displayDecimalPlaces = 0;
-        } else {
-          displayDecimalPlaces = activeCurrency.decimalPlaces;
-        }
-      }
-
+      const displayDecimalPlaces =
+        type === 'financial-no-decimals'
+          ? 0
+          : isFinancialType
+            ? inputDecimalPlaces
+            : undefined;
       const intlFormatter = getNumberFormat({
         format: numberFormatConfig.format,
         decimalPlaces: displayDecimalPlaces,
@@ -184,13 +170,17 @@ export function useFormat(): UseFormatResult {
         value,
         type,
         intlFormatter,
+        precision,
+        thousandsSeparator,
       );
 
       let styledValue = formattedString;
       if (isFinancialType && activeCurrency && activeCurrency.code !== '') {
-        styledValue = applyCurrencyStyling(
+        styledValue = placeCurrencySymbol(
           formattedString,
           activeCurrency.symbol,
+          symbolFirst ? 'before' : 'after',
+          spaceBetween,
         );
       }
 
@@ -206,29 +196,29 @@ export function useFormat(): UseFormatResult {
     [
       activeCurrency,
       numberFormatConfig,
-      applyCurrencyStyling,
-      hideFractionPref,
+      symbolFirst,
+      spaceBetween,
+      inputDecimalPlaces,
+      precision,
+      thousandsSeparator,
     ],
   );
 
   const forEdit = useCallback(
     (value: IntegerAmount) => {
-      const amount = integerToAmount(value);
-      // Show a stored fraction (¥1,500.50) so saving the text unedited
-      // doesn't round it away, unless fractions are hidden
+      const amount = integerToAmount(value, precision);
+      // Preserve a stored fraction when the display currency has fewer places.
       const decimalPlaces =
-        hideFractionPref === 'true'
-          ? 0
-          : value % 100 !== 0
-            ? 2
-            : activeCurrency.decimalPlaces;
+        value % 10 ** (precision - inputDecimalPlaces) === 0
+          ? inputDecimalPlaces
+          : precision;
       const editFormatter = getNumberFormat({
         format: numberFormatConfig.format,
         decimalPlaces,
       }).formatter;
       return editFormatter.format(amount);
     },
-    [hideFractionPref, activeCurrency.decimalPlaces, numberFormatConfig.format],
+    [inputDecimalPlaces, precision, numberFormatConfig.format],
   );
 
   const fromEdit = useCallback(
@@ -247,26 +237,33 @@ export function useFormat(): UseFormatResult {
 
       // strip directional formatting characters and letters
       const normalized = trimmed
+        .replaceAll(activeCurrency.symbol, '')
         .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
         .replace(/\p{L}+/gu, '');
-      let numericValue: number | null = evalArithmetic(normalized, null);
+      let numericValue: number | null = evalArithmetic(
+        normalized,
+        null,
+        thousandsSeparator,
+      );
 
       if (numericValue === null || isNaN(numericValue)) {
-        numericValue = currencyToAmount(normalized);
+        numericValue = currencyToAmount(normalized, thousandsSeparator);
       }
 
       if (numericValue !== null && !isNaN(numericValue)) {
-        return amountToInteger(numericValue);
+        return amountToInteger(numericValue, precision);
       }
 
       return defaultValue;
     },
-    [],
+    [precision, activeCurrency.symbol, thousandsSeparator],
   );
 
   return Object.assign(formatDisplay, {
     forEdit,
     fromEdit,
     currency: activeCurrency,
+    precision,
+    inputDecimalPlaces,
   });
 }

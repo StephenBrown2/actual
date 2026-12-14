@@ -97,6 +97,23 @@ describe('utility functions', () => {
     expect(looselyParseAmount('1.500 €')).toBe(1500);
   });
 
+  test.each([
+    [0, '0'],
+    [2, '0,00'],
+    [3, '0,000'],
+  ] as const)(
+    'does not display negative zero at %i decimal places',
+    (decimalPlaces, expected) => {
+      const { formatter } = getNumberFormat({
+        format: 'dot-comma',
+        decimalPlaces,
+      });
+      expect(formatter.format(-0)).toBe(expected);
+      expect(formatter.format(-0.0001)).toBe(expected);
+      expect(formatter.format(-1)).toBe('-1' + expected.slice(1));
+    },
+  );
+
   test('number formatting works with comma-dot format', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     let formatter = getNumberFormat().formatter;

@@ -14,7 +14,7 @@ import { baseInputStyle, Input } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
+import { appendDecimals } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
@@ -139,17 +139,9 @@ export function AmountInput({
   function onInputTextChange(val) {
     let newText = val;
     if (autoDecimals) {
-      const digits = val.replace(/\D/g, '');
-      if (digits === '') {
-        newText = '';
-      } else {
-        // Typed digits are in the currency's smallest unit (cents, whole yen)
-        const amount = integerToAmount(
-          parseInt(digits, 10),
-          format.currency.decimalPlaces,
-        );
-        newText = format.forEdit(amountToInteger(amount));
-      }
+      newText = /\d/.test(val)
+        ? appendDecimals(val, format.inputDecimalPlaces)
+        : '';
     }
 
     exactAmount.current = null;

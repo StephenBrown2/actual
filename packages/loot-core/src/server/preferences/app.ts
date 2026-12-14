@@ -51,6 +51,9 @@ async function saveSyncedPrefs({
   id: keyof SyncedPrefs;
   value: string | undefined;
 }) {
+  if (id === 'amountPrecision') {
+    throw new Error('Amount precision is fixed when the budget is created');
+  }
   if (!id) {
     return;
   }

@@ -122,10 +122,14 @@ export function CurrencySettings() {
     }
   };
 
+  const currency = getCurrency(selectedCurrencyCode);
+  const spaceBetween =
+    spaceEnabled == null
+      ? !currency.symbolFirst || currency.symbol === currency.code
+      : spaceEnabled === 'true';
   const symbolPositionOptions = useMemo(() => {
-    const selectedCurrency = getCurrency(selectedCurrencyCode);
-    const symbol = selectedCurrency.symbol || '$';
-    const space = spaceEnabled === 'true' ? ' ' : '';
+    const symbol = currency.symbol || '$';
+    const space = spaceBetween ? ' ' : '';
 
     return [
       {
@@ -137,7 +141,7 @@ export function CurrencySettings() {
         label: `${t('After amount')} (${t('e.g.')} 100${space}${symbol})`,
       },
     ];
-  }, [selectedCurrencyCode, spaceEnabled, t]);
+  }, [currency, spaceBetween, t]);
 
   return (
     <SettingsGroup
@@ -163,7 +167,9 @@ export function CurrencySettings() {
           title={t('Symbol position')}
           control={
             <Select
-              value={symbolPosition || 'before'}
+              value={
+                symbolPosition || (currency.symbolFirst ? 'before' : 'after')
+              }
               onChange={value => setSymbolPositionPref(value)}
               options={symbolPositionOptions.map(f => [f.value, f.label])}
               className={selectButtonClassName}
@@ -179,7 +185,7 @@ export function CurrencySettings() {
           control={
             <Checkbox
               id="settings-spaceEnabled"
-              checked={spaceEnabled === 'true'}
+              checked={spaceBetween}
               onChange={e =>
                 setSpaceEnabledPref(e.target.checked ? 'true' : 'false')
               }
