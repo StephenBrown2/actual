@@ -16,7 +16,6 @@ import {
   amountToInteger,
   appendDecimals,
   currencyToAmount,
-  reapplyThousandSeparators,
 } from '@actual-app/core/shared/util';
 import { css } from '@emotion/css';
 
@@ -28,7 +27,6 @@ import {
 } from '#hooks/useCaretAfterRender';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 
 type AmountInputProps = {
   value: number;
@@ -55,7 +53,6 @@ const AmountInput = memo(function AmountInput({
   const [value, setValue] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const setCaret = useCaretAfterRender(inputRef);
-  const [hideFraction] = useSyncedPref('hideFraction');
   const format = useFormat();
 
   const mergedInputRef = useMergedRefs<HTMLInputElement>(
@@ -64,7 +61,9 @@ const AmountInput = memo(function AmountInput({
   );
 
   const initialValue = Math.abs(props.value);
-  const formattedValue = format.forEdit(amountToInteger(value));
+  const formattedValue = format.forEdit(
+    amountToInteger(value, format.precision),
+  );
   // Show the real amount in the input so it can be selected and copied.
   // Zero stays empty so typed digits don't get appended to "0.00".
   const inputValue = editing ? text : value === 0 ? '' : formattedValue;
@@ -143,16 +142,7 @@ const AmountInput = memo(function AmountInput({
     caret: number | null,
     inputType: string,
   ) => {
-    let text = rawText;
-    if (format.currency.decimalPlaces === 0) {
-      // Typed digits are whole units, whatever the hideFraction setting
-      text = format.forEdit(amountToInteger(Number(text.replace(/\D/g, ''))));
-    } else {
-      text = appendDecimals(
-        reapplyThousandSeparators(text),
-        String(hideFraction) === 'true',
-      );
-    }
+    const text = appendDecimals(rawText, format.inputDecimalPlaces);
     if (caret !== null) {
       const digitsAfter = rawText.slice(caret).replace(/\D/g, '').length;
       setCaret(caretBeforeDigits(text, digitsAfter, inputType));
@@ -171,9 +161,9 @@ const AmountInput = memo(function AmountInput({
       return;
     }
     e.preventDefault();
-    const amount = currencyToAmount(e.clipboardData.getData('text'));
+    const amount = format.fromEdit(e.clipboardData.getData('text'));
     if (amount === null) return;
-    updateText(format.forEdit(amountToInteger(Math.abs(amount))));
+    updateText(format.forEdit(Math.abs(amount)));
   };
 
   const input = (
@@ -386,7 +376,9 @@ export const FocusableAmountInput = memo(function FocusableAmountInput({
                 ...textStyle,
               }}
             >
-              {format.forEdit(amountToInteger(Math.abs(value)))}
+              {format.forEdit(
+                amountToInteger(Math.abs(value), format.precision),
+              )}
             </Text>
           </View>
         </Button>

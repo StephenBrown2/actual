@@ -1,10 +1,4 @@
-import React, {
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type {
   ClipboardEvent,
   CSSProperties,
@@ -40,7 +34,6 @@ import {
   useCaretAfterRender,
 } from '#hooks/useCaretAfterRender';
 import { useFormat } from '#hooks/useFormat';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import { CalculatorKeyboard } from './CalculatorKeyboard';
 
@@ -113,7 +106,7 @@ const signedInputClassName = css({
   },
 });
 
-export const CalculatorAmountInput = memo(function CalculatorAmountInput({
+export function CalculatorAmountInput({
   value,
   style,
   onChange,
@@ -140,20 +133,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   );
 
   const format = useFormat();
-  const [hideFraction] = useSyncedPref('hideFraction');
-  const autoDecimals =
-    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+  const autoDecimals = format.inputDecimalPlaces > 0;
   // Thousands are grouped with a space in some number formats, which reads as
   // a gap between two numbers in an expression
-  const formatInteger = useCallback(
-    (integer: number) => removeSpaces(format.forEdit(integer)),
-    [format],
-  );
-  const formatAmount = useCallback(
-    (amount: number) =>
-      amount === 0 ? '' : formatInteger(amountToInteger(amount)),
-    [formatInteger],
-  );
+  const formatInteger = (integer: number) =>
+    removeSpaces(format.forEdit(integer));
+  const formatAmount = (amount: number) =>
+    amount === 0
+      ? ''
+      : formatInteger(amountToInteger(amount, format.precision));
   const setCaret = useCaretAfterRender(inputRef);
 
   const [liveValue, setLiveValue] = useState(() => value);
@@ -182,7 +170,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const keepFocus = useCallback(() => {
+  const keepFocus = () => {
     isKeepingFocusRef.current = true;
     if (keepFocusTimeoutRef.current) {
       clearTimeout(keepFocusTimeoutRef.current);
@@ -191,15 +179,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       inputRef.current?.focus();
       isKeepingFocusRef.current = false;
     }, 200);
-  }, [inputRef]);
-  const stopKeepFocus = useCallback(() => {
+  };
+  const stopKeepFocus = () => {
     isKeepingFocusRef.current = false;
     if (keepFocusTimeoutRef.current) {
       clearTimeout(keepFocusTimeoutRef.current);
     }
-  }, []);
+  };
 
-  const onInputFocus = useCallback(() => {
+  const onInputFocus = () => {
     if (isKeepingFocusRef.current) {
       return;
     }
@@ -214,15 +202,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }, 0);
 
     setFocused(true);
-  }, [
-    inputRef,
-    setExpression,
-    hasSeparateSign,
-    isNegative,
-    value,
-    setFocused,
-    formatAmount,
-  ]);
+  };
 
   // An expression can cancel out the chosen sign ("10-15" on a negative). A
   // zero has no sign of its own, so it keeps the chosen one
@@ -264,34 +244,22 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     onBlur?.(e);
   };
 
-  const onChangeAmount = useCallback(
-    (amount: number) => {
-      setLiveValue(amount);
-      setExpression(formatAmount(hasSeparateSign ? Math.abs(amount) : amount));
-    },
-    [setExpression, setLiveValue, hasSeparateSign, formatAmount],
-  );
+  const onChangeAmount = (amount: number) => {
+    setLiveValue(amount);
+    setExpression(formatAmount(hasSeparateSign ? Math.abs(amount) : amount));
+  };
 
-  const onChangeExpression = useCallback(
-    (text: string) => {
-      setIosInitialInteraction(true);
-      setExpression(text);
-      // An expression ending in an operator ("1.00+") totals what comes before
-      const complete = text.replace(TRAILING_OPERATORS, '');
-      const amount = complete.trim() === '' ? 0 : evalArithmetic(complete);
-      if (amount === null) {
-        return;
-      }
-      setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
-    },
-    [
-      setExpression,
-      setLiveValue,
-      setIosInitialInteraction,
-      hasSeparateSign,
-      isNegative,
-    ],
-  );
+  const onChangeExpression = (text: string) => {
+    setIosInitialInteraction(true);
+    setExpression(text);
+    // An expression ending in an operator ("1.00+") totals what comes before
+    const complete = text.replace(TRAILING_OPERATORS, '');
+    const amount = complete.trim() === '' ? 0 : evalArithmetic(complete);
+    if (amount === null) {
+      return;
+    }
+    setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
+  };
 
   const onTypeExpression = (
     rawText: string,
@@ -300,7 +268,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   ) => {
     const edit =
       autoDecimals && caret !== null && isNumberEdit(expression, rawText)
-        ? formatNumberAtCaret(rawText, caret, inputType)
+        ? formatNumberAtCaret(
+            rawText,
+            caret,
+            inputType,
+            format.inputDecimalPlaces,
+          )
         : null;
     if (edit) {
       setCaret(edit.caret);
@@ -323,7 +296,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       number.end === to &&
       !number.isFactor &&
       SINGLE_NUMBER.test(pasted)
-        ? currencyToInteger(pasted)
+        ? currencyToInteger(pasted, format.precision)
         : null;
     const inserted = amount === null ? pasted : formatInteger(amount);
     setCaret(from + inserted.length);
@@ -517,7 +490,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       />
     </>
   );
-});
+}
 
 // A number runs up to the nearest operator or parenthesis on either side
 const NUMBER_BEFORE = /[^-+*/^()]*$/;
@@ -529,7 +502,12 @@ const NUMBER_CHAR = /[^-+*/^() ]/;
 // Typed digits fill in from the cents, like the amount input this replaces:
 // 1, 2, 3 reads 1.23. A number right after *, / or ^ is left as typed, so
 // "* 2" doubles instead of multiplying by 0.02.
-function formatNumberAtCaret(text: string, caret: number, inputType: string) {
+function formatNumberAtCaret(
+  text: string,
+  caret: number,
+  inputType: string,
+  places: number,
+) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
     return null;
@@ -542,10 +520,10 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const isLast = text.slice(end).trim() === '';
   const formatted = removeSpaces(
     isZeroed && !isLast
-      ? appendDecimals('0')
+      ? appendDecimals('0', places)
       : digits === '' || isZeroed
         ? ''
-        : appendDecimals(digits),
+        : appendDecimals(digits, places),
   );
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 

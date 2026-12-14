@@ -217,80 +217,33 @@ export function titleFirst(str: string | null | undefined) {
   return str[0].toUpperCase() + str.slice(1);
 }
 
-export function reapplyThousandSeparators(amountText: string) {
-  if (!amountText || typeof amountText !== 'string') {
-    return amountText;
-  }
-
-  const { decimalSeparator, thousandsSeparator, value } = getNumberFormat();
-  const [integerPartRaw, decimalPart = ''] = amountText.split(decimalSeparator);
-
-  // Apostrophe-dot: accept both U+2019 and keyboard U+0027 on input (see getNumberFormat formatter)
-  const stripThousands =
-    value === 'apostrophe-dot'
-      ? (s: string) => s.replaceAll(/[\u2019\u0027]/g, '')
-      : (s: string) => s.replaceAll(thousandsSeparator, '');
-  const numericValue = Number(stripThousands(integerPartRaw));
-  if (isNaN(numericValue)) {
-    return amountText; // Return original if parsing fails
-  }
-
-  const integerPart = numericValue
-    .toLocaleString('en-US')
-    .replaceAll(',', thousandsSeparator);
-  return decimalPart
-    ? integerPart + decimalSeparator + decimalPart
-    : integerPart;
-}
-
 export function appendDecimals(
   amountText: string,
-  hideDecimals = false,
+  places: number = getBudgetPrecision(),
 ): string {
-  const { decimalSeparator: separator } = getNumberFormat();
-  let result = amountText;
-  if (result.slice(-1) === separator) {
-    result = result.slice(0, -1);
+  // Whole-unit entry may still be editing a stored fractional amount.
+  if (places === 0 && amountText.includes(getNumberFormat().decimalSeparator)) {
+    return amountText;
   }
-  if (!hideDecimals) {
-    result = result.replaceAll(/[,.]/g, '');
-    result = result.replace(/^0+(?!$)/, '');
-    result = result.padStart(3, '0');
-    result = result.slice(0, -2) + separator + result.slice(-2);
-  }
-  return amountToCurrency(currencyToAmount(result));
+  const digits = amountText.replace(/\D/g, '');
+  return getNumberFormat({ decimalPlaces: places }).formatter.format(
+    integerToAmount(Number(digits), places),
+  );
 }
 
-const NUMBER_FORMATS = [
+export const numberFormats = [
   'comma-dot',
   'dot-comma',
   'space-comma',
   'apostrophe-dot',
-  'comma-dot',
   'comma-dot-in',
 ] as const;
 
-export type NumberFormats = (typeof NUMBER_FORMATS)[number];
+export type NumberFormats = (typeof numberFormats)[number];
 
 function isNumberFormat(input: string = ''): input is NumberFormats {
-  return (NUMBER_FORMATS as readonly string[]).includes(input);
+  return (numberFormats as readonly string[]).includes(input);
 }
-
-export const numberFormats: Array<{
-  value: NumberFormats;
-  label: string;
-  labelNoFraction: string;
-}> = [
-  { value: 'comma-dot', label: '1,000.33', labelNoFraction: '1,000' },
-  { value: 'dot-comma', label: '1.000,33', labelNoFraction: '1.000' },
-  {
-    value: 'space-comma',
-    label: '1\u202F000,33',
-    labelNoFraction: '1\u202F000',
-  },
-  { value: 'apostrophe-dot', label: "1'000.33", labelNoFraction: "1'000" },
-  { value: 'comma-dot-in', label: '1,00,000.33', labelNoFraction: '1,00,000' },
-];
 
 let numberFormatConfig: {
   format: NumberFormats;
@@ -317,6 +270,68 @@ export function setNumberFormat(config: typeof numberFormatConfig) {
   numberFormatConfig = config;
 }
 
+// A file's scale is fixed at creation. Files predating this field always
+// stored hundredths, including files displaying whole yen.
+export type AmountPrecision = 0 | 2 | 3;
+
+export function readAmountPrecision(value?: string): AmountPrecision {
+  if (value === undefined || value === '2') return 2;
+  if (value === '0') return 0;
+  if (value === '3') return 3;
+  throw new Error('Unsupported amount precision: ' + value);
+}
+
+// Each engine loads one file. Callers handling a different unit (such as
+// an account row) can pass its precision without changing the file default.
+let budgetPrecision: AmountPrecision = 2;
+
+export function setBudgetPrecision(value?: string) {
+  budgetPrecision = readAmountPrecision(value);
+}
+
+export function getBudgetPrecision() {
+  return budgetPrecision;
+}
+
+export function amountToInteger(
+  amount: number,
+  decimalPlaces: number = budgetPrecision,
+) {
+  // Shift the decimal point before rounding. Multiplication alone can
+  // turn a tie such as 1.005 into 100.49999999999999.
+  const scaled = amount * 10 ** decimalPlaces;
+  if (Number.isInteger(scaled) || !Number.isFinite(scaled)) return scaled;
+  const [digits, exponent = '0'] = String(amount).split('e');
+  const shifted = Number(digits + 'e' + (Number(exponent) + decimalPlaces));
+  // Round ties away from zero so equal charges and refunds cancel.
+  return Math.sign(shifted) * Math.round(Math.abs(shifted));
+}
+
+export function integerToAmount(
+  integer: number,
+  decimalPlaces: number = budgetPrecision,
+) {
+  return integer / 10 ** decimalPlaces;
+}
+
+const NUMBER_FORMAT_SPECS: Record<
+  NumberFormats,
+  readonly [
+    locale: string,
+    thousandsSeparator: string,
+    decimalSeparator: string,
+  ]
+> = {
+  'space-comma': ['fr-FR', '\u202F', ','],
+  'dot-comma': ['de-DE', '.', ','],
+  // Intl may return U+0027 (Node <24.13.1/ICU 77)
+  'apostrophe-dot': ['de-CH', '\u2019', '.'],
+  'comma-dot-in': ['en-IN', ',', '.'],
+  'comma-dot': ['en-US', ',', '.'],
+};
+
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+
 export function getNumberFormat({
   format = numberFormatConfig.format,
   hideFraction = numberFormatConfig.hideFraction,
@@ -326,73 +341,35 @@ export function getNumberFormat({
   hideFraction?: boolean;
   decimalPlaces?: number;
 } = numberFormatConfig) {
-  let locale, thousandsSeparator, decimalSeparator;
+  const [locale, thousandsSeparator, decimalSeparator] =
+    NUMBER_FORMAT_SPECS[format] ?? NUMBER_FORMAT_SPECS['comma-dot'];
 
-  const currentFormat = format || numberFormatConfig.format;
-  const currentHideFraction =
-    typeof hideFraction === 'boolean'
-      ? hideFraction
-      : numberFormatConfig.hideFraction;
-
-  switch (format) {
-    case 'space-comma':
-      locale = 'fr-FR';
-      thousandsSeparator = '\u202F';
-      decimalSeparator = ',';
-      break;
-    case 'dot-comma':
-      locale = 'de-DE';
-      thousandsSeparator = '.';
-      decimalSeparator = ',';
-      break;
-    case 'apostrophe-dot':
-      locale = 'de-CH';
-      thousandsSeparator = '\u2019'; // Intl may return U+0027 (Node <24.13.1/ICU 77)
-      decimalSeparator = '.';
-      break;
-    case 'comma-dot-in':
-      locale = 'en-IN';
-      thousandsSeparator = ',';
-      decimalSeparator = '.';
-      break;
-    case 'comma-dot':
-    default:
-      locale = 'en-US';
-      thousandsSeparator = ',';
-      decimalSeparator = '.';
+  const digits = decimalPlaces ?? (hideFraction ? 0 : getBudgetPrecision());
+  const key = locale + ':' + digits;
+  let intlFormatter = numberFormatters.get(key);
+  if (!intlFormatter) {
+    intlFormatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    numberFormatters.set(key, intlFormatter);
   }
 
-  const fractionDigitsOptions: {
-    minimumFractionDigits: number;
-    maximumFractionDigits: number;
-  } =
-    typeof decimalPlaces === 'number'
-      ? {
-          minimumFractionDigits: decimalPlaces,
-          maximumFractionDigits: decimalPlaces,
-        }
-      : {
-          minimumFractionDigits: currentHideFraction ? 0 : 2,
-          maximumFractionDigits: currentHideFraction ? 0 : 2,
-        };
-
-  const intlFormatter = new Intl.NumberFormat(locale, fractionDigitsOptions);
-
-  // Wrapper to handle -0 edge case
   // Normalize apostrophe-dot to U+2019 for consistency across
   // Node/ICU versions (https://github.com/nodejs/node/issues/61861)
   const formatter = {
     format: (value: number) => {
       let formatted = intlFormatter.format(value);
-      if (currentFormat === 'apostrophe-dot') {
+      if (format === 'apostrophe-dot') {
         formatted = formatted.replace(/'/g, '\u2019');
       }
-      return formatted === '-0' ? '0' : formatted;
+      // Rounding can produce negative zero at any display precision.
+      return /^-0(?:[.,]0+)?$/.test(formatted) ? formatted.slice(1) : formatted;
     },
   };
 
   return {
-    value: currentFormat,
+    value: format,
     thousandsSeparator,
     decimalSeparator,
     formatter,
@@ -413,7 +390,7 @@ export type CurrencyAmount = string;
 /**
  * The amount with the decimal point removed.
  * For example, 123.45 would be 12345.
- * Always two implied decimals, whatever the currency: ¥1,500 is 150000.
+ * The budget file determines the number of implied decimal places.
  */
 export type IntegerAmount = number;
 
@@ -448,8 +425,11 @@ export function toRelaxedNumber(currencyAmount: CurrencyAmount): Amount {
 export function integerToCurrency(
   integerAmount: IntegerAmount,
   formatter = getNumberFormat().formatter,
+  precision: number = getBudgetPrecision(),
 ) {
-  return formatter.format(integerToAmount(safeNumber(integerAmount)));
+  return formatter.format(
+    integerToAmount(safeNumber(integerAmount), precision),
+  );
 }
 
 export function integerToCurrencyWithDecimal(
@@ -457,7 +437,9 @@ export function integerToCurrencyWithDecimal(
   currencyCode?: string,
 ) {
   if (currencyCode !== undefined) {
-    const dp = getDecimalPlaces(currencyCode);
+    const dp = currencyCode
+      ? getDecimalPlaces(currencyCode)
+      : getBudgetPrecision();
     return integerToCurrency(
       integerAmount,
       getNumberFormat({ ...numberFormatConfig, decimalPlaces: dp }).formatter,
@@ -465,7 +447,7 @@ export function integerToCurrencyWithDecimal(
   }
 
   // If decimal digits exist, keep them. Otherwise format them as usual.
-  if (integerAmount % 100 !== 0) {
+  if (integerAmount % 10 ** getBudgetPrecision() !== 0) {
     return integerToCurrency(
       integerAmount,
       getNumberFormat({
@@ -482,14 +464,10 @@ export function amountToCurrency(amount: Amount): CurrencyAmount {
   return getNumberFormat().formatter.format(amount);
 }
 
-export function amountToCurrencyNoDecimal(amount: Amount): CurrencyAmount {
-  return getNumberFormat({
-    ...numberFormatConfig,
-    hideFraction: true,
-  }).formatter.format(amount);
-}
-
-export function currencyToAmount(currencyAmount: string): Amount | null {
+export function currencyToAmount(
+  currencyAmount: string,
+  thousandsSeparator: string = getNumberFormat().thousandsSeparator,
+): Amount | null {
   currencyAmount = currencyAmount.replace(/\u2212/g, '-');
 
   let integer, fraction;
@@ -499,7 +477,7 @@ export function currencyToAmount(currencyAmount: string): Amount | null {
 
   if (
     !match ||
-    (match[0] === getNumberFormat().thousandsSeparator &&
+    (match[0] === thousandsSeparator &&
       match.index + 4 <= currencyAmount.length)
   ) {
     fraction = null;
@@ -515,9 +493,11 @@ export function currencyToAmount(currencyAmount: string): Amount | null {
 
 export function currencyToInteger(
   currencyAmount: CurrencyAmount,
+  precision = getBudgetPrecision(),
+  thousandsSeparator?: string,
 ): IntegerAmount | null {
-  const amount = currencyToAmount(currencyAmount);
-  return amount == null ? null : amountToInteger(amount);
+  const amount = currencyToAmount(currencyAmount, thousandsSeparator);
+  return amount == null ? null : amountToInteger(amount, precision);
 }
 
 export function stringToInteger(str: string): number | null {
@@ -530,22 +510,6 @@ export function stringToInteger(str: string): number | null {
   return null;
 }
 
-export function amountToInteger(
-  amount: Amount,
-  decimalPlaces: number = 2,
-): IntegerAmount {
-  const multiplier = Math.pow(10, decimalPlaces);
-  return Math.round(amount * multiplier);
-}
-
-export function integerToAmount(
-  integerAmount: IntegerAmount,
-  decimalPlaces: number = 2,
-): Amount {
-  const divisor = Math.pow(10, decimalPlaces);
-  return integerAmount / divisor;
-}
-
 // This is used when the input format could be anything (from
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many
@@ -556,7 +520,7 @@ export function looselyParseAmount(amount: string) {
       return null;
     }
 
-    const value = v * 100;
+    const value = amountToInteger(v);
     if (value > MAX_SAFE_NUMBER || value < MIN_SAFE_NUMBER) {
       return null;
     }
@@ -579,11 +543,20 @@ export function looselyParseAmount(amount: string) {
     amount = amount.replace(/\u2212/g, '-');
   }
 
-  // Look for a decimal marker, then look for either 1-2 or 4-9 decimal places.
-  // This avoids matching against 3 places which may not actually be decimal.
-  // Only digits count as places, so a currency symbol or code after the
-  // number does not change how many there are.
-  const m = amount.match(/[.,](\d{4,9}|\d{1,2})[^\d.,]*$/);
+  const m = amount.match(/[.,](\d{1,9})[^\d.,]*$/);
+  if (m?.[1].length === 3) {
+    // A single separator is ambiguous. In a three-place file use the
+    // configured decimal marker. Repeated grouping stays grouping.
+    const marker = m[0][0];
+    const prefix = amount.slice(0, m.index);
+    if (
+      getBudgetPrecision() !== 3 ||
+      prefix.includes(marker) ||
+      (!/[.,]/.test(prefix) && marker !== getNumberFormat().decimalSeparator)
+    ) {
+      return safeNumber(parseFloat(extractNumbers(amount)));
+    }
+  }
   if (!m || m.index === undefined) {
     return safeNumber(parseFloat(extractNumbers(amount)));
   }

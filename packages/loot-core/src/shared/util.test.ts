@@ -148,13 +148,26 @@ describe('utility functions', () => {
     expect(formatter.format(Number('1234.56'))).toBe(`1\u2019235`);
   });
 
-  test('number formatting works with small negative numbers with 0 decimal places', () => {
+  test('number formatting works with small negative numbers without negative zero', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: true });
     const formatter = getNumberFormat().formatter;
     expect(formatter.format(Number('-0.1'))).toBe('0');
     expect(formatter.format(Number('-0.5'))).toBe('-1');
     expect(formatter.format(Number('-0.9'))).toBe('-1');
     expect(formatter.format(Number('-1.2'))).toBe('-1');
+
+    for (const [decimalPlaces, expected] of [
+      [0, '0'],
+      [2, '0,00'],
+      [3, '0,000'],
+    ] as const) {
+      const f = getNumberFormat({
+        format: 'dot-comma',
+        decimalPlaces,
+      }).formatter;
+      expect(f.format(-0.0001)).toBe(expected);
+      expect(f.format(-1)).toBe('-1' + expected.slice(1));
+    }
   });
 
   test('currencyToAmount works with basic numbers', () => {

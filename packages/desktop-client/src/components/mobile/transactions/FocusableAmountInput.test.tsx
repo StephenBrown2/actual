@@ -29,6 +29,21 @@ describe('FocusableAmountInput', () => {
     expect(input.value).toBe('1,500');
   });
 
+  it('preserves the decimal point when editing legacy yen fractions', () => {
+    const onUpdateAmount = vi.fn();
+    render(
+      <FocusableAmountInput
+        value={12.34}
+        focused
+        onUpdateAmount={onUpdateAmount}
+      />,
+    );
+    const input = screen.getByTestId('amount-input');
+    fireEvent.change(input, { target: { value: '12.3' } });
+    fireEvent.blur(input);
+    expect(onUpdateAmount).toHaveBeenCalledWith(12.3);
+  });
+
   it('shows the same amount in the input and the visible text', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);

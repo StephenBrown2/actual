@@ -3,6 +3,7 @@ import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { saveSyncedPrefs } from '#prefs/prefsSlice';
 import { useDispatch } from '#redux';
@@ -35,6 +36,7 @@ export function FormatSettings() {
     >
       <FormatFields
         idPrefix="settings"
+        decimalPlaces={useFormat().inputDecimalPlaces}
         numberFormat={numberFormat}
         isFractionHidden={String(hideFraction) === 'true'}
         dateFormat={dateFormat}

@@ -28,6 +28,14 @@ function setup(prefs: Parameters<typeof mergeSyncedPrefs>[0] = {}) {
 }
 
 describe('CalculatorAmountInput', () => {
+  it('enters thousandths and keeps factors unscaled', () => {
+    const { input, press } = setup({
+      amountPrecision: '3',
+    });
+    press('1234*2=');
+    expect(input).toHaveValue('2.468');
+  });
+
   it('enters amounts cents-first but leaves a multiplier as typed', () => {
     const { input, press } = setup();
     press('123+2.5*2');
