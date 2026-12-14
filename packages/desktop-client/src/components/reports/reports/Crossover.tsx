@@ -16,6 +16,7 @@ import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
+import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type {
   CategoryEntity,
   CrossoverWidget,
@@ -1002,13 +1003,13 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
                         value={
                           expectedContribution === null
                             ? ''
-                            : expectedContribution / 100
+                            : integerToAmount(expectedContribution)
                         }
                         onChange={e =>
                           setExpectedContribution(
                             isNaN(e.target.valueAsNumber)
                               ? null
-                              : e.target.valueAsNumber * 100,
+                              : amountToInteger(e.target.valueAsNumber),
                           )
                         }
                         onBlur={() => {

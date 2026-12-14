@@ -400,6 +400,7 @@ describe('unparse/parse round-trip', () => {
   const cases: string[] = [
     // simple
     '#template 10',
+    '#template 10.005',
     '#template up to 50',
     '#template up to 25 per day hold',
     '#template up to 100 per week starting 2025-01-01',

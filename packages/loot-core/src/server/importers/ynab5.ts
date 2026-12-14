@@ -6,7 +6,12 @@ import { send } from '#server/main-app';
 import { ruleModel } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
-import { groupBy, sortByKey } from '#shared/util';
+import {
+  amountToInteger,
+  groupBy,
+  integerToAmount,
+  sortByKey,
+} from '#shared/util';
 import type { RecurConfig, RecurPattern, RuleEntity } from '#types/models';
 
 import { runImportSteps } from './progress';
@@ -71,9 +76,7 @@ function findIdByName<T extends { id: string; name: string }>(
 }
 
 function amountFromYnab(amount: number) {
-  // YNAB multiplies amount by 1000 and Actual by 100
-  // so, this function divides by 10
-  return Math.round(amount / 10);
+  return amountToInteger(integerToAmount(amount, 3));
 }
 
 function getDayOfMonth(date: string) {

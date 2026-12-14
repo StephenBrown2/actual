@@ -266,6 +266,34 @@ export function parseNumberFormat({
   };
 }
 
+export function detectNumberFormat(locale?: string): NumberFormats {
+  let parts: Intl.NumberFormatPart[];
+  try {
+    parts = new Intl.NumberFormat(locale, {
+      numberingSystem: 'latn',
+      minimumFractionDigits: 2,
+    }).formatToParts(1234567.89);
+  } catch {
+    return 'comma-dot';
+  }
+
+  const group = parts.find(part => part.type === 'group')?.value;
+  const decimal = parts.find(part => part.type === 'decimal')?.value;
+  if (group === ',' && decimal === '.') {
+    return parts.filter(part => part.type === 'integer').at(-2)?.value
+      .length === 2
+      ? 'comma-dot-in'
+      : 'comma-dot';
+  }
+  if (group === '.' && decimal === ',') return 'dot-comma';
+  if (group != null && /^\s$/u.test(group) && decimal === ',') {
+    return 'space-comma';
+  }
+  // Swiss French writes plain numbers with ',' and money with '.'
+  if (group === "'" || group === '\u2019') return 'apostrophe-dot';
+  return 'comma-dot';
+}
+
 export function setNumberFormat(config: typeof numberFormatConfig) {
   numberFormatConfig = config;
 }
