@@ -1,10 +1,10 @@
-import type { NumberFormats } from './util';
+import type { AmountPrecision, NumberFormats } from './util';
 
 export type Currency = {
   code: string;
   symbol: string;
   name: string;
-  decimalPlaces: number;
+  decimalPlaces: AmountPrecision;
   numberFormat: NumberFormats;
   symbolFirst: boolean;
 };
@@ -81,6 +81,59 @@ export function getCurrency(code: string): Currency {
   return currencies.find(c => c.code === code) || currencies[0];
 }
 
+export function resolveMoneyFormat(
+  prefs: Partial<
+    Record<
+      | 'defaultCurrencyCode'
+      | 'hideFraction'
+      | 'currencySymbolPosition'
+      | 'currencySpaceBetweenAmountAndSymbol',
+      string | null
+    >
+  >,
+  precision: AmountPrecision,
+) {
+  const currency = getCurrency(prefs.defaultCurrencyCode ?? '');
+  const position = prefs.currencySymbolPosition;
+  const symbolPosition: 'before' | 'after' =
+    position === 'before' || position === 'after'
+      ? position
+      : currency.symbolFirst
+        ? 'before'
+        : 'after';
+  const spacing = prefs.currencySpaceBetweenAmountAndSymbol;
+  return {
+    currency,
+    precision,
+    inputDecimalPlaces:
+      prefs.hideFraction === 'true'
+        ? 0
+        : currency.code
+          ? currency.decimalPlaces
+          : precision,
+    symbolPosition,
+    spaceBetween:
+      spacing == null
+        ? symbolPosition === 'after' || currency.code === currency.symbol
+        : spacing === 'true',
+  };
+}
+
 export function getDecimalPlaces(currencyCode: string): number {
-  return getCurrency(currencyCode)?.decimalPlaces ?? 2;
+  return getCurrency(currencyCode).decimalPlaces;
+}
+
+// Keep the sign outside the symbol and prevent RTL prefixes from moving
+// across the digits when embedded in labels or balances.
+export function placeCurrencySymbol(
+  amount: string,
+  symbol: string,
+  position: 'before' | 'after',
+  spaceBetween: boolean,
+) {
+  if (!symbol) return amount;
+  const space = spaceBetween ? '\u202F' : '';
+  if (position === 'after') return `${amount}${space}${symbol}`;
+  const sign = amount.startsWith('-') ? '-' : '';
+  return `${sign}\u202A${symbol}\u202C${space}${amount.slice(sign.length)}`;
 }

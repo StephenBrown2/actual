@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   CSSProperties,
   FocusEventHandler,
@@ -18,7 +18,21 @@ import type { IntegerAmount } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
 import { useFormat } from '#hooks/useFormat';
+import type { UseFormatResult } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
+
+function resolveAmount(
+  exact: IntegerAmount | null,
+  symbol: '+' | '-',
+  value: string,
+  format: UseFormatResult,
+) {
+  if (exact != null) {
+    const absValue = Math.abs(exact);
+    return symbol === '-' ? -absValue : absValue;
+  }
+  return format.fromEdit(symbol === '-' ? symbol + value : value, 0);
+}
 
 type AmountInputProps = {
   id?: string;
@@ -67,24 +81,17 @@ export function AmountInput({
 
   const [isFocused, setIsFocused] = useState(focused ?? false);
 
-  const getDisplayValue = useCallback(
-    (value: number, isEditing: boolean) => {
-      const absoluteValue = Math.abs(value || 0);
-      return isEditing
-        ? format.forEdit(absoluteValue)
-        : format(absoluteValue, 'financial');
-    },
-    [format],
+  const [value, setValue] = useState(() =>
+    format(Math.abs(initialValue || 0), 'financial'),
   );
-
-  const [value, setValue] = useState(getDisplayValue(initialValue, false));
   // The exact amount the text shows until the user types. The text can be
   // rounded (hidden decimals), so parsing it would lose a stored fraction
   const exactAmount = useRef<IntegerAmount | null>(initialValue);
   useEffect(() => {
-    setValue(getDisplayValue(initialValue, isFocused));
+    const abs = Math.abs(initialValue || 0);
+    setValue(isFocused ? format.forEdit(abs) : format(abs, 'financial'));
     exactAmount.current = initialValue;
-  }, [initialValue, isFocused, getDisplayValue]);
+  }, [initialValue, isFocused, format]);
 
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const innerRef = useRef<HTMLInputElement | null>(null);
@@ -102,14 +109,8 @@ export function AmountInput({
     }
   }, [sign]);
 
-  const getAmount = useCallback(() => {
-    if (exactAmount.current != null) {
-      const absValue = Math.abs(exactAmount.current);
-      return symbol === '-' ? -absValue : absValue;
-    }
-    const signedValued = symbol === '-' ? symbol + value : value;
-    return format.fromEdit(signedValued, 0);
-  }, [symbol, value, format]);
+  const getAmount = () =>
+    resolveAmount(exactAmount.current, symbol, value, format);
 
   useEffect(() => {
     if (innerRef.current) {
@@ -117,9 +118,10 @@ export function AmountInput({
         innerRef.current as HTMLInputElement & {
           getCurrentAmount?: () => number;
         }
-      ).getCurrentAmount = () => getAmount();
+      ).getCurrentAmount = () =>
+        resolveAmount(exactAmount.current, symbol, value, format);
     }
-  }, [getAmount]);
+  }, [symbol, value, format]);
 
   function onSwitch() {
     if (sign) {

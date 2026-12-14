@@ -1,3 +1,4 @@
+import { getNumberFormat, numberFormats } from '@actual-app/core/shared/util';
 import type { NumberFormats } from '@actual-app/core/shared/util';
 
 export const dateFormats = [
@@ -173,4 +174,16 @@ export function detectBudgetFormats(locale?: string): BudgetFormats {
     numberFormat: detectNumberFormat(locale),
     firstDayOfWeekIdx: detectFirstDayOfWeek(locale),
   };
+}
+
+export function numberFormatOptions(decimalPlaces: number) {
+  return numberFormats.map(
+    format =>
+      [
+        format,
+        getNumberFormat({ format, decimalPlaces }).formatter.format(
+          format === 'comma-dot-in' ? 100000.333 : 1000.333,
+        ),
+      ] as const,
+  );
 }
