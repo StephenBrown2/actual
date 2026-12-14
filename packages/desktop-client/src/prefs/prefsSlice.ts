@@ -1,6 +1,7 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import {
   parseNumberFormat,
+  setBudgetPrecision,
   setNumberFormat,
 } from '@actual-app/core/shared/util';
 import type {
@@ -63,6 +64,7 @@ export const loadPrefs = createAppAsyncThunk(
     );
 
     // Certain loot-core utils depend on state outside of the React tree, update them
+    setBudgetPrecision(syncedPrefs.amountPrecision);
     setNumberFormat(
       parseNumberFormat({
         format: syncedPrefs.numberFormat,

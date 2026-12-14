@@ -1,6 +1,7 @@
 import { currencyToAmount } from './util';
 
 type ParserState = {
+  thousandsSeparator?: string;
   str: string;
   index: number;
 };
@@ -68,7 +69,7 @@ function parsePrimary(state: ParserState): number {
     fail(state, 'Unexpected character');
   }
 
-  const number = currencyToAmount(numberStr);
+  const number = currencyToAmount(numberStr, state.thousandsSeparator);
   if (number === null) {
     fail(state, 'Invalid number format');
   }
@@ -140,8 +141,12 @@ function normalizeExpression(expression: string): string {
   );
 }
 
-function parse(expression: string): AstNode {
-  const state = { str: normalizeExpression(expression), index: 0 };
+function parse(expression: string, thousandsSeparator?: string): AstNode {
+  const state = {
+    thousandsSeparator,
+    str: normalizeExpression(expression),
+    index: 0,
+  };
   return parseOperator(state);
 }
 
@@ -171,6 +176,7 @@ function evaluate(ast: AstNode): number {
 export function evalArithmetic(
   expression: string,
   defaultValue: number | null = null,
+  thousandsSeparator?: string,
 ): number | null {
   // An empty expression always evals to the default
   if (expression === '') {
@@ -179,7 +185,7 @@ export function evalArithmetic(
 
   let result: number;
   try {
-    result = evaluate(parse(expression));
+    result = evaluate(parse(expression, thousandsSeparator));
   } catch {
     // If it errors, return the default value
     return defaultValue;

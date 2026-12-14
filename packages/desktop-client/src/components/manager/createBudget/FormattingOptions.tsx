@@ -5,11 +5,10 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
-import { numberFormats } from '@actual-app/core/shared/util';
 
 import { FormatFields } from '#components/settings/FormatFields';
 import { useDaysOfWeek } from '#hooks/useDaysOfWeek';
-import { dateFormats } from '#util/budgetFormats';
+import { dateFormats, numberFormatOptions } from '#util/budgetFormats';
 
 import { CollapsibleSection } from './CollapsibleSection';
 
@@ -33,16 +32,14 @@ export function FormattingOptions({
   const { t } = useTranslation();
   const daysOfWeek = useDaysOfWeek();
 
-  const numberFormat = numberFormats.find(
-    format => format.value === formats.numberFormat,
-  );
+  const numberFormat = numberFormatOptions(
+    formats.decimalPlaces ?? (formats.isFractionHidden ? 0 : 2),
+  ).find(([value]) => value === formats.numberFormat)?.[1];
   const dateFormat = dateFormats.find(
     format => format.value === formats.dateFormat,
   );
   const summary = [
-    formats.isFractionHidden
-      ? numberFormat?.labelNoFraction
-      : numberFormat?.label,
+    numberFormat,
     dateFormat?.label,
     daysOfWeek[Number(formats.firstDayOfWeekIdx)],
   ]

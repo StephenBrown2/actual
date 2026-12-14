@@ -31,6 +31,20 @@ function setup(
 }
 
 describe('CalculatorAmountInput', () => {
+  it('enters thousandths and keeps factors unscaled', () => {
+    const { input, press } = setup({
+      amountPrecision: '3',
+    });
+    press('1234*2=');
+    expect(input).toHaveValue('2.468');
+  });
+
+  it('accepts three digits after the decimal key at thousandth precision', () => {
+    const { input, press } = setup({ amountPrecision: '3' });
+    press('12.3456');
+    expect(input).toHaveValue('12.345');
+  });
+
   it('enters amounts cents-first but leaves a multiplier as typed', () => {
     const { input, press } = setup();
     press('123+25*2');

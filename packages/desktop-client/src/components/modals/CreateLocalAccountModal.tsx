@@ -14,7 +14,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import {
   amountToInteger,
-  integerToAmount,
+  integerToCurrencyWithDecimal,
   toRelaxedNumber,
 } from '@actual-app/core/shared/util';
 import { useQueryClient } from '@tanstack/react-query';
@@ -298,11 +298,9 @@ export function CreateLocalAccountModal({
                     id={balanceId}
                     variant="signed"
                     value={toRelaxedNumber(balance)}
-                    // Whole cents with two decimals read the same in every
-                    // number format
                     onChange={amount =>
                       setBalance(
-                        integerToAmount(amountToInteger(amount)).toFixed(2),
+                        integerToCurrencyWithDecimal(amountToInteger(amount)),
                       )
                     }
                     style={{ flex: 1 }}

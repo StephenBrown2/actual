@@ -2,12 +2,11 @@ import { useTranslation } from 'react-i18next';
 
 import { Select } from '@actual-app/components/select';
 import { theme } from '@actual-app/components/theme';
-import { numberFormats } from '@actual-app/core/shared/util';
 import { css } from '@emotion/css';
 
 import { Checkbox } from '#components/forms';
 import { useDaysOfWeek } from '#hooks/useDaysOfWeek';
-import { dateFormats } from '#util/budgetFormats';
+import { dateFormats, numberFormatOptions } from '#util/budgetFormats';
 
 import { SettingsRow } from './SettingsRow';
 
@@ -15,6 +14,7 @@ type FormatFieldsProps = {
   // Tells these fields from another form's on the same page
   idPrefix: string;
   numberFormat: string;
+  decimalPlaces?: number;
   isFractionHidden: boolean;
   dateFormat: string;
   firstDayOfWeekIdx: string;
@@ -33,6 +33,7 @@ export function FormatFields({
   idPrefix,
   numberFormat,
   isFractionHidden,
+  decimalPlaces = isFractionHidden ? 0 : 2,
   dateFormat,
   firstDayOfWeekIdx,
   onNumberFormatChange,
@@ -61,15 +62,12 @@ export function FormatFields({
         title={t('Number format')}
         control={
           <Select<string>
-            key={String(isFractionHidden)} // needed because label does not update
+            key={decimalPlaces} // needed because label does not update
             id={numberFormatId}
             aria-labelledby={getSelectName(numberFormatId)}
             value={numberFormat}
             onChange={onNumberFormatChange}
-            options={numberFormats.map(format => [
-              format.value,
-              isFractionHidden ? format.labelNoFraction : format.label,
-            ])}
+            options={numberFormatOptions(decimalPlaces)}
             className={selectButtonClassName}
           />
         }
