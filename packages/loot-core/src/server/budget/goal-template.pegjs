@@ -93,9 +93,9 @@ __ "mandatory whitespace" = [ \t]+ { return text() }
 d 'digit' = [0-9]
 number 'number' = $(d+)
 positive = $([1-9][0-9]*)
-amount 'amount' = currencySymbol? _? amount: $('-'?d+ ('.' (d d?)?)?) { return +amount }
+amount 'amount' = currencySymbol? _? amount: $('-'?d+ ('.' (d d? d?)?)?) { return +amount }
 // `by` and `spend` targets can't be negative
-unsignedAmount 'amount' = currencySymbol? _? amount: $(d+ ('.' (d d?)?)?) { return +amount }
+unsignedAmount 'amount' = currencySymbol? _? amount: $(d+ ('.' (d d? d?)?)?) { return +amount }
 percent 'percentage' = percent: $(d+ ('.' (d+)?)?) _? '%' { return percent }
 year 'year' = $(d d d d)
 month 'month' = $(year '-' d d)

@@ -1,5 +1,4 @@
 import { theme } from '@actual-app/components/theme';
-import { setNumberFormat } from '@actual-app/core/shared/util';
 
 import {
   getGoalDifference,
@@ -8,9 +7,7 @@ import {
   makeBalanceAmountStyle,
 } from './util';
 
-afterEach(() => {
-  setNumberFormat({ format: 'comma-dot', hideFraction: false });
-});
+const hidden = { precision: 2, inputDecimalPlaces: 0 };
 
 describe('getGoalRingProgress', () => {
   it.each([
@@ -39,9 +36,8 @@ describe('getGoalRingProgress', () => {
 
   it('compares the displayed amounts when decimals are hidden', () => {
     expect(getGoalRingProgress(10000, 10040, 10000)).toBe(99);
-    setNumberFormat({ format: 'comma-dot', hideFraction: true });
-    expect(getGoalRingProgress(10000, 10040, 10000)).toBeNull();
-    expect(getGoalRingProgress(-40, 10040, 10000)).toBeNull();
+    expect(getGoalRingProgress(10000, 10040, 10000, hidden)).toBeNull();
+    expect(getGoalRingProgress(-40, 10040, 10000, hidden)).toBeNull();
   });
 });
 
@@ -61,8 +57,7 @@ describe('getGoalProgress', () => {
 
   it('reads 100 once the displayed amounts match', () => {
     expect(getGoalProgress(10000, 10040)).toBe(99);
-    setNumberFormat({ format: 'comma-dot', hideFraction: true });
-    expect(getGoalProgress(10000, 10040)).toBe(100);
+    expect(getGoalProgress(10000, 10040, hidden)).toBe(100);
   });
 });
 
@@ -114,17 +109,23 @@ describe('makeBalanceAmountStyle', () => {
   });
 
   it('compares the displayed amounts when decimals are hidden', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: true });
-    expect(makeBalanceAmountStyle(-40)).toEqual({
+    expect(makeBalanceAmountStyle(-40, null, null, hidden)).toEqual({
       color: theme.budgetNumberZero,
     });
-    expect(makeBalanceAmountStyle(10000, 10040, 10000)).toEqual({
+    expect(makeBalanceAmountStyle(10000, 10040, 10000, hidden)).toEqual({
       color: theme.templateNumberFunded,
     });
   });
 });
 
 describe('getGoalDifference', () => {
+  it('compares thousandths before and after display rounding', () => {
+    const rounded = { precision: 3, inputDecimalPlaces: 2 };
+    expect(getGoalDifference(1004, 1005)).toBe(-1);
+    expect(getGoalDifference(1004, 1005, rounded)).toBe(-10);
+    expect(getGoalDifference(-1005, -1004, rounded)).toBe(-10);
+  });
+
   it('measures what a category has against its goal', () => {
     expect(getGoalDifference(10000, 10040)).toBe(-40);
     expect(getGoalDifference(10040, 10040)).toBe(0);
@@ -133,23 +134,22 @@ describe('getGoalDifference', () => {
   });
 
   it('measures the displayed amounts when decimals are hidden', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: true });
-    expect(getGoalDifference(10000, 10040)).toBe(0);
-    expect(getGoalDifference(10000, 10060)).toBe(-100);
+    expect(getGoalDifference(10000, 10040, hidden)).toBe(0);
+    expect(getGoalDifference(10000, 10060, hidden)).toBe(-100);
     // 100 against 101, not the one cent between them
-    expect(getGoalDifference(10049, 10050)).toBe(-100);
+    expect(getGoalDifference(10049, 10050, hidden)).toBe(-100);
   });
 
   it('measures whole units for currencies without decimals', () => {
-    expect(getGoalDifference(3995000, 4004900, 0)).toBe(-9900);
+    expect(getGoalDifference(3995000, 4004900, hidden)).toBe(-9900);
     // ¥39,950.50 shows as ¥39,951, even with decimals shown
-    expect(getGoalDifference(3995050, 3995100, 0)).toBe(0);
-    expect(getGoalRingProgress(3995000, 4004900, 3995000, 0)).toBe(99);
-    expect(getGoalRingProgress(3995050, 3995100, 3995050, 0)).toBeNull();
-    expect(makeBalanceAmountStyle(3995000, 4004900, 3995000, 0)).toEqual({
+    expect(getGoalDifference(3995050, 3995100, hidden)).toBe(0);
+    expect(getGoalRingProgress(3995000, 4004900, 3995000, hidden)).toBe(99);
+    expect(getGoalRingProgress(3995050, 3995100, 3995050, hidden)).toBeNull();
+    expect(makeBalanceAmountStyle(3995000, 4004900, 3995000, hidden)).toEqual({
       color: theme.templateNumberUnderFunded,
     });
-    expect(makeBalanceAmountStyle(4004900, 4004900, 4004900, 0)).toEqual({
+    expect(makeBalanceAmountStyle(4004900, 4004900, 4004900, hidden)).toEqual({
       color: theme.templateNumberFunded,
     });
   });

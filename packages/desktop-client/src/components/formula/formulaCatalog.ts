@@ -513,10 +513,15 @@ export function getFormulaFunctionCatalog(): Record<
         'Converts integer amount to decimal amount (e.g., 1234 -> 12.34).',
       ),
       parameters: [
-        { name: 'integer_amount', description: t('Integer amount in cents') },
+        {
+          name: 'integer_amount',
+          description: t('Integer amount in budget units'),
+        },
         {
           name: 'decimal_places',
-          description: t('Number of decimal places (default: 2)'),
+          description: t(
+            'Number of decimal places (defaults to the budget precision)',
+          ),
         },
       ],
     },

@@ -1,7 +1,7 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { aqlQuery } from '#server/aql';
-import { getCurrency } from '#shared/currencies';
-import type { Currency } from '#shared/currencies';
+import { getBudgetPrecision } from '#shared/amounts';
+import { getCurrency, resolveMoneyFormat } from '#shared/currencies';
 import type { UserPreferences } from '#shared/formulas/customFunctions';
 import { q } from '#shared/query';
 import { getNumberFormat } from '#shared/util';
@@ -11,8 +11,6 @@ type FormulaPreferencesOptions = {
   selectedLocale?: string;
   browserLocale?: string;
 };
-
-type CurrencySymbolPosition = 'before' | 'after';
 
 const DEFAULT_CURRENCY = getCurrency('USD');
 const LOCALE_NUMBER_FORMAT_SAMPLE = 1_000_000.23;
@@ -77,30 +75,6 @@ function getNumberFormatFromLocale(locale: string): NumberFormats {
   return 'comma-dot';
 }
 
-function getCurrencyFromPreference(
-  currencyCode: string | null,
-): Currency | null {
-  if (!currencyCode) {
-    return null;
-  }
-
-  const currency = getCurrency(currencyCode);
-  return currency.code ? currency : null;
-}
-
-function getCurrencySymbolPosition(
-  value: string | null,
-  currency: Currency,
-): CurrencySymbolPosition {
-  if (value === 'before' || value === 'after') {
-    return value;
-  }
-
-  return currency.symbolFirst ? 'before' : 'after';
-}
-
-const DEFAULT_CURRENCY_SYMBOL_POSITION: CurrencySymbolPosition = 'before';
-
 // Function to load user preferences from the database
 // This should be called before formula execution
 export async function loadUserPreferencesForFormulas({
@@ -119,83 +93,67 @@ export async function loadUserPreferencesForFormulas({
       preferences[preference.id as FormulaPreferenceId] = preference.value;
     }
 
-    const isCurrencyFeatureEnabled = preferences['flags.currency'] === 'true';
-    const currencyCode = preferences.defaultCurrencyCode ?? null;
-    const currencyFromPreference = isCurrencyFeatureEnabled
-      ? getCurrencyFromPreference(currencyCode)
-      : null;
-
-    const numberFormatValue =
-      (preferences.numberFormat as NumberFormats | undefined) ?? null;
-    const hideFraction = preferences.hideFraction === 'true';
-
+    const money = resolveMoneyFormat(
+      preferences['flags.currency'] === 'true'
+        ? preferences
+        : { hideFraction: preferences.hideFraction },
+      getBudgetPrecision(),
+    );
+    const hasCurrency = Boolean(money.currency.code);
     const locale =
       normalizeLocale(selectedLocale) ??
       normalizeLocale(await asyncStorage.getItem('language')) ??
       normalizeLocale(browserLocale) ??
       'en-US';
 
-    const currency = currencyFromPreference ?? DEFAULT_CURRENCY;
-    const symbolPositionValue = preferences.currencySymbolPosition ?? null;
-    const spaceEnabledValue =
-      preferences.currencySpaceBetweenAmountAndSymbol ?? null;
-    const shouldUseCurrencyPreferences = currencyFromPreference !== null;
-
-    const numberFormat = numberFormatValue
-      ? numberFormatValue
-      : currencyFromPreference?.numberFormat ||
-        getNumberFormatFromLocale(locale);
+    const currency = hasCurrency
+      ? money.currency
+      : {
+          ...DEFAULT_CURRENCY,
+          decimalPlaces: money.precision,
+        };
+    const numberFormat =
+      (preferences.numberFormat as NumberFormats) ||
+      (hasCurrency ? currency.numberFormat : getNumberFormatFromLocale(locale));
 
     // Get number format settings
     const numberFormatSettings = getNumberFormat({
       format: numberFormat,
     });
 
-    // Get locale-based defaults as fallback
-    const localeDefaults = getLocaleDefaults(locale);
-
     return {
       currency,
       numberFormat,
-      decimalPlaces: hideFraction ? 0 : currency.decimalPlaces,
-      thousandsSeparator:
-        numberFormatSettings.thousandsSeparator ||
-        localeDefaults.thousandsSeparator,
-      decimalSeparator:
-        numberFormatSettings.decimalSeparator ||
-        localeDefaults.decimalSeparator,
+      decimalPlaces: money.inputDecimalPlaces,
+      thousandsSeparator: numberFormatSettings.thousandsSeparator,
+      decimalSeparator: numberFormatSettings.decimalSeparator,
       locale,
-      currencySymbolPosition: shouldUseCurrencyPreferences
-        ? getCurrencySymbolPosition(symbolPositionValue, currency)
-        : DEFAULT_CURRENCY_SYMBOL_POSITION,
-      currencySpaceBetweenAmountAndSymbol: shouldUseCurrencyPreferences
-        ? spaceEnabledValue === 'true'
-        : false,
+      currencySymbolPosition:
+        !hasCurrency || money.symbolFirst ? 'before' : 'after',
+      currencySpaceBetweenAmountAndSymbol: hasCurrency && money.spaceBetween,
     };
   } catch {
     const locale =
       normalizeLocale(selectedLocale) ??
       normalizeLocale(browserLocale) ??
       'en-US';
-    const currency = DEFAULT_CURRENCY;
+    const currency = {
+      ...DEFAULT_CURRENCY,
+      decimalPlaces: getBudgetPrecision(),
+    };
     const numberFormat = getNumberFormatFromLocale(locale);
     const numberFormatSettings = getNumberFormat({
       format: numberFormat,
     });
-    const localeDefaults = getLocaleDefaults(locale);
 
     return {
       currency,
       numberFormat,
-      decimalPlaces: 2,
-      thousandsSeparator:
-        numberFormatSettings.thousandsSeparator ||
-        localeDefaults.thousandsSeparator,
-      decimalSeparator:
-        numberFormatSettings.decimalSeparator ||
-        localeDefaults.decimalSeparator,
+      decimalPlaces: currency.decimalPlaces,
+      thousandsSeparator: numberFormatSettings.thousandsSeparator,
+      decimalSeparator: numberFormatSettings.decimalSeparator,
       locale,
-      currencySymbolPosition: DEFAULT_CURRENCY_SYMBOL_POSITION,
+      currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     };
   }
