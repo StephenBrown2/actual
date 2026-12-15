@@ -144,7 +144,7 @@ actual budgets months
 # View a specific month
 actual budgets month 2026-03
 
-# Set a budget amount (in integer cents)
+# Set a budget amount (in budget units)
 actual budgets set-amount --month 2026-03 --category <id> --amount 50000
 
 # Set carryover flag
@@ -159,7 +159,7 @@ actual budgets reset-hold --month 2026-03
 # Budget a category from its templates
 actual budgets apply-template --month 2026-03 --category <id>
 
-# Show the amount a category's templates would budget (in integer cents)
+# Show the amount a category's templates would budget (in budget units)
 actual budgets template-amount --month 2026-03 --category <id>
 ```
 
@@ -173,7 +173,7 @@ These commands read and write a category's [budget automations](../experimental/
 # List the automations of a category
 actual automations get <categoryId>
 
-# Replace the automations of a category (inline JSON, amounts in integer cents)
+# Replace the automations of a category (inline JSON, amounts in budget units)
 actual automations set <categoryId> --data '[{"type":"periodic","amount":7550,"period":{"period":"month","amount":1}}]'
 
 # Replace the automations of a category (from file)
@@ -414,17 +414,15 @@ actual server bank-sync [--account <id>]
 
 ## Amount Convention
 
-All monetary amounts are represented as **integer cents**:
+Enter amounts in the file’s **integer units**. The number of decimal places is fixed when you create the file.
 
-| CLI Value | Dollar Amount |
-| --------- | ------------- |
-| `5000`    | $50.00        |
-| `-12350`  | -$123.50      |
-| `100`     | $1.00         |
+| Decimal Places | Amount | CLI Value |
+| -------------- | ------ | --------- |
+| 0              | ¥1,500 | `1500`    |
+| 2              | $50.00 | `5000`    |
+| 3              | 1.234  | `1234`    |
 
-When providing amounts, always use integer cents. For example, to budget $50, pass `5000`.
-
-**Output formatting:** Table (`--format table`) and CSV (`--format csv`) output automatically converts cent values to decimal (e.g. `1665.00` instead of `166500`). JSON output always returns raw cents for programmatic use.
+Table and CSV output show decimal amounts. JSON keeps the raw integers.
 
 ## Output Formats
 

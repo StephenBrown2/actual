@@ -126,6 +126,7 @@ export type ServerEvents = {
   'import-progress': ImportProgressEvent;
   'indexeddb-quota-error': IndexeddbQuotaErrorEvent;
   'orphaned-payees': OrphanedPayeesEvent;
+  'amount-precision': string | undefined;
   'prefs-updated': PrefsUpdatedEvent;
   'schedules-offline': SchedulesOfflineEvent;
   'server-error': ServerErrorEvent;

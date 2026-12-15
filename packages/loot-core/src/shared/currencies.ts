@@ -81,6 +81,14 @@ export function getCurrency(code: string): Currency {
   return currencies.find(c => c.code === code) || currencies[0];
 }
 
+function resolveSymbolPosition(
+  currency: Currency,
+  position?: string | null,
+): 'before' | 'after' {
+  if (position === 'before' || position === 'after') return position;
+  return currency.symbolFirst ? 'before' : 'after';
+}
+
 export function resolveMoneyFormat(
   prefs: Partial<
     Record<
@@ -94,13 +102,10 @@ export function resolveMoneyFormat(
   precision: AmountPrecision,
 ) {
   const currency = getCurrency(prefs.defaultCurrencyCode ?? '');
-  const position = prefs.currencySymbolPosition;
-  const symbolPosition: 'before' | 'after' =
-    position === 'before' || position === 'after'
-      ? position
-      : currency.symbolFirst
-        ? 'before'
-        : 'after';
+  const symbolPosition = resolveSymbolPosition(
+    currency,
+    prefs.currencySymbolPosition,
+  );
   const spacing = prefs.currencySpaceBetweenAmountAndSymbol;
   return {
     currency,
@@ -114,13 +119,36 @@ export function resolveMoneyFormat(
     symbolPosition,
     spaceBetween:
       spacing == null
-        ? symbolPosition === 'after' || currency.code === currency.symbol
+        ? defaultCurrencySpacing(currency, symbolPosition)
         : spacing === 'true',
   };
 }
 
 export function getDecimalPlaces(currencyCode: string): number {
   return getCurrency(currencyCode).decimalPlaces;
+}
+
+export function defaultCurrencySpacing(
+  currency: Currency,
+  position: 'before' | 'after' = currency.symbolFirst ? 'before' : 'after',
+) {
+  return position === 'after' || currency.code === currency.symbol;
+}
+
+export function currencyPreferences(
+  currency: Currency,
+  position?: string | null,
+) {
+  const symbolPosition = resolveSymbolPosition(currency, position);
+  return {
+    defaultCurrencyCode: currency.code,
+    numberFormat: currency.numberFormat,
+    hideFraction: String(currency.decimalPlaces === 0),
+    currencySpaceBetweenAmountAndSymbol: String(
+      defaultCurrencySpacing(currency, symbolPosition),
+    ),
+    currencySymbolPosition: symbolPosition,
+  } as const;
 }
 
 // Keep the sign outside the symbol and prevent RTL prefixes from moving
