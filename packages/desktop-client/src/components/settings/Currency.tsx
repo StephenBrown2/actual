@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Select } from '@actual-app/components/select';
@@ -5,10 +6,12 @@ import { theme } from '@actual-app/components/theme';
 import {
   currencies,
   currencyPreferences,
+  defaultCurrencySpacing,
   getCurrency,
   placeCurrencySymbol,
   resolveMoneyFormat,
 } from '@actual-app/core/shared/currencies';
+import type { Currency } from '@actual-app/core/shared/currencies';
 import { readAmountPrecision } from '@actual-app/core/shared/util';
 import { css } from '@emotion/css';
 
@@ -19,6 +22,72 @@ import { useDispatch } from '#redux';
 
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
+
+export function CurrencySymbolFields({
+  currency,
+  symbolPosition,
+  spaceBetween,
+  onPositionChange,
+  onSpacingChange,
+}: {
+  currency: Currency;
+  symbolPosition: 'before' | 'after';
+  spaceBetween?: boolean;
+  onPositionChange: (value: 'before' | 'after') => void;
+  onSpacingChange?: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const spacingId = useId();
+  const option = (side: 'before' | 'after', label: string) => {
+    const preview = placeCurrencySymbol(
+      '100',
+      currency.symbol,
+      side,
+      spaceBetween ?? defaultCurrencySpacing(currency, side),
+    );
+    return [side, `${label} (${t('e.g.')} ${preview})`] as const;
+  };
+
+  return (
+    <>
+      <SettingsRow
+        htmlFor={id}
+        titleId={id + '-label'}
+        title={t('Symbol position')}
+        control={
+          <Select
+            id={id}
+            aria-labelledby={id + '-label ' + id}
+            value={symbolPosition}
+            onChange={onPositionChange}
+            options={[
+              option('before', t('Before amount')),
+              option('after', t('After amount')),
+            ]}
+            style={{ maxWidth: '100%' }}
+          />
+        }
+      />
+      {onSpacingChange && (
+        <SettingsRow
+          htmlFor={spacingId}
+          title={t('Add space between amount and symbol')}
+          control={
+            <Checkbox
+              id={spacingId}
+              checked={spaceBetween}
+              onChange={e =>
+                onSpacingChange(e.target.checked ? 'true' : 'false')
+              }
+              style={{ marginRight: 0 }}
+            />
+          }
+        />
+      )}
+    </>
+  );
+}
 
 export function useCurrencyOptions(maxPrecision = 3) {
   const { t } = useTranslation();
@@ -141,18 +210,6 @@ export function CurrencySettings() {
     },
     readAmountPrecision(precision),
   );
-  const preview = (side: 'before' | 'after') =>
-    placeCurrencySymbol('100', currency.symbol || '$', side, spaceBetween);
-  const symbolPositionOptions = [
-    {
-      value: 'before',
-      label: `${t('Before amount')} (${t('e.g.')} ${preview('before')})`,
-    },
-    {
-      value: 'after',
-      label: `${t('After amount')} (${t('e.g.')} ${preview('after')})`,
-    },
-  ];
 
   return (
     <SettingsGroup
@@ -173,34 +230,13 @@ export function CurrencySettings() {
           />
         }
       />
-      {selectedCurrencyCode !== '' && (
-        <SettingsRow
-          title={t('Symbol position')}
-          control={
-            <Select
-              value={resolvedPosition}
-              onChange={value => setSymbolPositionPref(value)}
-              options={symbolPositionOptions.map(f => [f.value, f.label])}
-              className={selectButtonClassName}
-              style={{ maxWidth: '100%' }}
-            />
-          }
-        />
-      )}
-      {selectedCurrencyCode !== '' && (
-        <SettingsRow
-          htmlFor="settings-spaceEnabled"
-          title={t('Add space between amount and symbol')}
-          control={
-            <Checkbox
-              id="settings-spaceEnabled"
-              checked={spaceBetween}
-              onChange={e =>
-                setSpaceEnabledPref(e.target.checked ? 'true' : 'false')
-              }
-              style={{ marginRight: 0 }}
-            />
-          }
+      {selectedCurrencyCode && (
+        <CurrencySymbolFields
+          currency={currency}
+          symbolPosition={resolvedPosition}
+          spaceBetween={spaceBetween}
+          onPositionChange={setSymbolPositionPref}
+          onSpacingChange={setSpaceEnabledPref}
         />
       )}
     </SettingsGroup>

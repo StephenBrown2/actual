@@ -20,7 +20,8 @@ The **New budget** page lets you set up a file before it is created. Every setti
 
 - **Name**: what the file is called in your file list.
 - **Budget type**: [envelope budgeting](./envelope-budgeting.md) or [tracking budgeting](./tracking-budget.md).
-- **Formatting**: how numbers and dates are written, and which day the week starts on. Actual fills these in from the region of your device.
+- **Currency** defaults to **None**. Choosing Japanese yen, South Korean won, or Iranian rials creates a budget that stores whole units. Older versions of Actual and integrations that assume two decimal places may show incorrect balances. Existing budgets keep their original precision.
+- **Formatting** lets you choose the number format, date format, and first day of the week. Selecting a currency sets the initial number format. Choose the symbol position to preview automatic spacing in the section heading. You can adjust the spacing later in **Settings**.
 
 If you are connected to a [sync server](./sync.md), the **Sync and security** section has a few more options:
 
