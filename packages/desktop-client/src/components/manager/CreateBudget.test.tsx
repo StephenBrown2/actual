@@ -725,7 +725,6 @@ describe('CreateBudget', () => {
           budgetName: 'Household',
           budgetType: 'envelope',
           numberFormat: 'comma-dot',
-          isFractionHidden: false,
           dateFormat: 'MM/dd/yyyy',
           firstDayOfWeekIdx: '0',
           serverOptions: {
@@ -1254,27 +1253,27 @@ describe('CreateBudget', () => {
       );
       expect(panel).not.toBeNull();
       expect(panel).not.toBeVisible();
-      expect(
-        screen.queryByLabelText('Hide decimal places'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Number format')).not.toBeInTheDocument();
 
       await user.click(formatting);
       expect(formatting).toHaveAttribute('aria-expanded', 'true');
-      await user.click(screen.getByLabelText('Hide decimal places'));
-      expect(formatting).toHaveTextContent('1,000 · DD/MM/YYYY · Monday');
-
-      // Folded away again, what was set still stands
-      await user.click(formatting);
       expect(
         screen.queryByLabelText('Hide decimal places'),
       ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /^Number format/ }),
+      ).toBeVisible();
+
+      // Folded away again, what was set still stands
+      await user.click(formatting);
+      expect(screen.queryByLabelText('Number format')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Create budget' }));
       await waitFor(() =>
         expect(sendMock).toHaveBeenCalledWith(
           'create-budget',
           expect.objectContaining({
             syncedPrefs: expect.objectContaining({
-              hideFraction: 'true',
+              numberFormat: 'comma-dot',
               dateFormat: 'dd/MM/yyyy',
               firstDayOfWeekIdx: '1',
             }),

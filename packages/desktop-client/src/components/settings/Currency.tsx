@@ -7,16 +7,16 @@ import { readAmountPrecision } from '@actual-app/core/shared/amounts';
 import {
   currencies,
   currencyPreferences,
+  defaultCurrencySpacing,
   getCurrency,
-  placeCurrencySymbol,
 } from '@actual-app/core/shared/currencies';
 import { css } from '@emotion/css';
 
-import { Checkbox } from '#components/forms';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { saveSyncedPrefs } from '#prefs/prefsSlice';
 import { useDispatch } from '#redux';
 
+import { CurrencySymbolFields } from './CurrencySymbolFields';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
@@ -136,23 +136,8 @@ export function CurrencySettings() {
   const currency = getCurrency(selectedCurrencyCode);
   const spaceBetween =
     spaceEnabled == null
-      ? !currency.symbolFirst || currency.symbol === currency.code
+      ? defaultCurrencySpacing(currency)
       : spaceEnabled === 'true';
-  const symbolPositionOptions = useMemo(() => {
-    const preview = (side: 'before' | 'after') =>
-      placeCurrencySymbol('100', currency.symbol || '$', side, spaceBetween);
-
-    return [
-      {
-        value: 'before',
-        label: `${t('Before amount')} (${t('e.g.')} ${preview('before')})`,
-      },
-      {
-        value: 'after',
-        label: `${t('After amount')} (${t('e.g.')} ${preview('after')})`,
-      },
-    ];
-  }, [currency, spaceBetween, t]);
 
   return (
     <SettingsGroup
@@ -173,36 +158,15 @@ export function CurrencySettings() {
           />
         }
       />
-      {selectedCurrencyCode !== '' && (
-        <SettingsRow
-          title={t('Symbol position')}
-          control={
-            <Select
-              value={
-                symbolPosition || (currency.symbolFirst ? 'before' : 'after')
-              }
-              onChange={value => setSymbolPositionPref(value)}
-              options={symbolPositionOptions.map(f => [f.value, f.label])}
-              className={selectButtonClassName}
-              style={{ maxWidth: '100%' }}
-            />
+      {selectedCurrencyCode && (
+        <CurrencySymbolFields
+          currency={currency}
+          symbolPosition={
+            symbolPosition || (currency.symbolFirst ? 'before' : 'after')
           }
-        />
-      )}
-      {selectedCurrencyCode !== '' && (
-        <SettingsRow
-          htmlFor="settings-spaceEnabled"
-          title={t('Add space between amount and symbol')}
-          control={
-            <Checkbox
-              id="settings-spaceEnabled"
-              checked={spaceBetween}
-              onChange={e =>
-                setSpaceEnabledPref(e.target.checked ? 'true' : 'false')
-              }
-              style={{ marginRight: 0 }}
-            />
-          }
+          spaceBetween={spaceBetween}
+          onPositionChange={setSymbolPositionPref}
+          onSpacingChange={setSpaceEnabledPref}
         />
       )}
     </SettingsGroup>

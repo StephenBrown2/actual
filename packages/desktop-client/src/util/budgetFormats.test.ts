@@ -4,6 +4,7 @@ import {
   detectDateFormat,
   detectFirstDayOfWeek,
   detectNumberFormat,
+  numberFormatOptions,
 } from './budgetFormats';
 
 describe('detectDateFormat', () => {
@@ -128,4 +129,17 @@ describe('detectBudgetFormats', () => {
       firstDayOfWeekIdx: '1',
     });
   });
+});
+
+describe('numberFormatOptions', () => {
+  it.each([
+    [0, '1,000'],
+    [2, '1,000.33'],
+    [3, '1,000.333'],
+  ] as const)(
+    'previews %i decimal places in setup and settings',
+    (places, label) => {
+      expect(numberFormatOptions(places)).toContainEqual(['comma-dot', label]);
+    },
+  );
 });

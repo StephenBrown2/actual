@@ -5,7 +5,14 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
+import {
+  currencyPreferences,
+  getCurrency,
+  placeCurrencySymbol,
+} from '@actual-app/core/shared/currencies';
 
+import type { NewBudgetDraft } from '#components/manager/CreateBudget';
+import { CurrencySymbolFields } from '#components/settings/CurrencySymbolFields';
 import { FormatFields } from '#components/settings/FormatFields';
 import { useDaysOfWeek } from '#hooks/useDaysOfWeek';
 import { dateFormats, numberFormatOptions } from '#util/budgetFormats';
@@ -14,8 +21,10 @@ import { CollapsibleSection } from './CollapsibleSection';
 
 type FormattingOptionsProps = Omit<
   ComponentProps<typeof FormatFields>,
-  'idPrefix'
+  'idPrefix' | 'currencyFields'
 > & {
+  currency: NewBudgetDraft['currency'];
+  onCurrencyChange: (value: NewBudgetDraft['currency']) => void;
   isExpanded: boolean;
   onIsExpandedChange: (isExpanded: boolean) => void;
 };
@@ -27,19 +36,29 @@ type FormattingOptionsProps = Omit<
 export function FormattingOptions({
   isExpanded,
   onIsExpandedChange,
+  currency,
+  onCurrencyChange,
   ...formats
 }: FormattingOptionsProps) {
   const { t } = useTranslation();
   const daysOfWeek = useDaysOfWeek();
 
-  const numberFormat = numberFormatOptions(
-    formats.decimalPlaces ?? (formats.isFractionHidden ? 0 : 2),
-  ).find(([value]) => value === formats.numberFormat)?.[1];
+  const numberFormat = numberFormatOptions(formats.decimalPlaces).find(
+    ([value]) => value === formats.numberFormat,
+  )?.[1];
   const dateFormat = dateFormats.find(
     format => format.value === formats.dateFormat,
   );
+  const selected = getCurrency(currency?.defaultCurrencyCode ?? '');
+  const { currencySymbolPosition, currencySpaceBetweenAmountAndSymbol } =
+    currencyPreferences(selected, currency?.currencySymbolPosition);
   const summary = [
-    numberFormat,
+    placeCurrencySymbol(
+      numberFormat ?? '',
+      selected.symbol,
+      currencySymbolPosition,
+      currencySpaceBetweenAmountAndSymbol === 'true',
+    ),
     dateFormat?.label,
     daysOfWeek[Number(formats.firstDayOfWeekIdx)],
   ]
@@ -62,12 +81,26 @@ export function FormattingOptions({
           color: theme.settingsCardTextSubdued,
         }}
       >
-        <Trans>
-          Set from the region of this device. You can change these at any time
-          in the settings.
-        </Trans>
+        <Trans>You can change these formats later in Settings.</Trans>
       </Text>
-      <FormatFields idPrefix="new-budget" {...formats} />
+      <FormatFields
+        idPrefix="new-budget"
+        {...formats}
+        currencyFields={
+          currency && (
+            <CurrencySymbolFields
+              currency={selected}
+              symbolPosition={currencySymbolPosition}
+              onPositionChange={position =>
+                onCurrencyChange({
+                  ...currency,
+                  currencySymbolPosition: position,
+                })
+              }
+            />
+          )
+        }
+      />
     </CollapsibleSection>
   );
 }

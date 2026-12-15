@@ -116,6 +116,88 @@ test.describe('Onboarding', () => {
     await expect(accountPage.accountBalance).toHaveText('0.00');
   });
 
+  for (const [code, total, share, lastShare, balance] of [
+    ['', '1,000.00', '333.33', '333.34', '1,000.00'],
+    ['JPY', '1,000', '333', '334', '¥1,000'],
+  ] as const) {
+    test(
+      'distributes 1000 across three splits in ' + (code || 'None'),
+      async () => {
+        await configurationPage.openNewBudgetSetup();
+        if (code) {
+          await page.getByRole('button', { name: 'Currency None' }).click();
+          await page.getByText(new RegExp('^' + code + ' - ')).click();
+          await expect(
+            page.getByText(/Older versions of Actual/),
+          ).toBeVisible();
+        }
+        await configurationPage.createBudget();
+        const account = await navigation.createAccount({
+          name: 'Checking',
+          balance: 2000,
+          offBudget: false,
+        });
+        await account.enterSingleTransaction({
+          debit: '1000',
+          category: 'split',
+        });
+        await page.getByTestId('add-split-button').click();
+        await page.getByTestId('distribute-split-button').click();
+        const amounts = [total, share, share, lastShare];
+        await expect(account.newTransactionRow.getByTestId('debit')).toHaveText(
+          amounts,
+        );
+        await expect(page.getByTestId('transaction-error')).toHaveCount(0);
+        await account.addEnteredTransaction();
+        await expect(
+          account.transactionTable.getByText('Split', { exact: true }),
+        ).toBeVisible();
+        await page.reload();
+        await expect(
+          account.transactionTableRow.getByTestId('debit'),
+        ).toHaveText([...amounts, '']);
+        await expect
+          .poll(async () =>
+            (await account.accountBalance.innerText()).replace(
+              /[\s\u202a\u202c]/gi,
+              '',
+            ),
+          )
+          .toBe(balance);
+      },
+    );
+  }
+
+  test('previews and saves currency position and spacing', async () => {
+    await configurationPage.openNewBudgetSetup();
+    await page.getByRole('button', { name: 'Currency None' }).click();
+    await page.getByText(/^USD - /).click();
+    const formatting = page.getByRole('button', { name: /Formatting/ });
+    await expect(formatting).toContainText('\u202a$\u202c1,000.33');
+    await formatting.click();
+    await page.getByRole('button', { name: /^Symbol position/ }).click();
+    await page.getByText(/^After amount/).click();
+    await expect(
+      page.getByLabel('Add space between amount and symbol'),
+    ).toHaveCount(0);
+    await expect(formatting).toContainText('1,000.33 $');
+    await formatting.click();
+    await configurationPage.createBudget();
+    await page.reload();
+    const account = await navigation.createAccount({
+      name: 'Checking',
+      balance: 1000,
+      offBudget: false,
+    });
+    await expect(account.accountBalance).toHaveText('1,000.00 $');
+    const settings = await navigation.goToSettingsPage();
+    await settings.goToSection('General');
+    const spacing = page.getByLabel('Add space between amount and symbol');
+    await expect(spacing).toBeChecked();
+    await spacing.click();
+    await expect(spacing).not.toBeChecked();
+  });
+
   test('creates a budget with what is set on the setup page', async () => {
     await configurationPage.openNewBudgetSetup();
     await expect(page).toMatchThemeScreenshots();
