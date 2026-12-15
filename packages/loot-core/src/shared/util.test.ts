@@ -280,6 +280,11 @@ describe('utility functions', () => {
       expect(integerToCurrencyWithDecimal(1234, 'USD')).toBe('12.34');
     });
 
+    test('keeps legacy fractions in movement notes', () => {
+      setNumberFormat({ format: 'dot-comma', hideFraction: false });
+      expect(integerToCurrencyWithDecimal(1050, 'JPY')).toBe('10,50');
+    });
+
     test('JPY uses 0dp', () => {
       expect(integerToCurrencyWithDecimal(123400, 'JPY')).toBe('1,234');
     });

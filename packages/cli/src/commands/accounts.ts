@@ -47,7 +47,7 @@ export function registerAccountsCommand(program: Command) {
     .option('--offbudget', 'Create as off-budget account', false)
     .option(
       '--balance <amount>',
-      'Initial balance in cents (e.g. 50000 = 500.00)',
+      'Initial balance in budget units (50000 = 500.00 for two decimal places)',
       '0',
     )
     .action(async cmdOpts => {

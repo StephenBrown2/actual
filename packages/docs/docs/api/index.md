@@ -246,14 +246,18 @@ Close the current budget file, and stop any other ongoing processes. It's recomm
 
 In the [browser build](#using-the-api-in-a-browser), `shutdown` fails when the last changes could not be saved to the browser's storage, for example because the storage is full. Nothing is shut down when that happens, so the changes are not lost. Make room in the storage and call `shutdown` again.
 
+#### `utils.getBudgetPrecision`
+
+After loading a budget, call `utils.getBudgetPrecision()` to read the number of decimal places stored in the file. It returns 0, 2, or 3. Files without an explicit precision use 2. Both conversion helpers below default to this value and accept an optional second argument to override it.
+
 #### `utils.amountToInteger`
 
 <Method name="utils.amountToInteger" args={[{ name: 'amount', type: 'number' }]} returns="number" />
 
-Convert a currency amount (such as `123.45`) represented as a floating point number to the integer format Actual uses internally (i.e. `12345`).
+Convert a decimal amount to an integer. In a two-decimal file, `123.45` becomes `12345`.
 
 #### `utils.integerToAmount`
 
 <Method name="utils.integerToAmount" args={[{ name: 'amount', type: 'number' }]} returns="number" />
 
-Convert an integer amount as used internally by Actual (such as `12345`) to the traditional floating point (i.e. `123.45`).
+Convert an integer to a decimal amount. In a three-decimal file, `12345` becomes `12.345`.

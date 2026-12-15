@@ -1,8 +1,9 @@
+import { utils } from '@actual-app/api';
 import Table from 'cli-table3';
 
 export type OutputFormat = 'json' | 'table' | 'csv';
 
-// Fields containing integer-cent values, auto-formatted as decimals in table/csv output.
+// Fields containing integer amounts, auto-formatted as decimals in table/csv output.
 const AMOUNT_FIELDS = new Set([
   'amount',
   'balance',
@@ -20,7 +21,7 @@ function isAmountValue(key: string, value: unknown): value is number {
 
 function formatCellValue(key: string, value: unknown): string {
   if (isAmountValue(key, value)) {
-    return (value / 100).toFixed(2);
+    return utils.integerToAmount(value).toFixed(utils.getBudgetPrecision());
   }
   if (value !== null && typeof value === 'object') {
     return JSON.stringify(value);

@@ -8,6 +8,7 @@ import * as fs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
 import * as sqlite from '#platform/server/sqlite';
 import * as monthUtils from '#shared/months';
+import { amountToInteger, getBudgetPrecision } from '#shared/util';
 
 import * as budgetActions from './budget/actions';
 import * as budget from './budget/base';
@@ -74,6 +75,138 @@ describe('Budgets', () => {
       await fs.removeDirRecursively(budgetPath);
     }
   });
+
+  test.each([
+    ['legacy', 'JPY', 2, 12346],
+    ['new', 'JPY', 0, 123],
+    ['new', 'USD', 2, 12346],
+  ] as const)(
+    'preserves %s %s precision across reopen and budget switches',
+    async (kind, code, precision, opening) => {
+      // The fixture's sync clock is newer than the test clock's 1970 epoch.
+      global.stepForwardInTime(Date.parse('2024-01-31T12:00:00Z'));
+      const formatting = {
+        dateFormat: 'yyyy-MM-dd',
+        numberFormat: 'dot-comma',
+        currencySymbolPosition: 'after',
+        ...(kind === 'new' && code === 'JPY'
+          ? { currencySpaceBetweenAmountAndSymbol: 'false' }
+          : {}),
+      } as const;
+      const legacyPrefs = {
+        'flags.currency': 'true',
+        defaultCurrencyCode: code,
+        hideFraction: 'true',
+      };
+      let createdId: string | undefined;
+      try {
+        await createTestBudget('default-budget-template');
+        if (kind === 'legacy') {
+          await runHandler(handlers['load-budget'], { id: 'test-budget' });
+        } else {
+          const created = await runHandler(handlers['create-budget'], {
+            budgetName: 'Precision',
+            avoidUpload: true,
+            syncedPrefs: { defaultCurrencyCode: code, ...formatting },
+          });
+          expect(created.error).toBeFalsy();
+          createdId = created.id;
+        }
+
+        expect(getBudgetPrecision()).toBe(precision);
+        const account = await runHandler(handlers['account-create'], {
+          name: 'Checking',
+          balance: 123.456,
+        });
+        const category = await runMutator(async () => {
+          if (kind === 'legacy') {
+            for (const [id, value] of Object.entries(legacyPrefs)) {
+              await db.update('preferences', { id, value });
+            }
+          }
+          await db.insertCategoryGroup({ id: 'food', name: 'Food' });
+          return db.insertCategory({ name: 'Groceries', cat_group: 'food' });
+        });
+        await runHandler(handlers['budget/budget-amount'], {
+          month: '2024-01',
+          category,
+          amount: 9876,
+        });
+        const transaction = uuidv4();
+        await runHandler(handlers['transaction-add'], {
+          id: transaction,
+          date: '2024-01-05',
+          account,
+          category,
+          amount: -1234,
+        });
+        if (kind === 'new') {
+          await runHandler(handlers['preferences/save'], {
+            id: 'defaultCurrencyCode',
+            value: '',
+          });
+        }
+        await runHandler(handlers['close-budget']);
+        expect(getBudgetPrecision()).toBe(2);
+        await runHandler(handlers['load-budget'], {
+          id: createdId ?? 'test-budget',
+        });
+        expect(getBudgetPrecision()).toBe(precision);
+        const saved = await runHandler(handlers['preferences/get']);
+        if (kind === 'legacy') {
+          expect(saved).toMatchObject(legacyPrefs);
+          expect(saved).not.toHaveProperty('amountPrecision');
+        } else {
+          expect(saved).toMatchObject({
+            ...formatting,
+            'flags.currency': 'true',
+            hideFraction: String(code === 'JPY'),
+            currencySpaceBetweenAmountAndSymbol:
+              code === 'JPY' ? 'false' : 'true',
+            amountPrecision: String(precision),
+          });
+        }
+        expect(
+          await db.first('SELECT amount FROM zero_budgets WHERE category = ?', [
+            category,
+          ]),
+        ).toMatchObject({ amount: 9876 });
+        const payment = await db.getTransaction(transaction);
+        expect(payment.amount).toBe(-1234);
+        const balance = () =>
+          runHandler(handlers['account-balance'], {
+            id: account,
+            cutoff: '2099-01-01',
+          });
+        expect(await balance()).toBe(opening - 1234);
+        await runHandler(handlers['transaction-update'], {
+          ...payment,
+          amount: amountToInteger(-12.35),
+        });
+        expect(await balance()).toBe(
+          opening - Math.round(12.35 * 10 ** precision),
+        );
+        if (kind === 'new' && code === 'JPY') {
+          // Switching directly from a 0dp file to a legacy file resets scale.
+          const legacy = await runHandler(handlers['load-budget'], {
+            id: 'test-budget',
+          });
+          expect(legacy.error).toBeFalsy();
+          expect(
+            await runHandler(handlers['preferences/get']),
+          ).not.toHaveProperty('amountPrecision');
+          expect(amountToInteger(12.34)).toBe(1234);
+        }
+      } finally {
+        global.resetTime();
+        await runHandler(handlers['close-budget']);
+        if (createdId) {
+          await fs.removeDirRecursively(fs.getBudgetDir(createdId));
+        }
+      }
+    },
+    20_000,
+  );
 
   test('budget is successfully loaded', async () => {
     await createTestBudget('default-budget-template');
