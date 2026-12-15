@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Select } from '@actual-app/components/select';
@@ -14,12 +15,13 @@ type FormatFieldsProps = {
   // Tells these fields from another form's on the same page
   idPrefix: string;
   numberFormat: string;
-  decimalPlaces?: number;
-  isFractionHidden: boolean;
+  decimalPlaces: number;
+  currencyFields?: ReactNode;
+  isFractionHidden?: boolean;
   dateFormat: string;
   firstDayOfWeekIdx: string;
   onNumberFormatChange: (numberFormat: string) => void;
-  onIsFractionHiddenChange: (isFractionHidden: boolean) => void;
+  onIsFractionHiddenChange?: (isFractionHidden: boolean) => void;
   onDateFormatChange: (dateFormat: string) => void;
   onFirstDayOfWeekIdxChange: (firstDayOfWeekIdx: string) => void;
 };
@@ -33,7 +35,8 @@ export function FormatFields({
   idPrefix,
   numberFormat,
   isFractionHidden,
-  decimalPlaces = isFractionHidden ? 0 : 2,
+  decimalPlaces,
+  currencyFields,
   dateFormat,
   firstDayOfWeekIdx,
   onNumberFormatChange,
@@ -72,20 +75,23 @@ export function FormatFields({
           />
         }
       />
-      <SettingsRow
-        htmlFor={hideFractionId}
-        title={t('Hide decimal places')}
-        control={
-          <Checkbox
-            id={hideFractionId}
-            checked={isFractionHidden}
-            onChange={event =>
-              onIsFractionHiddenChange(event.currentTarget.checked)
-            }
-            style={{ marginRight: 0 }}
-          />
-        }
-      />
+      {currencyFields}
+      {onIsFractionHiddenChange && (
+        <SettingsRow
+          htmlFor={hideFractionId}
+          title={t('Hide decimal places')}
+          control={
+            <Checkbox
+              id={hideFractionId}
+              checked={isFractionHidden}
+              onChange={event =>
+                onIsFractionHiddenChange(event.currentTarget.checked)
+              }
+              style={{ marginRight: 0 }}
+            />
+          }
+        />
+      )}
       <SettingsRow
         htmlFor={dateFormatId}
         titleId={getTitleId(dateFormatId)}

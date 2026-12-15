@@ -7,18 +7,22 @@ import { FormError } from '@actual-app/components/form-error';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Input } from '@actual-app/components/input';
+import { Select } from '@actual-app/components/select';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { BudgetType } from '@actual-app/core/server/prefs';
+import { getCurrency } from '@actual-app/core/shared/currencies';
 import type { UserEntity } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 
 import { createBudget } from '#budgetfiles/budgetfilesSlice';
 import { useMultiuserEnabled } from '#components/ServerContext';
+import { useCurrencyOptions } from '#components/settings/Currency';
 import { SettingsCard } from '#components/settings/SettingsCard';
+import { SettingsRow } from '#components/settings/SettingsRow';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { useDispatch } from '#redux';
@@ -43,8 +47,11 @@ const SERVER_CHECK_TIMEOUT = 10_000;
 export type NewBudgetDraft = {
   budgetName: string;
   budgetType: BudgetType;
+  currency?: {
+    defaultCurrencyCode: string;
+    currencySymbolPosition?: 'before' | 'after';
+  };
   numberFormat: string;
-  isFractionHidden: boolean;
   dateFormat: string;
   firstDayOfWeekIdx: string;
   serverOptions: BudgetServerOptions;
@@ -92,11 +99,11 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
   const [detectedFormats] = useState(() =>
     detectBudgetFormats(navigator.language),
   );
+  const currencyOptions = useCurrencyOptions();
+  const [currency, setCurrency] = useState(initialDraft?.currency);
+  const selectedCurrency = getCurrency(currency?.defaultCurrencyCode ?? '');
   const [numberFormat, setNumberFormat] = useState<string>(
     initialDraft?.numberFormat ?? detectedFormats.numberFormat,
-  );
-  const [isFractionHidden, setIsFractionHidden] = useState(
-    initialDraft?.isFractionHidden ?? false,
   );
   const [dateFormat, setDateFormat] = useState<string>(
     initialDraft?.dateFormat ?? detectedFormats.dateFormat,
@@ -146,8 +153,8 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
     onDraftChange?.({
       budgetName,
       budgetType,
+      currency,
       numberFormat,
-      isFractionHidden,
       dateFormat,
       firstDayOfWeekIdx,
       serverOptions,
@@ -159,8 +166,8 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
     onDraftChange,
     budgetName,
     budgetType,
+    currency,
     numberFormat,
-    isFractionHidden,
     dateFormat,
     firstDayOfWeekIdx,
     serverOptions,
@@ -259,8 +266,8 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
   const userIdsToShareWith = getUserIdsToShareWith(serverOptions, serverUsers);
   const choices = JSON.stringify([
     budgetType,
+    currency,
     numberFormat,
-    isFractionHidden,
     dateFormat,
     firstDayOfWeekIdx,
     serverOptions,
@@ -370,8 +377,8 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
           budgetName: name,
           syncedPrefs: {
             budgetType,
+            ...currency,
             numberFormat,
-            hideFraction: String(isFractionHidden),
             dateFormat,
             firstDayOfWeekIdx,
           },
@@ -502,13 +509,48 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
               onBudgetTypeChange={setBudgetType}
             />
 
+            <SettingsRow
+              htmlFor="new-budget-currency"
+              titleId="new-budget-currency-label"
+              title={
+                <span style={{ ...styles.mediumText, fontWeight: 600 }}>
+                  <Trans>Currency</Trans>
+                </span>
+              }
+              description={
+                selectedCurrency.decimalPlaces === 0
+                  ? t(
+                      'This budget stores whole units. Older versions of Actual and some integrations may show incorrect balances.',
+                    )
+                  : undefined
+              }
+              control={
+                <Select
+                  id="new-budget-currency"
+                  aria-labelledby="new-budget-currency-label new-budget-currency"
+                  value={selectedCurrency.code}
+                  options={currencyOptions}
+                  style={{ maxWidth: '100%' }}
+                  onChange={value => {
+                    setCurrency(
+                      value ? { defaultCurrencyCode: value } : undefined,
+                    );
+                    setNumberFormat(
+                      value
+                        ? getCurrency(value).numberFormat
+                        : detectedFormats.numberFormat,
+                    );
+                  }}
+                />
+              }
+            />
             <FormattingOptions
+              currency={currency}
+              onCurrencyChange={setCurrency}
               numberFormat={numberFormat}
-              isFractionHidden={isFractionHidden}
               dateFormat={dateFormat}
               firstDayOfWeekIdx={firstDayOfWeekIdx}
               onNumberFormatChange={setNumberFormat}
-              onIsFractionHiddenChange={setIsFractionHidden}
               onDateFormatChange={setDateFormat}
               onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
               isExpanded={isFormattingExpanded}
