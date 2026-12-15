@@ -1,6 +1,28 @@
 import { formatOutput, printOutput } from './output';
 
+const budget = vi.hoisted(() => ({ precision: 2 }));
+vi.mock('@actual-app/api', () => ({
+  utils: {
+    getBudgetPrecision: () => budget.precision,
+    integerToAmount: (value: number) => value / 10 ** budget.precision,
+  },
+}));
+
 describe('formatOutput', () => {
+  it.each([
+    [0, '1234'],
+    [3, '1.234'],
+  ])('prints amounts at precision %s', (precision, expected) => {
+    budget.precision = Number(precision);
+    try {
+      expect(formatOutput([{ amount: 1234 }], 'csv')).toBe(
+        `amount\n${expected}`,
+      );
+    } finally {
+      budget.precision = 2;
+    }
+  });
+
   describe('json (default)', () => {
     it('pretty-prints with 2-space indent', () => {
       const data = { a: 1, b: 'two' };

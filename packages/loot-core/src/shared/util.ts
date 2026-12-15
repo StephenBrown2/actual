@@ -464,28 +464,19 @@ export function integerToCurrencyWithDecimal(
   integerAmount: IntegerAmount,
   currencyCode?: string,
 ) {
-  if (currencyCode !== undefined) {
-    const dp = currencyCode
-      ? getDecimalPlaces(currencyCode)
-      : getBudgetPrecision();
-    return integerToCurrency(
-      integerAmount,
-      getNumberFormat({ ...numberFormatConfig, decimalPlaces: dp }).formatter,
-    );
+  const precision = getBudgetPrecision();
+  const places = currencyCode ? getDecimalPlaces(currencyCode) : precision;
+  // A movement note must keep stored fractions even for whole-unit currencies.
+  const hasExtraDigits =
+    integerAmount % 10 ** Math.max(0, precision - places) !== 0;
+  if (currencyCode === undefined && integerAmount % 10 ** precision === 0) {
+    return integerToCurrency(integerAmount);
   }
-
-  // If decimal digits exist, keep them. Otherwise format them as usual.
-  if (integerAmount % 10 ** getBudgetPrecision() !== 0) {
-    return integerToCurrency(
-      integerAmount,
-      getNumberFormat({
-        ...numberFormatConfig,
-        hideFraction: false,
-      }).formatter,
-    );
-  }
-
-  return integerToCurrency(integerAmount);
+  return integerToCurrency(
+    integerAmount,
+    getNumberFormat({ decimalPlaces: hasExtraDigits ? precision : places })
+      .formatter,
+  );
 }
 
 export function amountToCurrency(amount: Amount): CurrencyAmount {

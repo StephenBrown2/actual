@@ -4,7 +4,17 @@ import type { Page } from '@playwright/test';
 // Structural view of the module harness.html loads from dist/browser.js
 // (`typeof import` would pull the whole loot-core type graph in here).
 type Api = {
-  init(config: { dataDir: string; storageBackend?: string }): Promise<unknown>;
+  init(config: { dataDir: string; storageBackend?: string }): Promise<{
+    send(
+      name: 'create-budget',
+      args: {
+        syncedPrefs: { defaultCurrencyCode: string };
+        avoidUpload: boolean;
+      },
+    ): Promise<unknown>;
+  }>;
+  utils: { amountToInteger(amount: number): number };
+  downloadBudget(syncId: string): Promise<void>;
   shutdown(): Promise<void>;
   getBudgets(): Promise<Array<{ id: string }>>;
   loadBudget(id: string): Promise<unknown>;
@@ -60,6 +70,29 @@ async function readStorageLayout(page: Page) {
     };
   });
 }
+
+test('updates browser conversions when a failed download closes a yen budget', async ({
+  page,
+}) => {
+  await page.goto('/e2e/harness.html');
+  const amounts = await page.evaluate(async () => {
+    const api = await window.apiReady;
+    const { send } = await api.init({ dataDir: '/documents' });
+    await send('create-budget', {
+      syncedPrefs: { defaultCurrencyCode: 'JPY' },
+      avoidUpload: true,
+    });
+    const yen = api.utils.amountToInteger(12.34);
+    try {
+      await api.downloadBudget('missing');
+    } catch {
+      return [yen, api.utils.amountToInteger(12.34)];
+    } finally {
+      await api.shutdown();
+    }
+  });
+  expect(amounts).toEqual([12, 1234]);
+});
 
 test('boots, imports a budget, reads it back, and persists', async ({
   page,
