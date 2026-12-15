@@ -47,6 +47,9 @@ import {
   uniqueBudgetName,
   validateBudgetName,
 } from '#server/util/budget-name';
+import { setBudgetPrecision } from '#shared/amounts';
+import type { AmountPrecision } from '#shared/amounts';
+import { currencyPreferences, getCurrency } from '#shared/currencies';
 import * as Platform from '#shared/platform';
 import type { Budget } from '#types/budget';
 import type { SyncedPrefs } from '#types/prefs';
@@ -68,6 +71,9 @@ const INITIAL_SYNCED_PREFS = [
   'budgetType',
   'numberFormat',
   'hideFraction',
+  'defaultCurrencyCode',
+  'currencySymbolPosition',
+  'currencySpaceBetweenAmountAndSymbol',
   'dateFormat',
   'firstDayOfWeekIdx',
 ] as const satisfies ReadonlyArray<keyof SyncedPrefs>;
@@ -389,6 +395,11 @@ async function closeBudget() {
   }
 }
 
+function syncBudgetPrecision(value?: string) {
+  setBudgetPrecision(value);
+  connection.send('amount-precision', value);
+}
+
 async function unloadBudget() {
   captureBreadcrumb({ message: 'Closing budget' });
   resetFormulaPreferencesCache();
@@ -401,6 +412,7 @@ async function unloadBudget() {
   await mainApp.stopServices();
 
   db.closeDatabase();
+  syncBudgetPrecision();
   // The IndexedDB fallback writes lazily: the budget is closed only once
   // its last write is in
   try {
@@ -606,6 +618,9 @@ async function applyInitialSyncedPrefs(syncedPrefs: InitialSyncedPrefs = {}) {
       for (const entry of entries) {
         await db.update('preferences', entry);
       }
+      if (syncedPrefs.defaultCurrencyCode) {
+        await db.update('preferences', { id: 'flags.currency', value: 'true' });
+      }
     });
   } finally {
     setSyncingMode(previousMode);
@@ -692,8 +707,19 @@ async function createBudget({
     }),
   );
 
-  // Load it in
-  const { error } = await _loadBudget(id);
+  let initialPrecision: AmountPrecision | undefined;
+  if (syncedPrefs?.defaultCurrencyCode) {
+    const { defaultCurrencyCode, currencySymbolPosition, ...overrides } =
+      syncedPrefs;
+    const currency = getCurrency(defaultCurrencyCode);
+    initialPrecision = currency.decimalPlaces;
+    syncedPrefs = {
+      ...currencyPreferences(currency, currencySymbolPosition),
+      ...overrides,
+    };
+  }
+
+  const { error } = await _loadBudget(id, initialPrecision);
   if (error) {
     logger.log('Error creating budget: ' + error);
     return { error };
@@ -803,7 +829,10 @@ function onSheetChange({ names }: { names: string[] }) {
   connection.send('cells-changed', nodes);
 }
 
-async function _loadBudget(id: Budget['id']): Promise<{
+async function _loadBudget(
+  id: Budget['id'],
+  initialPrecision?: AmountPrecision,
+): Promise<{
   error?:
     | 'budget-not-found'
     | 'loading-budget'
@@ -901,6 +930,18 @@ async function _loadBudget(id: Budget['id']): Promise<{
 
   try {
     await updateVersion();
+    // Services need the file's scale before the other setup preferences apply.
+    if (initialPrecision !== undefined) {
+      db.runQuery(
+        'INSERT OR REPLACE INTO preferences (id, value) VALUES (?, ?)',
+        ['amountPrecision', String(initialPrecision)],
+      );
+    }
+    const precision = await db.first<{ value: string }>(
+      'SELECT value FROM preferences WHERE id = ?',
+      ['amountPrecision'],
+    );
+    syncBudgetPrecision(precision?.value);
   } catch (e) {
     logger.warn('Error updating', e);
     let result;

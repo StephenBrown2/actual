@@ -89,12 +89,17 @@ type MoneyPreferences = {
   currencySpaceBetweenAmountAndSymbol?: string | null;
 };
 
+function symbolComesFirst(currency: Currency, position?: string | null) {
+  return position === 'before' || position === 'after'
+    ? position === 'before'
+    : currency.symbolFirst;
+}
+
 export function resolveMoneyFormat(
   prefs: MoneyPreferences,
   precision: AmountPrecision,
 ) {
   const currency = getCurrency(prefs.defaultCurrencyCode ?? '');
-  const position = prefs.currencySymbolPosition;
   const spacing = prefs.currencySpaceBetweenAmountAndSymbol;
   return {
     currency,
@@ -105,19 +110,37 @@ export function resolveMoneyFormat(
         : currency.code
           ? currency.decimalPlaces
           : precision,
-    symbolFirst:
-      position === 'before' || position === 'after'
-        ? position === 'before'
-        : currency.symbolFirst,
+    symbolFirst: symbolComesFirst(currency, prefs.currencySymbolPosition),
     spaceBetween:
-      spacing == null
-        ? !currency.symbolFirst || currency.code === currency.symbol
-        : spacing === 'true',
+      spacing == null ? defaultCurrencySpacing(currency) : spacing === 'true',
   };
 }
 
 export function getDecimalPlaces(currencyCode: string): number {
   return getCurrency(currencyCode).decimalPlaces;
+}
+
+export function defaultCurrencySpacing(
+  currency: Currency,
+  symbolFirst = currency.symbolFirst,
+) {
+  return !symbolFirst || currency.code === currency.symbol;
+}
+
+export function currencyPreferences(
+  currency: Currency,
+  position?: string | null,
+) {
+  const symbolFirst = symbolComesFirst(currency, position);
+  return {
+    defaultCurrencyCode: currency.code,
+    numberFormat: currency.numberFormat,
+    hideFraction: String(currency.decimalPlaces === 0),
+    currencySpaceBetweenAmountAndSymbol: String(
+      defaultCurrencySpacing(currency, symbolFirst),
+    ),
+    currencySymbolPosition: symbolFirst ? 'before' : 'after',
+  } as const;
 }
 
 // Keep the sign outside the symbol and prevent RTL prefixes from moving

@@ -7,6 +7,7 @@ import * as connection from '#platform/server/connection';
 import * as fs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
 import * as sqlite from '#platform/server/sqlite';
+import { amountToInteger, getBudgetPrecision } from '#shared/amounts';
 import * as monthUtils from '#shared/months';
 
 import * as budgetActions from './budget/actions';
@@ -74,6 +75,168 @@ describe('Budgets', () => {
       await fs.removeDirRecursively(budgetPath);
     }
   });
+
+  test('switches from a reopened yen budget to legacy hundredths', async () => {
+    await createTestBudget('default-budget-template');
+    const { id, error } = await runHandler(handlers['create-budget'], {
+      budgetName: 'Yen',
+      avoidUpload: true,
+      syncedPrefs: {
+        defaultCurrencyCode: 'JPY',
+        numberFormat: 'dot-comma',
+        currencySymbolPosition: 'after',
+        currencySpaceBetweenAmountAndSymbol: 'false',
+      },
+    });
+    expect(error).toBeFalsy();
+    try {
+      expect(await runHandler(handlers['preferences/get'])).toMatchObject({
+        'flags.currency': 'true',
+        defaultCurrencyCode: 'JPY',
+        numberFormat: 'dot-comma',
+        hideFraction: 'true',
+        currencySpaceBetweenAmountAndSymbol: 'false',
+        amountPrecision: '0',
+      });
+      expect(amountToInteger(12.34)).toBe(12);
+      await runHandler(handlers['close-budget']);
+      const reopened = await runHandler(handlers['load-budget'], { id });
+      expect(reopened.error).toBeFalsy();
+      expect(amountToInteger(12.34)).toBe(12);
+
+      const legacy = await runHandler(handlers['load-budget'], {
+        id: 'test-budget',
+      });
+      expect(legacy.error).toBeFalsy();
+      expect(await runHandler(handlers['preferences/get'])).not.toHaveProperty(
+        'amountPrecision',
+      );
+      expect(amountToInteger(12.34)).toBe(1234);
+    } finally {
+      await runHandler(handlers['close-budget']);
+      if (id) await fs.removeDirRecursively(fs.getBudgetDir(id));
+    }
+  }, 20_000);
+
+  test.each([
+    ['legacy', 'JPY', 2, 12346],
+    ['legacy', 'USD', 2, 12346],
+    ['new', 'JPY', 0, 123],
+    ['new', 'USD', 2, 12346],
+    ['new', 'None', 2, 12346],
+  ] as const)(
+    'reopens a %s %s budget without rescaling amounts',
+    async (kind, code, precision, opening) => {
+      // The fixture's sync clock is newer than the test clock's 1970 epoch.
+      global.stepForwardInTime(Date.parse('2024-01-31T12:00:00Z'));
+      const formatting = {
+        dateFormat: 'yyyy-MM-dd',
+        numberFormat: 'dot-comma',
+        currencySymbolPosition: 'after',
+      } as const;
+      const legacyPrefs = {
+        'flags.currency': 'true',
+        defaultCurrencyCode: code,
+        hideFraction: String(code === 'JPY'),
+      };
+      let createdId: string | undefined;
+      try {
+        if (kind === 'legacy') {
+          await createTestBudget('default-budget-template');
+          await runHandler(handlers['load-budget'], { id: 'test-budget' });
+        } else {
+          fs._setDocumentDir(fs.join(__dirname, '/../mocks/files/budgets'));
+          await runHandler(handlers['create-budget'], {
+            budgetName: 'Precision',
+            avoidUpload: true,
+            syncedPrefs: {
+              defaultCurrencyCode: code === 'None' ? '' : code,
+              ...formatting,
+            },
+          });
+          createdId = prefs.getPrefs().id;
+        }
+
+        expect(getBudgetPrecision()).toBe(precision);
+        const account = await runHandler(handlers['account-create'], {
+          name: 'Checking',
+          balance: 123.456,
+        });
+        const category = await runMutator(async () => {
+          if (kind === 'legacy') {
+            for (const [id, value] of Object.entries(legacyPrefs)) {
+              await db.update('preferences', { id, value });
+            }
+          }
+          await db.insertCategoryGroup({ id: 'food', name: 'Food' });
+          return db.insertCategory({ name: 'Groceries', cat_group: 'food' });
+        });
+        await runHandler(handlers['budget/budget-amount'], {
+          month: '2024-01',
+          category,
+          amount: 9876,
+        });
+        const transaction = uuidv4();
+        await runHandler(handlers['transaction-add'], {
+          id: transaction,
+          date: '2024-01-05',
+          account,
+          category,
+          amount: -1234,
+        });
+        if (kind === 'new') {
+          await runHandler(handlers['preferences/save'], {
+            id: 'defaultCurrencyCode',
+            value: '',
+          });
+        }
+        await runHandler(handlers['close-budget']);
+        expect(getBudgetPrecision()).toBe(2);
+        await runHandler(handlers['load-budget'], {
+          id: createdId ?? 'test-budget',
+        });
+        expect(getBudgetPrecision()).toBe(precision);
+        const saved = await runHandler(handlers['preferences/get']);
+        if (kind === 'legacy') {
+          expect(saved).toMatchObject(legacyPrefs);
+          expect(saved).not.toHaveProperty('amountPrecision');
+        } else {
+          expect(prefs.getPrefs().budgetName).toBe('Precision');
+          expect(saved).toMatchObject(formatting);
+        }
+        expect(saved.currencySpaceBetweenAmountAndSymbol).toBe(
+          kind === 'new' && code !== 'None' ? 'true' : undefined,
+        );
+        expect(
+          await db.first('SELECT amount FROM zero_budgets WHERE category = ?', [
+            category,
+          ]),
+        ).toMatchObject({ amount: 9876 });
+        const payment = await db.getTransaction(transaction);
+        expect(payment.amount).toBe(-1234);
+        const balance = () =>
+          runHandler(handlers['account-balance'], {
+            id: account,
+            cutoff: '2099-01-01',
+          });
+        expect(await balance()).toBe(opening - 1234);
+        await runHandler(handlers['transaction-update'], {
+          ...payment,
+          amount: amountToInteger(-12.35),
+        });
+        expect(await balance()).toBe(
+          opening - Math.round(12.35 * 10 ** precision),
+        );
+      } finally {
+        global.resetTime();
+        await runHandler(handlers['close-budget']);
+        if (createdId) {
+          await fs.removeDirRecursively(fs.getBudgetDir(createdId));
+        }
+      }
+    },
+    20_000,
+  );
 
   test('budget is successfully loaded', async () => {
     await createTestBudget('default-budget-template');

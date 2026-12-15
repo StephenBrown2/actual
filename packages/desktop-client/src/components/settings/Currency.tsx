@@ -3,16 +3,24 @@ import { useTranslation } from 'react-i18next';
 
 import { Select } from '@actual-app/components/select';
 import { theme } from '@actual-app/components/theme';
-import { currencies, getCurrency } from '@actual-app/core/shared/currencies';
+import { readAmountPrecision } from '@actual-app/core/shared/amounts';
+import {
+  currencies,
+  currencyPreferences,
+  getCurrency,
+  placeCurrencySymbol,
+} from '@actual-app/core/shared/currencies';
 import { css } from '@emotion/css';
 
 import { Checkbox } from '#components/forms';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { saveSyncedPrefs } from '#prefs/prefsSlice';
+import { useDispatch } from '#redux';
 
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
-export function CurrencySettings() {
+export function useCurrencyOptions(maxPrecision = 3) {
   const { t } = useTranslation();
 
   const currencyTranslations = useMemo(
@@ -77,50 +85,53 @@ export function CurrencySettings() {
     [t],
   );
 
-  const [defaultCurrencyCode, setDefaultCurrencyCodePref] = useSyncedPref(
-    'defaultCurrencyCode',
-  );
-  const selectedCurrencyCode = defaultCurrencyCode || '';
+  return currencies
+    .filter(
+      currency => !currency.code || currency.decimalPlaces <= maxPrecision,
+    )
+    .map<[string, string]>(currency => {
+      const translatedName =
+        currencyTranslations.get(currency.code) ?? currency.name;
+      if (!currency.code || currency.symbol === currency.code) {
+        return [
+          currency.code,
+          currency.code
+            ? currency.code + ' - ' + translatedName
+            : translatedName,
+        ];
+      }
+      return [
+        currency.code,
+        `${currency.code} - ${translatedName} (${currency.symbol})`,
+      ];
+    });
+}
 
+export function CurrencySettings() {
+  const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
+  const selectedCurrencyCode = defaultCurrencyCode || '';
+  const [precision] = useSyncedPref('amountPrecision');
+  const currencyOptions = useCurrencyOptions(readAmountPrecision(precision));
   const [symbolPosition, setSymbolPositionPref] = useSyncedPref(
     'currencySymbolPosition',
   );
   const [spaceEnabled, setSpaceEnabledPref] = useSyncedPref(
     'currencySpaceBetweenAmountAndSymbol',
   );
-  const [, setNumberFormatPref] = useSyncedPref('numberFormat');
-  const [, setHideFractionPref] = useSyncedPref('hideFraction');
-
   const selectButtonClassName = css({
     '&[data-hovered]': {
       backgroundColor: theme.buttonNormalBackgroundHover,
     },
   });
 
-  const currencyOptions: [string, string][] = currencies.map(currency => {
-    const translatedName =
-      currencyTranslations.get(currency.code) ?? currency.name;
-    if (currency.code === '') {
-      return [currency.code, translatedName];
-    }
-    return [
-      currency.code,
-      `${currency.code} - ${translatedName} (${currency.symbol})`,
-    ];
-  });
-
-  const handleCurrencyChange = (code: string) => {
-    setDefaultCurrencyCodePref(code);
-    if (code !== '') {
-      const cur = getCurrency(code);
-      setNumberFormatPref(cur.numberFormat);
-      setHideFractionPref(cur.decimalPlaces === 0 ? 'true' : 'false');
-      // A currency code used as the symbol (e.g. "CHF 100") needs a space
-      const isSpaceEnabled = !cur.symbolFirst || cur.symbol === cur.code;
-      setSpaceEnabledPref(isSpaceEnabled ? 'true' : 'false');
-      setSymbolPositionPref(cur.symbolFirst ? 'before' : 'after');
-    }
-  };
+  function handleCurrencyChange(code: string) {
+    const prefs = code
+      ? currencyPreferences(getCurrency(code))
+      : { defaultCurrencyCode: '', hideFraction: 'false' };
+    void dispatch(saveSyncedPrefs({ prefs }));
+  }
 
   const currency = getCurrency(selectedCurrencyCode);
   const spaceBetween =
@@ -128,17 +139,17 @@ export function CurrencySettings() {
       ? !currency.symbolFirst || currency.symbol === currency.code
       : spaceEnabled === 'true';
   const symbolPositionOptions = useMemo(() => {
-    const symbol = currency.symbol || '$';
-    const space = spaceBetween ? ' ' : '';
+    const preview = (side: 'before' | 'after') =>
+      placeCurrencySymbol('100', currency.symbol || '$', side, spaceBetween);
 
     return [
       {
         value: 'before',
-        label: `${t('Before amount')} (${t('e.g.')} ${symbol}${space}100)`,
+        label: `${t('Before amount')} (${t('e.g.')} ${preview('before')})`,
       },
       {
         value: 'after',
-        label: `${t('After amount')} (${t('e.g.')} 100${space}${symbol})`,
+        label: `${t('After amount')} (${t('e.g.')} ${preview('after')})`,
       },
     ];
   }, [currency, spaceBetween, t]);
@@ -147,7 +158,7 @@ export function CurrencySettings() {
     <SettingsGroup
       title={t('Currency')}
       description={t(
-        'Currency settings affect how amounts are displayed throughout the application. Changing the currency also updates the number format, symbol position and whether decimal places are shown. These can be adjusted after the currency is set.',
+        "Changing currency updates formatting without converting balances. Only currencies that fit this file's decimal precision are available.",
       )}
     >
       <SettingsRow

@@ -27,9 +27,10 @@ export const types = {
     type: 'integer',
     description: (
       <span>
-        A currency amount is an integer: the value multiplied by 100, whatever
-        the currency. For example, <code>$120.30</code> is <code>12030</code>{' '}
-        and <code>¥1,500</code> is <code>150000</code>.
+        Amounts are integers in the budget’s units. With two decimal places,{' '}
+        <code>$120.30</code> is <code>12030</code>. With zero places, ¥1,500 is{' '}
+        <code>1500</code>. With three places, 1.234 is <code>1234</code>. Use{' '}
+        <code>utils.getBudgetPrecision()</code> after loading the file.
       </span>
     ),
   },

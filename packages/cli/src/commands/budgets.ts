@@ -80,7 +80,7 @@ export function registerBudgetsCommand(program: Command) {
     .requiredOption('--category <id>', 'Category ID')
     .requiredOption(
       '--amount <amount>',
-      'Amount in cents (e.g. 50000 = 500.00)',
+      'Amount in budget units (50000 = 500.00 for two decimal places)',
     )
     .action(async cmdOpts => {
       const amount = parseIntFlag(cmdOpts.amount, '--amount');
@@ -120,7 +120,7 @@ export function registerBudgetsCommand(program: Command) {
     .requiredOption('--month <month>', 'Budget month (YYYY-MM)')
     .requiredOption(
       '--amount <amount>',
-      'Amount in cents (e.g. 50000 = 500.00)',
+      'Amount in budget units (50000 = 500.00 for two decimal places)',
     )
     .action(async cmdOpts => {
       const parsedAmount = parseIntFlag(cmdOpts.amount, '--amount');
