@@ -1,22 +1,18 @@
-import { setNumberFormat } from '@actual-app/core/shared/util';
+import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FocusableAmountInput } from './FocusableAmountInput';
 
-const mockPrefs = vi.hoisted(() => ({
-  defaultCurrencyCode: 'JPY',
-  numberFormat: 'comma-dot',
-}));
+let mockPrefs: SyncedPrefs;
 
 vi.mock('#hooks/useSyncedPref', () => ({
-  useSyncedPref: (name: keyof typeof mockPrefs) => [mockPrefs[name], vi.fn()],
+  useSyncedPref: (name: keyof SyncedPrefs) => [mockPrefs[name], vi.fn()],
 }));
 
 describe('FocusableAmountInput', () => {
   beforeEach(() => {
-    mockPrefs.defaultCurrencyCode = 'JPY';
-    mockPrefs.numberFormat = 'comma-dot';
+    mockPrefs = { defaultCurrencyCode: 'JPY', numberFormat: 'comma-dot' };
   });
 
   it('groups typed digits according to the Indian number format', () => {
@@ -31,7 +27,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('takes typed digits as whole units in a currency without decimals', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
@@ -42,7 +37,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('shows the same amount in the input and the visible text', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
@@ -52,7 +46,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('keeps the input and the visible text in sync when text is pasted', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
@@ -63,7 +56,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('leaves the input empty but shows zero in the visible text for a zero amount', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
     // Empty so typed digits aren't appended to a "0".
@@ -73,7 +65,6 @@ describe('FocusableAmountInput', () => {
 
   it('treats a pasted number as an amount in a currency with decimals', () => {
     mockPrefs.defaultCurrencyCode = '';
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
@@ -82,7 +73,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('keeps the caret in place when a digit is inserted mid-number', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
@@ -94,7 +84,6 @@ describe('FocusableAmountInput', () => {
   });
 
   it('leaves a paste over part of the amount to the browser', () => {
-    setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
