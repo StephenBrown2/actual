@@ -222,7 +222,8 @@ export function reapplyThousandSeparators(amountText: string) {
     return amountText;
   }
 
-  const { decimalSeparator, thousandsSeparator, value } = getNumberFormat();
+  const { decimalSeparator, thousandsSeparator, value, formatter } =
+    getNumberFormat({ decimalPlaces: 0 });
   const [integerPartRaw, decimalPart = ''] = amountText.split(decimalSeparator);
 
   // Apostrophe-dot: accept both U+2019 and keyboard U+0027 on input (see getNumberFormat formatter)
@@ -235,9 +236,10 @@ export function reapplyThousandSeparators(amountText: string) {
     return amountText; // Return original if parsing fails
   }
 
-  const integerPart = numericValue
-    .toLocaleString('en-US')
-    .replaceAll(',', thousandsSeparator);
+  // Keep the sign while editing amounts such as -0.25.
+  const integerPart = Object.is(numericValue, -0)
+    ? '-0'
+    : formatter.format(numericValue);
   return decimalPart
     ? integerPart + decimalSeparator + decimalPart
     : integerPart;

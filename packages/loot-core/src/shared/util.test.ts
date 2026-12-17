@@ -5,6 +5,7 @@ import {
   looselyParseAmount,
   numberFormats,
   parseNumberFormat,
+  reapplyThousandSeparators,
   setNumberFormat,
   stringToInteger,
   titleFirst,
@@ -106,6 +107,13 @@ describe('utility functions', () => {
     // three places are still ambiguous, same as without a suffix
     expect(looselyParseAmount('3.456 €')).toBe(3456);
     expect(looselyParseAmount('1.500 €')).toBe(1500);
+  });
+
+  test('reapplies Indian grouping without changing fractional input', () => {
+    setNumberFormat({ format: 'comma-dot-in', hideFraction: false });
+    expect(reapplyThousandSeparators('1,234,567.890')).toBe('12,34,567.890');
+    expect(reapplyThousandSeparators('-0.25')).toBe('-0.25');
+    expect(reapplyThousandSeparators('123456')).toBe('1,23,456');
   });
 
   test('number formatting works with comma-dot format', () => {

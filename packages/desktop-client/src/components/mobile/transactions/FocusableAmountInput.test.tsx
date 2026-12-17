@@ -4,18 +4,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FocusableAmountInput } from './FocusableAmountInput';
 
-const mockPrefs = vi.hoisted(() => ({ currencyCode: 'JPY' }));
+const mockPrefs = vi.hoisted(() => ({
+  defaultCurrencyCode: 'JPY',
+  numberFormat: 'comma-dot',
+}));
 
 vi.mock('#hooks/useSyncedPref', () => ({
-  useSyncedPref: (name: string) => [
-    name === 'defaultCurrencyCode' ? mockPrefs.currencyCode : undefined,
-    vi.fn(),
-  ],
+  useSyncedPref: (name: keyof typeof mockPrefs) => [mockPrefs[name], vi.fn()],
 }));
 
 describe('FocusableAmountInput', () => {
   beforeEach(() => {
-    mockPrefs.currencyCode = 'JPY';
+    mockPrefs.defaultCurrencyCode = 'JPY';
+    mockPrefs.numberFormat = 'comma-dot';
+  });
+
+  it('groups typed digits according to the Indian number format', () => {
+    mockPrefs.defaultCurrencyCode = 'INR';
+    mockPrefs.numberFormat = 'comma-dot-in';
+    render(<FocusableAmountInput value={0} focused />);
+    const input = screen.getByTestId<HTMLInputElement>('amount-input');
+    for (const digit of '123456789') {
+      fireEvent.change(input, { target: { value: input.value + digit } });
+    }
+    expect(input.value).toBe('12,34,567.89');
   });
 
   it('takes typed digits as whole units in a currency without decimals', () => {
@@ -60,7 +72,7 @@ describe('FocusableAmountInput', () => {
   });
 
   it('treats a pasted number as an amount in a currency with decimals', () => {
-    mockPrefs.currencyCode = '';
+    mockPrefs.defaultCurrencyCode = '';
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
