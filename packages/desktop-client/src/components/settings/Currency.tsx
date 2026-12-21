@@ -20,6 +20,7 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { saveSyncedPrefs } from '#prefs/prefsSlice';
 import { useDispatch } from '#redux';
 
+import { useBudgetCurrencyLocked } from './ExchangeRates';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
@@ -191,17 +192,26 @@ export function CurrencySettings() {
   const [spaceEnabled, setSpaceEnabledPref] = useSyncedPref(
     'currencySpaceBetweenAmountAndSymbol',
   );
+  const { isLocked: isCurrencyLocked } = useBudgetCurrencyLocked();
   const selectButtonClassName = css({
     '&[data-hovered]': {
       backgroundColor: theme.buttonNormalBackgroundHover,
     },
   });
 
-  function handleCurrencyChange(code: string) {
-    const prefs = code
+  async function handleCurrencyChange(code: string) {
+    if (isCurrencyLocked) return;
+    const { defaultCurrencyCode: nextCode, ...rest } = code
       ? currencyPreferences(getCurrency(code))
       : { defaultCurrencyCode: '', hideFraction: 'false' };
-    void dispatch(saveSyncedPrefs({ prefs }));
+    try {
+      await dispatch(
+        saveSyncedPrefs({ prefs: { defaultCurrencyCode: nextCode } }),
+      ).unwrap();
+      await dispatch(saveSyncedPrefs({ prefs: rest })).unwrap();
+    } catch {
+      // Server lock rejected the currency change; avoid committing display prefs.
+    }
   }
 
   const {
@@ -226,11 +236,19 @@ export function CurrencySettings() {
     >
       <SettingsRow
         title={t('Default currency')}
+        description={
+          isCurrencyLocked
+            ? t(
+                'Locked while foreign-currency accounts or exchange rates exist.',
+              )
+            : undefined
+        }
         control={
           <Select
             value={selectedCurrencyCode}
-            onChange={handleCurrencyChange}
+            onChange={code => void handleCurrencyChange(code)}
             options={currencyOptions}
+            disabled={isCurrencyLocked}
             className={selectButtonClassName}
             style={{ maxWidth: '100%' }}
           />

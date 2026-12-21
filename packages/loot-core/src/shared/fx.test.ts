@@ -1,4 +1,5 @@
 import {
+  formatDisplayRate,
   invertRate,
   parseRate,
   roundHalfAwayFromZero,
@@ -70,5 +71,6 @@ describe('invertRate', () => {
     expect(invertRate('0.92', 6)).toBe('1.08696');
     expect(invertRate('0.0001', 6)).toBe('10000');
     expect(invertRate('0.0000001', 6)).toBe('10000000');
+    expect(formatDisplayRate('USD', 'EUR', '0.8')).toBe('1 EUR = 1.25 USD');
   });
 });
