@@ -467,3 +467,110 @@ describe('bank sync handlers must not nest mutators', () => {
     expect(result.errors).toEqual([]);
   });
 });
+
+describe('linking a new bank account', () => {
+  const externalAccount = {
+    account_id: 'ext-1',
+    name: 'Checking',
+    institution: 'Demo Bank',
+    orgDomain: 'demo.example',
+    orgId: 'demo',
+    balance: 0,
+  };
+  const options = {
+    offBudget: true,
+    startingDate: '2026-01-01',
+    startingBalance: 12345,
+  };
+
+  it.each([
+    [
+      'goCardless',
+      'requisition',
+      () =>
+        app.handlers['gocardless-accounts-link']({
+          ...options,
+          requisitionId: 'requisition',
+          account: {
+            ...externalAccount,
+            institution: { name: 'Demo Bank' },
+            mask: '4321',
+            official_name: 'Current account',
+          },
+        }),
+    ],
+    [
+      'simpleFin',
+      'demo.example',
+      () =>
+        app.handlers['simplefin-accounts-link']({
+          ...options,
+          externalAccount,
+        }),
+    ],
+    [
+      'pluggyai',
+      'demo.example',
+      () =>
+        app.handlers['pluggyai-accounts-link']({ ...options, externalAccount }),
+    ],
+    [
+      'akahu',
+      'demo',
+      () =>
+        app.handlers['akahu-accounts-link']({
+          ...options,
+          externalAccount: { ...externalAccount, orgDomain: null },
+        }),
+    ],
+    [
+      'enableBanking',
+      'ext-1',
+      () =>
+        app.handlers['enablebanking-accounts-link']({
+          ...options,
+          externalAccount,
+        }),
+    ],
+  ])(
+    'uses the %s bank identifier and starting values',
+    async (source, bankId, linkAccount) => {
+      vi.mocked(bankSync.syncAccount).mockResolvedValue({
+        added: [],
+        updated: [],
+        updatedPreview: [],
+      });
+      await linkAccount();
+      const account = await db.first<db.DbAccount>(
+        'SELECT * FROM accounts WHERE account_id = ?',
+        ['ext-1'],
+      );
+      expect(account).toMatchObject({
+        account_sync_source: source,
+        name: 'Checking',
+        offbudget: 1,
+        official_name: source === 'goCardless' ? 'Current account' : 'Checking',
+        mask: source === 'goCardless' ? '4321' : null,
+        bank_sync_status: 'ok',
+      });
+      expect(await db.select('banks', account.bank)).toMatchObject({
+        name: 'Demo Bank',
+        bank_id: bankId,
+      });
+      expect(
+        await db.all('SELECT id FROM payees WHERE transfer_acct = ?', [
+          account.id,
+        ]),
+      ).toHaveLength(1);
+      expect(vi.mocked(bankSync.syncAccount).mock.calls[0].slice(2, 7)).toEqual(
+        [
+          account.id,
+          'ext-1',
+          bankId,
+          options.startingDate,
+          options.startingBalance,
+        ],
+      );
+    },
+  );
+});

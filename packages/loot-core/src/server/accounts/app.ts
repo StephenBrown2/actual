@@ -27,6 +27,7 @@ import type { ImportTransactionsOpts } from '#types/api-handlers';
 import type {
   AccountEntity,
   AccountGroupEntity,
+  AccountSyncSource,
   BankSyncProviderStatus,
   BankSyncStatus,
   CategoryEntity,
@@ -169,399 +170,145 @@ async function getAccountProperties({ id }: { id: AccountEntity['id'] }) {
   };
 }
 
-async function linkGoCardlessAccount({
-  requisitionId,
+function linkGoCardlessAccount({
   account,
-  upgradingId,
-  offBudget = false,
-  startingDate,
-  startingBalance,
+  requisitionId,
+  ...options
 }: LinkAccountBaseParams & {
-  requisitionId: string;
   account: SyncServerGoCardlessAccount;
+  requisitionId: string;
 }) {
-  let id;
-  const bank = await link.findOrCreateBank(account.institution, requisitionId);
-
-  if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
-    await db.update('accounts', {
-      id,
-      account_id: account.account_id,
-      bank: bank.id,
-      account_sync_source: 'goCardless',
-    });
-  } else {
-    id = uuidv4();
-    await db.insertWithUUID('accounts', {
-      id,
-      account_id: account.account_id,
-      mask: account.mask,
-      name: account.name,
-      official_name: account.official_name,
-      bank: bank.id,
-      offbudget: offBudget ? 1 : 0,
-      account_sync_source: 'goCardless',
-    });
-    await db.insertPayee({
-      name: '',
-      transfer_acct: id,
-    });
-  }
-
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    account.account_id,
-    bank.bank_id,
-    startingDate,
-    startingBalance,
-  );
-
-  await handleSyncResponse(syncRes, id);
-
-  connection.send('sync-event', {
-    type: 'success',
-    tables: ['transactions', 'accounts'],
-  });
-
-  return 'ok';
+  return linkBankAccount('goCardless', account, requisitionId, options);
 }
 
-async function linkSimpleFinAccount({
+function linkSimpleFinAccount({
   externalAccount,
-  upgradingId,
-  offBudget = false,
-  startingDate,
-  startingBalance,
-}: LinkAccountBaseParams & {
-  externalAccount: SyncServerSimpleFinAccount;
-}) {
-  let id;
-
-  const institution = {
-    // Persist a null name when the provider doesn't report an institution, so
-    // the desktop-client can render a localized fallback instead of baking an
-    // English string into shared bank data.
-    name: externalAccount.institution ?? null,
-  };
-
-  const bank = await link.findOrCreateBank(
-    institution,
+  ...options
+}: LinkAccountBaseParams & { externalAccount: SyncServerSimpleFinAccount }) {
+  return linkBankAccount(
+    'simpleFin',
+    externalAccount,
     externalAccount.orgDomain ?? externalAccount.orgId,
+    options,
   );
-
-  if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
-    await db.update('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      bank: bank.id,
-      account_sync_source: 'simpleFin',
-      // The status belongs to the previous link until this link's first sync
-      // finishes. The link dialog uses 'ok' to skip links that are set up.
-      bank_sync_status: null,
-    });
-  } else {
-    id = uuidv4();
-    await db.insertWithUUID('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      name: externalAccount.name,
-      official_name: externalAccount.name,
-      bank: bank.id,
-      offbudget: offBudget ? 1 : 0,
-      account_sync_source: 'simpleFin',
-    });
-    await db.insertPayee({
-      name: '',
-      transfer_acct: id,
-    });
-  }
-
-  let syncRes;
-  try {
-    syncRes = await bankSync.syncAccount(
-      undefined,
-      undefined,
-      id,
-      externalAccount.account_id,
-      bank.bank_id,
-      startingDate,
-      startingBalance,
-      getPrefs()?.cloudFileId,
-    );
-  } catch (err) {
-    // Record the failure like a regular sync does, so the account shows it
-    // and the link dialog offers the link again.
-    await persistBankSyncError(id, err as Error);
-    throw err;
-  }
-
-  await handleSyncResponse(syncRes, id);
-
-  connection.send('sync-event', {
-    type: 'success',
-    tables: ['transactions', 'accounts'],
-  });
-
-  return 'ok';
 }
 
-async function linkPluggyAiAccount({
+function linkPluggyAiAccount({
   externalAccount,
-  upgradingId,
-  offBudget = false,
-  startingDate,
-  startingBalance,
-}: LinkAccountBaseParams & {
-  externalAccount: SyncServerPluggyAiAccount;
-}) {
-  let id;
-  const fileId = getPrefs()?.cloudFileId;
-
-  const institution = {
-    // Persist a null name when the provider doesn't report an institution, so
-    // the desktop-client can render a localized fallback instead of baking an
-    // English string into shared bank data.
-    name: externalAccount.institution ?? null,
-  };
-
-  const bank = await link.findOrCreateBank(
-    institution,
+  ...options
+}: LinkAccountBaseParams & { externalAccount: SyncServerPluggyAiAccount }) {
+  return linkBankAccount(
+    'pluggyai',
+    externalAccount,
     externalAccount.orgDomain ?? externalAccount.orgId,
+    options,
   );
-
-  if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
-    await db.update('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      bank: bank.id,
-      account_sync_source: 'pluggyai',
-    });
-  } else {
-    id = uuidv4();
-    await db.insertWithUUID('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      name: externalAccount.name,
-      official_name: externalAccount.name,
-      bank: bank.id,
-      offbudget: offBudget ? 1 : 0,
-      account_sync_source: 'pluggyai',
-    });
-    await db.insertPayee({
-      name: '',
-      transfer_acct: id,
-    });
-  }
-
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    externalAccount.account_id,
-    bank.bank_id,
-    startingDate,
-    startingBalance,
-    fileId,
-  );
-
-  await handleSyncResponse(syncRes, id);
-
-  connection.send('sync-event', {
-    type: 'success',
-    tables: ['transactions', 'accounts'],
-  });
-
-  return 'ok';
 }
 
-async function linkAkahuAccount({
+function linkAkahuAccount({
   externalAccount,
-  upgradingId,
-  offBudget = false,
-  startingDate,
-  startingBalance,
-}: LinkAccountBaseParams & {
-  externalAccount: SyncServerAkahuAccount;
-}) {
-  let id;
-
-  const institution = {
-    name: externalAccount.institution ?? null,
-  };
-
-  const bank = await link.findOrCreateBank(
-    institution,
+  ...options
+}: LinkAccountBaseParams & { externalAccount: SyncServerAkahuAccount }) {
+  return linkBankAccount(
+    'akahu',
+    externalAccount,
     externalAccount.orgDomain ?? externalAccount.orgId,
+    options,
   );
-
-  if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
-    await db.update('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      bank: bank.id,
-      account_sync_source: 'akahu',
-    });
-  } else {
-    id = uuidv4();
-    await db.insertWithUUID('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      name: externalAccount.name,
-      official_name: externalAccount.name,
-      bank: bank.id,
-      offbudget: offBudget ? 1 : 0,
-      account_sync_source: 'akahu',
-    });
-    await db.insertPayee({
-      name: '',
-      transfer_acct: id,
-    });
-  }
-
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    externalAccount.account_id,
-    bank.bank_id,
-    startingDate,
-    startingBalance,
-  );
-
-  await handleSyncResponse(syncRes, id);
-
-  connection.send('sync-event', {
-    type: 'success',
-    tables: ['transactions'],
-  });
-
-  return 'ok';
 }
 
-async function linkEnableBankingAccount({
+function linkEnableBankingAccount({
   externalAccount,
-  upgradingId,
-  offBudget = false,
-  startingDate,
-  startingBalance,
+  ...options
 }: LinkAccountBaseParams & {
   externalAccount: SyncServerEnableBankingAccount;
 }) {
-  let id: string | undefined;
-
-  const institution = {
-    // Persist a null name when the provider doesn't report an institution, so
-    // the desktop-client can render a localized fallback instead of baking an
-    // English string into shared bank data.
-    name: externalAccount.institution ?? null,
-  };
-
-  // Enable Banking uses a session-per-account model, so we use the
-  // account-level identifier (account_id) rather than institution-level
-  // IDs. This creates one bank entry per Enable Banking account, unlike
-  // GoCardless (requisitionId) or SimpleFin/PluggyAi (orgDomain/orgId).
-  const bank = await link.findOrCreateBank(
-    institution,
+  // Enable Banking creates a separate session for each account.
+  return linkBankAccount(
+    'enableBanking',
+    externalAccount,
     externalAccount.account_id,
+    options,
   );
+}
 
-  if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
-    await db.update('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      bank: bank.id,
-      account_sync_source: 'enableBanking',
-    });
-  } else {
-    id = uuidv4();
-    await db.insertWithUUID('accounts', {
-      id,
-      account_id: externalAccount.account_id,
-      name: externalAccount.name,
-      official_name: externalAccount.name,
-      bank: bank.id,
-      offbudget: offBudget ? 1 : 0,
-      account_sync_source: 'enableBanking',
-    });
-    await db.insertPayee({
-      name: '',
-      transfer_acct: id,
-    });
-  }
-
-  if (id == null) {
-    throw new Error('id was not assigned in linkEnableBankingAccount');
-  }
-
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    externalAccount.account_id,
-    bank.bank_id,
+async function linkBankAccount(
+  source: AccountSyncSource,
+  account:
+    | SyncServerGoCardlessAccount
+    | SyncServerSimpleFinAccount
+    | SyncServerPluggyAiAccount
+    | SyncServerAkahuAccount
+    | SyncServerEnableBankingAccount,
+  bankId: string | undefined,
+  {
+    upgradingId,
+    offBudget,
     startingDate,
     startingBalance,
-  );
+  }: LinkAccountBaseParams,
+) {
+  const bank = await link.findOrCreateBank(account.institution, bankId);
+  const id = upgradingId || uuidv4();
+  const fields = {
+    id,
+    account_id: account.account_id,
+    bank: bank.id,
+    account_sync_source: source,
+  };
+  if (upgradingId) {
+    if (!(await db.select('accounts', id))) {
+      throw new Error(`Account with ID ${id} not found.`);
+    }
+    await db.update('accounts', {
+      ...fields,
+      // Clear the old status so SimpleFIN offers the link again if sync fails.
+      ...(source === 'simpleFin' && { bank_sync_status: null }),
+    });
+  } else {
+    await db.insertWithUUID('accounts', {
+      ...fields,
+      name: account.name,
+      offbudget: offBudget ? 1 : 0,
+      official_name:
+        'official_name' in account ? account.official_name : account.name,
+      ...('mask' in account && { mask: account.mask }),
+    });
+    await db.insertPayee({ name: '', transfer_acct: id });
+  }
 
-  await handleSyncResponse(syncRes, id);
-
+  const fileId =
+    source === 'simpleFin' || source === 'pluggyai'
+      ? getPrefs()?.cloudFileId
+      : undefined;
+  let result;
+  try {
+    result = await bankSync.syncAccount(
+      undefined,
+      undefined,
+      id,
+      account.account_id,
+      bank.bank_id,
+      startingDate,
+      startingBalance,
+      fileId,
+    );
+  } catch (error) {
+    if (source === 'simpleFin') {
+      await persistBankSyncError(
+        id,
+        error instanceof Error || isBankSyncError(error)
+          ? error
+          : new Error(String(error)),
+      );
+    }
+    throw error;
+  }
+  await handleSyncResponse(result, id);
   connection.send('sync-event', {
     type: 'success',
     tables: ['transactions', 'accounts'],
   });
-
   return 'ok';
 }
 
