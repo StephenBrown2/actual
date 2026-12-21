@@ -38,7 +38,7 @@ function decimal(digits: string, scale: number) {
     : whole + '0'.repeat(Math.max(0, -scale));
 }
 
-function ratio(rate: string, nativeDp = 0, baseDp = 0) {
+export function rateRatio(rate: string, nativeDp = 0, baseDp = 0) {
   const [whole, fraction = ''] = parseRate(rate).split('.');
   const native = BigInt(whole + fraction) * pow10(nativeDp);
   return { native, base: pow10(fraction.length + baseDp) };
@@ -72,7 +72,7 @@ export function toBase(
   baseDp: number,
   rate: string,
 ) {
-  const { native, base } = ratio(rate, nativeDp, baseDp);
+  const { native, base } = rateRatio(rate, nativeDp, baseDp);
   return convert(amount, base, native);
 }
 
@@ -82,11 +82,11 @@ export function toNative(
   nativeDp: number,
   rate: string,
 ) {
-  const { native, base } = ratio(rate, nativeDp, baseDp);
+  const { native, base } = rateRatio(rate, nativeDp, baseDp);
   return convert(amount, native, base);
 }
 
 export function invertRate(rate: string, digits = 15) {
-  const { native, base } = ratio(rate);
+  const { native, base } = rateRatio(rate);
   return divide(base, native, digits);
 }

@@ -10,6 +10,7 @@ export type PluggyAiAccount = {
 };
 
 export type SyncServerPluggyAiAccount = {
+  currency?: string | null;
   balance: number;
   account_id: string;
   institution?: string;

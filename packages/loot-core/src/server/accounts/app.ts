@@ -18,11 +18,18 @@ import { del, get, post } from '#server/post';
 import { getPrefs } from '#server/prefs';
 import { getServer } from '#server/server-config';
 import { batchMessages } from '#server/sync';
+import { settleNativeAmounts } from '#server/transactions/native';
+import type { NewTransaction } from '#server/transactions/native';
 import { undoable, withUndo } from '#server/undo';
+import {
+  isMulticurrencyAvailable,
+  resolveAccountCurrencyInput,
+} from '#server/util/currency';
+import { getCurrency } from '#shared/currencies';
 import { isNonProductionEnvironment } from '#shared/environment';
 import { dayFromDate } from '#shared/months';
 import * as monthUtils from '#shared/months';
-import { amountToInteger } from '#shared/util';
+import { amountToInteger, readAmountPrecision } from '#shared/util';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
 import type {
   AccountEntity,
@@ -117,6 +124,11 @@ async function getAccounts(): Promise<AccountEntity[]> {
       ({
         id: dbAccount.id,
         name: dbAccount.name,
+        currency: dbAccount.currency ?? null,
+        currency_precision:
+          dbAccount.currency_precision == null
+            ? null
+            : readAmountPrecision(String(dbAccount.currency_precision)),
         offbudget: dbAccount.offbudget,
         closed: dbAccount.closed,
         sort_order: dbAccount.sort_order,
@@ -147,7 +159,7 @@ async function getAccountBalance({
   cutoff: string | Date;
 }) {
   const result = await db.first<{ balance: number }>(
-    'SELECT sum(amount) as balance FROM transactions WHERE acct = ? AND isParent = 0 AND tombstone = 0 AND date <= ?',
+    'SELECT sum(coalesce(native_amount, amount)) as balance FROM transactions WHERE acct = ? AND isParent = 0 AND tombstone = 0 AND date <= ?',
     [id, db.toDateRepr(dayFromDate(cutoff))],
   );
   return result?.balance ? result.balance : 0;
@@ -155,7 +167,7 @@ async function getAccountBalance({
 
 async function getAccountProperties({ id }: { id: AccountEntity['id'] }) {
   const balanceResult = await db.first<{ balance: number }>(
-    'SELECT sum(amount) as balance FROM transactions WHERE acct = ? AND isParent = 0 AND tombstone = 0',
+    'SELECT sum(coalesce(native_amount, amount)) as balance FROM transactions WHERE acct = ? AND isParent = 0 AND tombstone = 0',
     [id],
   );
   const countResult = await db.first<{ count: number }>(
@@ -166,6 +178,29 @@ async function getAccountProperties({ id }: { id: AccountEntity['id'] }) {
   return {
     balance: balanceResult?.balance || 0,
     numTransactions: countResult?.count || 0,
+  };
+}
+
+/** A currency Actual does not support counts as unknown. */
+async function getLinkedCurrency(
+  code: string | null | undefined,
+  upgradingId?: string,
+) {
+  const known =
+    isMulticurrencyAvailable() && !!code && !!getCurrency(code).code;
+  const foreign = known ? resolveAccountCurrencyInput(code) : null;
+  if (upgradingId) {
+    const account = await db.getAccount(upgradingId);
+    if (!account) {
+      throw new Error(`Account with ID ${upgradingId} not found.`);
+    }
+    if (known && (account.currency ?? null) !== (foreign?.currency ?? null)) {
+      throw new Error('bank-account-currency-mismatch');
+    }
+  }
+  return {
+    currency: foreign?.currency ?? null,
+    currency_precision: foreign?.precision ?? null,
   };
 }
 
@@ -181,19 +216,11 @@ async function linkGoCardlessAccount({
   account: SyncServerGoCardlessAccount;
 }) {
   let id;
+  const currency = await getLinkedCurrency(account.currency, upgradingId);
   const bank = await link.findOrCreateBank(account.institution, requisitionId);
 
   if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
+    id = upgradingId;
     await db.update('accounts', {
       id,
       account_id: account.account_id,
@@ -209,6 +236,7 @@ async function linkGoCardlessAccount({
       name: account.name,
       official_name: account.official_name,
       bank: bank.id,
+      ...currency,
       offbudget: offBudget ? 1 : 0,
       account_sync_source: 'goCardless',
     });
@@ -256,22 +284,17 @@ async function linkSimpleFinAccount({
     name: externalAccount.institution ?? null,
   };
 
+  const currency = await getLinkedCurrency(
+    externalAccount.currency,
+    upgradingId,
+  );
   const bank = await link.findOrCreateBank(
     institution,
     externalAccount.orgDomain ?? externalAccount.orgId,
   );
 
   if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
+    id = upgradingId;
     await db.update('accounts', {
       id,
       account_id: externalAccount.account_id,
@@ -289,6 +312,7 @@ async function linkSimpleFinAccount({
       name: externalAccount.name,
       official_name: externalAccount.name,
       bank: bank.id,
+      ...currency,
       offbudget: offBudget ? 1 : 0,
       account_sync_source: 'simpleFin',
     });
@@ -346,22 +370,17 @@ async function linkPluggyAiAccount({
     name: externalAccount.institution ?? null,
   };
 
+  const currency = await getLinkedCurrency(
+    externalAccount.currency,
+    upgradingId,
+  );
   const bank = await link.findOrCreateBank(
     institution,
     externalAccount.orgDomain ?? externalAccount.orgId,
   );
 
   if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
+    id = upgradingId;
     await db.update('accounts', {
       id,
       account_id: externalAccount.account_id,
@@ -376,6 +395,7 @@ async function linkPluggyAiAccount({
       name: externalAccount.name,
       official_name: externalAccount.name,
       bank: bank.id,
+      ...currency,
       offbudget: offBudget ? 1 : 0,
       account_sync_source: 'pluggyai',
     });
@@ -421,22 +441,17 @@ async function linkAkahuAccount({
     name: externalAccount.institution ?? null,
   };
 
+  const currency = await getLinkedCurrency(
+    externalAccount.currency,
+    upgradingId,
+  );
   const bank = await link.findOrCreateBank(
     institution,
     externalAccount.orgDomain ?? externalAccount.orgId,
   );
 
   if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
+    id = upgradingId;
     await db.update('accounts', {
       id,
       account_id: externalAccount.account_id,
@@ -451,6 +466,7 @@ async function linkAkahuAccount({
       name: externalAccount.name,
       official_name: externalAccount.name,
       bank: bank.id,
+      ...currency,
       offbudget: offBudget ? 1 : 0,
       account_sync_source: 'akahu',
     });
@@ -502,22 +518,17 @@ async function linkEnableBankingAccount({
   // account-level identifier (account_id) rather than institution-level
   // IDs. This creates one bank entry per Enable Banking account, unlike
   // GoCardless (requisitionId) or SimpleFin/PluggyAi (orgDomain/orgId).
+  const currency = await getLinkedCurrency(
+    externalAccount.currency,
+    upgradingId,
+  );
   const bank = await link.findOrCreateBank(
     institution,
     externalAccount.account_id,
   );
 
   if (upgradingId) {
-    const accRow = await db.first<db.DbAccount>(
-      'SELECT * FROM accounts WHERE id = ?',
-      [upgradingId],
-    );
-
-    if (!accRow) {
-      throw new Error(`Account with ID ${upgradingId} not found.`);
-    }
-
-    id = accRow.id;
+    id = upgradingId;
     await db.update('accounts', {
       id,
       account_id: externalAccount.account_id,
@@ -532,6 +543,7 @@ async function linkEnableBankingAccount({
       name: externalAccount.name,
       official_name: externalAccount.name,
       bank: bank.id,
+      ...currency,
       offbudget: offBudget ? 1 : 0,
       account_sync_source: 'enableBanking',
     });
@@ -568,6 +580,8 @@ async function linkEnableBankingAccount({
 async function createAccount({
   name,
   balance = 0,
+  currency,
+  startingBalanceBase,
   offBudget = false,
   closed = false,
   accountGroupId,
@@ -575,12 +589,31 @@ async function createAccount({
 }: {
   name: string;
   balance?: number | undefined;
+  currency?: string | null;
+  startingBalanceBase?: number | null;
   offBudget?: boolean | undefined;
   closed?: boolean | undefined;
   accountGroupId?: AccountGroupEntity['id'] | null | undefined;
   newAccountGroupName?: AccountGroupEntity['name'] | undefined;
 }) {
-  let id: AccountEntity['id'] | undefined;
+  const foreign = resolveAccountCurrencyInput(currency);
+  const account = {
+    id: uuidv4(),
+    name,
+    currency: foreign?.currency ?? null,
+    currency_precision: foreign?.precision ?? null,
+  };
+  const amount = amountToInteger(balance ?? 0, foreign?.precision);
+  const opening: NewTransaction = {
+    account: account.id,
+    date: monthUtils.currentDay(),
+    ...(foreign
+      ? { native_amount: amount, amount: startingBalanceBase ?? undefined }
+      : { amount }),
+  };
+  if (foreign && amount) {
+    await settleNativeAmounts({ added: [opening], accounts: [account] });
+  }
 
   await batchMessages(async () => {
     const groupName = newAccountGroupName?.trim();
@@ -590,38 +623,30 @@ async function createAccount({
         : accountGroupId;
 
     const accountId: AccountEntity['id'] = await db.insertAccount({
-      name,
+      ...account,
       offbudget: offBudget ? 1 : 0,
       closed: closed ? 1 : 0,
       ...(groupId != null && { account_group_id: groupId }),
     });
-    id = accountId;
-
     await db.insertPayee({
       name: '',
       transfer_acct: accountId,
     });
 
-    if (balance != null && balance !== 0) {
+    if (amount) {
       const payee = await getStartingBalancePayee();
 
       await db.insertTransaction({
-        account: accountId,
-        amount: amountToInteger(balance),
+        ...opening,
         category: offBudget ? null : payee.category,
         payee: payee.id,
-        date: monthUtils.currentDay(),
         cleared: true,
         starting_balance_flag: true,
       });
     }
   });
 
-  if (id == null) {
-    throw new Error('The account was not created');
-  }
-
-  return id;
+  return account.id;
 }
 
 async function closeAccount({
@@ -706,8 +731,6 @@ async function closeAccount({
         throw APIError('transfer account can not be the account being closed');
       }
 
-      await db.update('accounts', { id, closed: 1 });
-
       // If there is a balance we need to transfer it to the specified
       // account (and possibly categorize it)
       if (balance !== 0 && transferAccountId) {
@@ -725,13 +748,16 @@ async function closeAccount({
         await mainApp.handlers['transaction-add']({
           id: uuidv4(),
           payee: transferPayee.id,
-          amount: -balance,
+          ...(account.currency
+            ? { native_amount: -balance }
+            : { amount: -balance }),
           account: id,
           date: monthUtils.currentDay(),
           notes: 'Closing account',
           category: categoryId,
         });
       }
+      await db.update('accounts', { id, closed: 1 });
     }
   });
 }

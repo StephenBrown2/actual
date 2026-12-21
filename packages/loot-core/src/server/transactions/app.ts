@@ -16,6 +16,7 @@ import { exportQueryToCSV, exportToCSV } from './export/export-to-csv';
 import { parseFile } from './import/parse-file';
 import type { ParseFileOptions } from './import/parse-file';
 import { mergeTransactions } from './merge';
+import type { NewTransaction } from './native';
 
 import { batchUpdateTransactions } from '.';
 
@@ -51,7 +52,7 @@ async function handleBatchUpdateTransactions({
   return result;
 }
 
-async function addTransaction(transaction: TransactionEntity) {
+async function addTransaction(transaction: NewTransaction) {
   await handleBatchUpdateTransactions({ added: [transaction] });
   return {};
 }

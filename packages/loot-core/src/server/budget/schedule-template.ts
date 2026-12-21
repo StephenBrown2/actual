@@ -78,8 +78,14 @@ export async function createScheduleList(
         : null;
     const rule = await getRuleForSchedule(sid);
     const conditions = rule.serialize().conditions;
-    const { date: dateConditions, amount: amountCondition } =
-      extractScheduleConds(conditions);
+    const {
+      date: dateConditions,
+      amount: amountCondition,
+      account,
+    } = extractScheduleConds(conditions);
+    if (account && accountsMap.get(account.value)?.currency) {
+      throw new Error('foreign-schedule-unsupported');
+    }
     // The amount condition can be removed from a schedule's rule on the Rules
     // page. The Schedules page shows such a schedule as 0, so budget it as 0
     // too. There is then nothing to adjust, and a fixed adjustment can't tell

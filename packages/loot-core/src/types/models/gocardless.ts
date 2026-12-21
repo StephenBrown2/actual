@@ -75,6 +75,7 @@ export type GoCardlessTransaction = {
 };
 
 export type SyncServerGoCardlessAccount = {
+  currency?: string | null;
   balance: number;
   institution: string | { name: string };
   account_id: string;

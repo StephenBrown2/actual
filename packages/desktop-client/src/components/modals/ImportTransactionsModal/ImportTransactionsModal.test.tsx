@@ -20,6 +20,8 @@ vi.mock('#hooks/useSyncedPrefs', () => ({
   useSyncedPrefs: () => [mockPrefs, vi.fn()],
 }));
 
+vi.mock('#hooks/useAccount', () => ({ useAccount: () => undefined }));
+
 const mockCategories = { data: { list: [] } };
 vi.mock('#hooks/useCategories', () => ({
   useCategories: () => mockCategories,

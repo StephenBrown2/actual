@@ -1254,6 +1254,7 @@ export async function updateCategoryRules(transactions) {
 }
 
 export type TransactionForRules = TransactionEntity & {
+  _baseAmount?: number;
   payee_name?: string;
   _account?: db.DbAccount;
   balance?: number;
@@ -1370,6 +1371,12 @@ export async function prepareTransactionForRules(
   { includeBalance = true }: { includeBalance?: boolean } = {},
 ): Promise<TransactionForRules> {
   const r: TransactionForRules = { ...trans };
+  // Rule conditions and actions use account units. Restore the frozen
+  // base only when no action changed the native amount.
+  if (trans.native_amount != null) {
+    r._baseAmount = trans.amount;
+    r.amount = trans.native_amount;
+  }
   if (trans.payee) {
     const payee = await getPayee(trans.payee);
     if (payee) {
@@ -1489,6 +1496,14 @@ async function refreshAccountGroupIfChanged(
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
 ): Promise<TransactionEntity> {
+  const hadNativeLens = '_baseAmount' in trans;
+  if (hadNativeLens) {
+    const native = trans.amount;
+    if (native === trans.native_amount) trans.amount = trans._baseAmount;
+    else delete trans.amount;
+    trans.native_amount = native;
+    delete trans._baseAmount;
+  }
   if ('payee_name' in trans) {
     await resolvePayeeNameForRules(trans);
     delete trans.payee_name;
@@ -1527,6 +1542,10 @@ export async function finalizeTransactionForRules(
 
   if (trans.subtransactions?.length) {
     trans.subtransactions.forEach(stx => {
+      if (hadNativeLens && stx.native_amount == null && stx.amount != null) {
+        stx.native_amount = stx.amount;
+        delete stx.amount;
+      }
       if ('balance' in stx) {
         delete stx.balance;
       }
