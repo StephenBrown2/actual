@@ -39,6 +39,7 @@ import {
 } from '#shared/months';
 import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
+import { getDateWithSkippedDays } from '#shared/schedules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
 import { escapeLikePattern } from '#shared/unicodeLike';
@@ -735,7 +736,14 @@ export function conditionsToAQL(
             const dates = value.schedule
               .occurrences({ take: recurDateBounds })
               .toArray()
-              .map(d => dayFromDate(d.date));
+              .flatMap(({ date }) =>
+                // Same as Condition.eval: the date a bank holiday moved the
+                // occurrence to matches as well
+                value.schedule.data.holidayRegions?.length
+                  ? [date, getDateWithSkippedDays(date, value.schedule.data)]
+                  : [date],
+              )
+              .map(date => dayFromDate(date));
 
             return {
               $or: dates.map(d => {

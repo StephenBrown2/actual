@@ -1,3 +1,4 @@
+import type { RecurConfig } from '@actual-app/core/types/models';
 import { enUS } from 'date-fns/locale';
 import i18next from 'i18next';
 
@@ -346,5 +347,27 @@ describe('getRecurringDescription', () => {
         enUS,
       ),
     ).toBe('Every 2 weeks on Monday, 2 times (before weekend)');
+  });
+
+  it('mentions bank holidays once a region is chosen', () => {
+    const describeWith = (config: Partial<RecurConfig>) =>
+      getRecurringDescription(
+        {
+          start: '2021-05-17',
+          frequency: 'weekly',
+          weekendSolveMode: 'after',
+          ...config,
+        },
+        'MM/dd/yyyy',
+        enUS,
+      );
+
+    expect(describeWith({ holidayRegions: [] })).toBe('Every week on Monday');
+    expect(describeWith({ holidayRegions: ['US-TX'] })).toBe(
+      'Every week on Monday (after bank holiday)',
+    );
+    expect(describeWith({ holidayRegions: ['US-TX'], skipWeekend: true })).toBe(
+      'Every week on Monday (after weekend or bank holiday)',
+    );
   });
 });

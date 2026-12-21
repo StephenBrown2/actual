@@ -25,18 +25,17 @@ import { sendCatch } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { hasShortMonthFallback } from '@actual-app/core/shared/schedules';
 import type { RecurConfig, RecurPattern } from '@actual-app/core/types/models';
-import type {
-  TransObjectLiteral,
-  WithRequired,
-} from '@actual-app/core/types/util';
+import type { WithRequired } from '@actual-app/core/types/util';
 
 import { Modal } from '#components/common/Modal';
 import { Checkbox } from '#components/forms';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
+import { useLocalPref } from '#hooks/useLocalPref';
 import { getRecurringDescription } from '#util/schedule';
 
 import { DateSelect } from './DateSelect';
+import { HolidayRegionSelect } from './HolidayRegionSelect';
 
 // ex: There is no 6th Friday of the Month
 const MAX_DAY_OF_WEEK_INTERVAL = 5;
@@ -171,7 +170,8 @@ type ReducerAction =
   | { type: 'add-recurrence' }
   | { type: 'remove-recurrence'; recurrence: RecurPattern }
   | { type: 'set-skip-weekend'; skipWeekend: boolean }
-  | { type: 'set-weekend-solve'; value: StateConfig['weekendSolveMode'] };
+  | { type: 'set-weekend-solve'; value: StateConfig['weekendSolveMode'] }
+  | { type: 'set-holiday-regions'; value: StateConfig['holidayRegions'] };
 
 function reducer(state: ReducerState, action: ReducerAction): ReducerState {
   switch (action.type) {
@@ -232,6 +232,14 @@ function reducer(state: ReducerState, action: ReducerAction): ReducerState {
         config: {
           ...state.config,
           weekendSolveMode: action.value,
+        },
+      };
+    case 'set-holiday-regions':
+      return {
+        ...state,
+        config: {
+          ...state.config,
+          holidayRegions: action.value,
         },
       };
     default:
@@ -421,6 +429,10 @@ function RecurringScheduleTooltip({
   const skipWeekend = state.config.hasOwnProperty('skipWeekend')
     ? state.config.skipWeekend
     : false;
+  const holidayRegions = state.config.holidayRegions;
+  const [lastHolidayRegions = [], setLastHolidayRegions] = useLocalPref(
+    'schedules.holidayRegions',
+  );
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   useEffect(() => {
@@ -565,59 +577,67 @@ function RecurringScheduleTooltip({
         config.patterns.length > 0 && (
           <MonthlyPatterns config={config} dispatch={dispatch} />
         )}
-      <SpaceBetween
-        direction="vertical"
-        style={{ marginTop: 5, alignItems: 'flex-start' }}
-      >
+      <View style={{ marginTop: 10, gap: 5, userSelect: 'none' }}>
         <View
           style={{
-            marginTop: 5,
-            flex: 1,
             flexDirection: 'row',
+            flexWrap: 'wrap',
             alignItems: 'center',
-            userSelect: 'none',
+            gap: 5,
           }}
         >
-          <Checkbox
-            id="form_skipwe"
-            checked={skipWeekend}
-            onChange={e => {
-              dispatch({
-                type: 'set-skip-weekend',
-                skipWeekend: e.target.checked,
-              });
-            }}
+          <Text id="move_schedule_label">
+            <Trans>Move schedule</Trans>
+          </Text>
+          <Select
+            id="solve_dropdown"
+            aria-labelledby="move_schedule_label solve_dropdown"
+            options={[
+              ['before', t('before')],
+              ['after', t('after')],
+            ]}
+            value={state.config.weekendSolveMode}
+            onChange={value => dispatch({ type: 'set-weekend-solve', value })}
+            disabled={!skipWeekend && !holidayRegions}
           />
-          <Trans>
-            <label
-              htmlFor="form_skipwe"
-              style={{
-                userSelect: 'none',
-                marginRight: 5,
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Checkbox
+              id="form_skipwe"
+              checked={skipWeekend}
+              onChange={e => {
+                dispatch({
+                  type: 'set-skip-weekend',
+                  skipWeekend: e.target.checked,
+                });
               }}
-            >
-              Move schedule{' '}
-            </label>
-            <Select
-              id="solve_dropdown"
-              options={[
-                ['before', t('before')],
-                ['after', t('after')],
-              ]}
-              value={state.config.weekendSolveMode}
-              onChange={value => dispatch({ type: 'set-weekend-solve', value })}
-              disabled={!skipWeekend}
             />
-            <label
-              htmlFor="solve_dropdown"
-              style={{ userSelect: 'none', marginLeft: 5 }}
-            >
-              {' '}
-              {{ beforeOrAfter: '' } as TransObjectLiteral} weekend
+            <label htmlFor="form_skipwe">
+              <Trans>weekends</Trans>
             </label>
-          </Trans>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Checkbox
+              id="form_skipholidays"
+              checked={!!holidayRegions}
+              onChange={e => {
+                dispatch({
+                  type: 'set-holiday-regions',
+                  value: e.target.checked ? lastHolidayRegions : undefined,
+                });
+              }}
+            />
+            <label htmlFor="form_skipholidays">
+              <Trans>bank holidays</Trans>
+            </label>
+          </View>
         </View>
-      </SpaceBetween>
+        {holidayRegions && (
+          <HolidayRegionSelect
+            value={holidayRegions}
+            onChange={value => dispatch({ type: 'set-holiday-regions', value })}
+          />
+        )}
+      </View>
       <SchedulePreview previewDates={previewDates} />
       <div
         style={{ display: 'flex', marginTop: 15, justifyContent: 'flex-end' }}
@@ -627,7 +647,12 @@ function RecurringScheduleTooltip({
         </Button>
         <Button
           variant="primary"
-          onPress={() => onSave(unparseConfig(config))}
+          onPress={() => {
+            if (holidayRegions?.length) {
+              setLastHolidayRegions(holidayRegions);
+            }
+            onSave(unparseConfig(config));
+          }}
           style={{ marginLeft: 10 }}
         >
           <Trans>Apply</Trans>

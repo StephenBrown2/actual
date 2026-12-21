@@ -10,7 +10,7 @@ import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import {
   extractScheduleConds,
-  getDateWithSkippedWeekend,
+  getDateWithSkippedDays,
   getNextDate,
   getOccurrencesBetween,
 } from '#shared/schedules';
@@ -208,14 +208,12 @@ export async function createScheduleList(
         monthUtils._parse(current_month),
         true,
       );
-      let nextDate = dateConditions.value.skipWeekend
-        ? monthUtils.dayFromDate(
-            getDateWithSkippedWeekend(
-              monthUtils._parse(nextBaseDate),
-              dateConditions.value.weekendSolveMode,
-            ),
-          )
-        : nextBaseDate;
+      let nextDate = monthUtils.dayFromDate(
+        getDateWithSkippedDays(
+          monthUtils._parse(nextBaseDate),
+          dateConditions.value,
+        ),
+      );
       while (nextDate < nextMonth) {
         monthlyTarget += -target;
         const currentDate = nextBaseDate;
@@ -225,14 +223,12 @@ export async function createScheduleList(
           monthUtils._parse(oneDayLater),
           true,
         );
-        nextDate = dateConditions.value.skipWeekend
-          ? monthUtils.dayFromDate(
-              getDateWithSkippedWeekend(
-                monthUtils._parse(nextBaseDate),
-                dateConditions.value.weekendSolveMode,
-              ),
-            )
-          : nextBaseDate;
+        nextDate = monthUtils.dayFromDate(
+          getDateWithSkippedDays(
+            monthUtils._parse(nextBaseDate),
+            dateConditions.value,
+          ),
+        );
         const diffDays = monthUtils.differenceInCalendarDays(
           nextBaseDate,
           currentDate,

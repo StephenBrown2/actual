@@ -10,6 +10,7 @@ import type {
 import * as monthUtils from './months';
 import {
   computeSchedulePreviewTransactions,
+  getDateWithSkippedDays,
   getHasTransactionsQuery,
   getNextDate,
   getNextDateAfter,
@@ -729,6 +730,81 @@ describe('schedules', () => {
       expect(getNextDateAfter(dateCond, '2020-12-05')).toBe('2020-12-12');
       expect(getNextDateAfter(dateCond, '2020-12-12')).toBeNull();
     });
+  });
+
+  describe('bank holidays', () => {
+    function recurring(value: Partial<RecurConfig>) {
+      return {
+        op: 'isapprox',
+        value: {
+          start: '2026-01-24',
+          frequency: 'monthly',
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'after',
+          ...value,
+        } satisfies RecurConfig,
+      };
+    }
+
+    /* Dec 2026: 24 to 26 are holidays in Texas, only 25 in the whole US
+      | Su | Mo | Tu | We | Th | Fr | Sa |
+      | 20 | 21 | 22 | 23 | 24 | 25 | 26 |
+      | 27 | 28 | 29 | 30 | 31 |
+      */
+    it.each([
+      [['US'], 'after', '2026-12-24'],
+      [['US-TX'], 'after', '2026-12-28'],
+      [['US-TX'], 'before', '2026-12-23'],
+    ] as const)('moves off the holidays of %s, %s', (regions, mode, date) => {
+      const dateCond = recurring({
+        holidayRegions: [...regions],
+        weekendSolveMode: mode,
+      });
+      expect(getNextDate(dateCond, new Date(2026, 11, 20))).toBe(date);
+      expect(getNextDateAfter(dateCond, '2026-12-01')).toBe(date);
+    });
+
+    it('keeps weekends when only holidays are skipped', () => {
+      const dateCond = recurring({
+        holidayRegions: ['US-TX'],
+        skipWeekend: false,
+      });
+      expect(getNextDateAfter(dateCond, '2026-12-01')).toBe('2026-12-27');
+    });
+
+    // Russia closes for up to ten days in January
+    it.each(['before', 'after'] as const)(
+      'finds every date moved %s a long run of holidays',
+      weekendSolveMode => {
+        const config = {
+          skipWeekend: true,
+          weekendSolveMode,
+          holidayRegions: ['RU', 'US-TX'],
+        };
+        const dateCond = recurring({
+          ...config,
+          start: '2026-12-01',
+          frequency: 'daily',
+        });
+        const allDates = Array.from({ length: 90 }, (_, i) =>
+          monthUtils.dayFromDate(
+            getDateWithSkippedDays(new Date(2026, 11, 1 + i), config),
+          ),
+        );
+
+        for (let i = 0; i < 40; i++) {
+          const start = monthUtils.addDays('2026-12-15', i);
+          const end = monthUtils.addDays(start, 3);
+          expect(getOccurrencesBetween(dateCond, start, end)).toEqual(
+            allDates.filter(date => date >= start && date < end),
+          );
+          expect(getNextDateAfter(dateCond, start)).toBe(
+            allDates.find(date => date > start),
+          );
+        }
+      },
+    );
   });
 
   describe('monthly day-of-month clamping', () => {

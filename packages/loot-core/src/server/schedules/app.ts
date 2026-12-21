@@ -28,7 +28,7 @@ import { q } from '#shared/query';
 import {
   DEFAULT_UPCOMING_SCHEDULE_DAYS,
   extractScheduleConds,
-  getDateWithSkippedWeekend,
+  getDateWithSkippedDays,
   getHasTransactionsQuery,
   getNextDate,
   getNextDateAfter,
@@ -213,8 +213,8 @@ async function fixRuleForSchedule(id) {
 }
 
 // `getNextDate` only looks at occurrences from `today` on, before moving them
-// off the weekend, so it misses an earlier occurrence moved `after` the
-// weekend onto `today` or later. `getNextDateAfter` sees that one, and it is
+// off skipped days, so it misses an earlier occurrence moved `after` a weekend
+// or bank holiday onto `today` or later. `getNextDateAfter` sees that one, and it is
 // only used when it comes first, so every other case keeps its next date.
 function getNextDateFrom(dateCond, today: Date) {
   const nextDate = getNextDate(dateCond, today);
@@ -526,12 +526,7 @@ async function getUpcomingDates({ config, count }) {
     return schedule
       .occurrences({ start: d.startOfDay(new Date()), take: count })
       .toArray()
-      .map(date =>
-        config.skipWeekend
-          ? getDateWithSkippedWeekend(date.date, config.weekendSolveMode)
-          : date.date,
-      )
-      .map(date => dayFromDate(date));
+      .map(date => dayFromDate(getDateWithSkippedDays(date.date, config)));
   } catch (err) {
     captureBreadcrumb(config);
     throw err;

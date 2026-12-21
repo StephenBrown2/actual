@@ -17,6 +17,7 @@ import {
   isValidOp,
   sortNumbers,
 } from '#shared/rules';
+import { getScheduleOccurrencesBetween } from '#shared/schedules';
 import { extractTagsForFilter } from '#shared/tags';
 
 import {
@@ -291,6 +292,19 @@ export class Condition {
 
           if (this.value.type === 'recur') {
             const { schedule } = this.value;
+            // A bank holiday can move an occurrence further than the days
+            // isapprox allows, so the date it moved to matches as well
+            if (schedule.data.holidayRegions?.length) {
+              const days = this.op === 'isapprox' ? 2 : 0;
+              const moved = getScheduleOccurrencesBetween(
+                schedule,
+                subDays(fieldValue, days),
+                addDays(fieldValue, days + 1),
+              );
+              if (moved.length > 0) {
+                return true;
+              }
+            }
             if (this.op === 'isapprox') {
               const fieldDate = parseDate(fieldValue);
               return schedule.occursBetween(

@@ -244,6 +244,26 @@ describe('Condition', () => {
     expect(cond.eval({ date: '2019-05-17' })).toBe(true);
   });
 
+  test('recurring date conditions match the date moved off a bank holiday', () => {
+    const monthlyOnThe24th = {
+      start: '2026-01-24',
+      frequency: 'monthly',
+      skipWeekend: true,
+      weekendSolveMode: 'after',
+    };
+    const matches = (op: string, value: object, date: string) =>
+      new Condition(op, 'date', value, null).eval({ date });
+
+    // Dec 24 to 26 are holidays in Texas and the 27th is a Sunday
+    const inTexas = { ...monthlyOnThe24th, holidayRegions: ['US-TX'] };
+    expect(matches('isapprox', monthlyOnThe24th, '2026-12-28')).toBe(false);
+    expect(matches('isapprox', inTexas, '2026-12-28')).toBe(true);
+    expect(matches('isapprox', inTexas, '2026-12-30')).toBe(true);
+    expect(matches('isapprox', inTexas, '2026-12-31')).toBe(false);
+    expect(matches('is', inTexas, '2026-12-28')).toBe(true);
+    expect(matches('is', inTexas, '2026-12-29')).toBe(false);
+  });
+
   test('date conditions work with comparison operators', () => {
     let cond = new Condition('gt', 'date', '2020-08-10', null);
     expect(cond.eval({ date: '2020-08-11' })).toBe(true);
