@@ -765,6 +765,21 @@ describe('schedules', () => {
       expect(getNextDateAfter(dateCond, '2026-12-01')).toBe(date);
     });
 
+    // Both dates are weekdays
+    it.each([
+      ['2027-01-20', 'BR-RJ', '2027-01-20'],
+      ['2027-01-20', 'BR-RJ-RJ', '2027-01-21'],
+      ['2027-09-27', 'NZ-CAN', '2027-09-27'],
+      ['2027-09-27', 'NZ-CAN-TIMARU', '2027-09-28'],
+      ['2027-11-12', 'NZ-CAN', '2027-11-15'],
+      ['2027-11-12', 'NZ-CAN-TIMARU', '2027-11-12'],
+    ])('moves %s in %s to %s', (start, region, date) => {
+      const dateCond = recurring({ start, holidayRegions: [region] });
+      expect(getNextDateAfter(dateCond, monthUtils.subDays(start, 1))).toBe(
+        date,
+      );
+    });
+
     it('keeps weekends when only holidays are skipped', () => {
       const dateCond = recurring({
         holidayRegions: ['US-TX'],

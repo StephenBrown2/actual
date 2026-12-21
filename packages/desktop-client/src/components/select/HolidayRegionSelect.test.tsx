@@ -29,4 +29,18 @@ describe('HolidayRegionSelect', () => {
       expect(onChange).toHaveBeenCalledWith(['GB', 'US-TX']),
     );
   });
+
+  it('narrows a state down to the city of the same name', async () => {
+    const onChange = await choose(['BR-RJ', 'US-TX'], 'rio de janeiro');
+    await vi.waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(['US-TX', 'BR-RJ-RJ']),
+    );
+  });
+
+  it('narrows a country straight down to a region within a state', async () => {
+    const onChange = await choose(['NZ'], 'timaru');
+    await vi.waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(['NZ-CAN-TIMARU']),
+    );
+  });
 });

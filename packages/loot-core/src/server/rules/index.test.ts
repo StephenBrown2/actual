@@ -262,6 +262,13 @@ describe('Condition', () => {
     expect(matches('isapprox', inTexas, '2026-12-31')).toBe(false);
     expect(matches('is', inTexas, '2026-12-28')).toBe(true);
     expect(matches('is', inTexas, '2026-12-29')).toBe(false);
+
+    // Jan 20 is a holiday in the city of Rio de Janeiro, not in its state
+    const onThe20th = { ...monthlyOnThe24th, start: '2026-01-20' };
+    const inState = { ...onThe20th, holidayRegions: ['BR-RJ'] };
+    const inCity = { ...onThe20th, holidayRegions: ['BR-RJ-RJ'] };
+    expect(matches('is', inState, '2027-01-21')).toBe(false);
+    expect(matches('is', inCity, '2027-01-21')).toBe(true);
   });
 
   test('date conditions work with comparison operators', () => {

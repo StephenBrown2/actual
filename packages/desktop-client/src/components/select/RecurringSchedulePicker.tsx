@@ -632,10 +632,15 @@ function RecurringScheduleTooltip({
           </View>
         </View>
         {holidayRegions && (
-          <HolidayRegionSelect
-            value={holidayRegions}
-            onChange={value => dispatch({ type: 'set-holiday-regions', value })}
-          />
+          // Long region names wrap instead of widening the popover
+          <View style={{ width: 0, minWidth: '100%' }}>
+            <HolidayRegionSelect
+              value={holidayRegions}
+              onChange={value =>
+                dispatch({ type: 'set-holiday-regions', value })
+              }
+            />
+          </View>
         )}
       </View>
       <SchedulePreview previewDates={previewDates} />
