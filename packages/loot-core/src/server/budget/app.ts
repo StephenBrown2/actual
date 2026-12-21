@@ -16,6 +16,7 @@ import * as actions from './actions';
 import * as budget from './base';
 import * as cleanupGroupActions from './cleanup-groups';
 import * as cleanupActions from './cleanup-template';
+import { ensureBudgetFxRates } from './fx';
 import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
 import type { TemplateNotification } from './template-notification';
@@ -135,6 +136,7 @@ export type BudgetHandlers = {
   'budget/unmigrate-category-automations': typeof textTemplates.unmigrateCategoryAutomations;
   'budget/render-note-templates': typeof textTemplates.renderTemplatesAsText;
   'budget/create-cleanup-group': typeof cleanupGroupActions.createCleanupGroup;
+  'budget/ensure-fx-rates': typeof ensureFxRates;
 };
 
 export const app = createApp<BudgetHandlers>();
@@ -259,6 +261,11 @@ app.method(
   'budget/create-cleanup-group',
   mutator(undoable(cleanupGroupActions.createCleanupGroup)),
 );
+app.method('budget/ensure-fx-rates', ensureFxRates);
+
+async function ensureFxRates(): Promise<void> {
+  await ensureBudgetFxRates();
+}
 
 // Server must return AQL entities not the raw DB data
 async function getCategories({ hidden }: { hidden?: boolean } = {}) {

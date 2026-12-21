@@ -1,14 +1,20 @@
-import React from 'react';
+import { useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import { Trans } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
 import { Block } from '@actual-app/components/block';
 import { styles } from '@actual-app/components/styles';
+import { Text } from '@actual-app/components/text';
+import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
 
-import { EnvelopeCellValue } from '#components/budget/envelope/EnvelopeBudgetComponents';
+import {
+  EnvelopeCellValue,
+  useEnvelopeSheetValue,
+} from '#components/budget/envelope/EnvelopeBudgetComponents';
 import { CellValueText } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import type { FormatType } from '#hooks/useFormat';
@@ -48,6 +54,17 @@ export function TotalsList({ prevMonthName, style }: TotalsListProps) {
   const format = useFormat();
   const signedFormatter = makeSignedFormatter(format);
   const invertedSignedFormatter = makeSignedFormatter(format, true);
+  const fxChanges = useEnvelopeSheetValue(envelopeBudget.fxChanges) ?? 0;
+  const fxIncomplete = Boolean(
+    useEnvelopeSheetValue(envelopeBudget.fxIncomplete),
+  );
+  const showFxChanges = fxChanges !== 0 || fxIncomplete;
+
+  useEffect(() => {
+    if (fxIncomplete) {
+      void send('budget/ensure-fx-rates');
+    }
+  }, [fxIncomplete]);
   return (
     <View
       style={{
@@ -99,6 +116,21 @@ export function TotalsList({ prevMonthName, style }: TotalsListProps) {
           </EnvelopeCellValue>
         </Tooltip>
 
+        {showFxChanges && (
+          <EnvelopeCellValue
+            binding={envelopeBudget.fxChanges}
+            type="financial"
+          >
+            {props => (
+              <CellValueText
+                {...props}
+                style={{ fontWeight: 600 }}
+                formatter={signedFormatter}
+              />
+            )}
+          </EnvelopeCellValue>
+        )}
+
         <EnvelopeCellValue
           binding={envelopeBudget.lastMonthOverspent}
           type="financial"
@@ -143,6 +175,33 @@ export function TotalsList({ prevMonthName, style }: TotalsListProps) {
         <Block>
           <Trans>Available funds</Trans>
         </Block>
+
+        {showFxChanges && (
+          <Block>
+            {fxIncomplete ? (
+              <Tooltip
+                style={{
+                  ...styles.tooltip,
+                  lineHeight: 1.5,
+                  padding: '6px 10px',
+                }}
+                content={
+                  <Trans>
+                    Some exchange rates are missing. Add or fetch rates in
+                    Settings to update FX changes.
+                  </Trans>
+                }
+                placement="bottom start"
+              >
+                <Text style={{ color: theme.warningText }}>
+                  <Trans>FX changes (incomplete)</Trans>
+                </Text>
+              </Tooltip>
+            ) : (
+              <Trans>FX changes</Trans>
+            )}
+          </Block>
+        )}
 
         <Block>
           <Trans>Overspent in {{ prevMonthName }}</Trans>
