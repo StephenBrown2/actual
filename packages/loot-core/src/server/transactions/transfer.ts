@@ -1,6 +1,16 @@
 // @ts-strict-ignore
-import * as db from '#server/db';
+import { v4 as uuidv4 } from 'uuid';
 
+import * as db from '#server/db';
+import { toNative } from '#shared/fx';
+import {
+  getBudgetPrecision,
+  readAmountPrecision,
+  safeNumber,
+} from '#shared/util';
+
+import { requireRate } from './native';
+import type { NewTransaction } from './native';
 import { runRules } from './transaction-rules';
 
 async function getPayee(acct) {
@@ -44,23 +54,17 @@ async function clearCategory(transaction, transferAcct) {
   return false;
 }
 
-export async function addTransfer(transaction, transferredAccount) {
-  if (transaction.is_parent) {
-    // For split transactions, we should create transfers using child transactions.
-    // This is to ensure that the amounts received by the transferred account
-    // reflects the amounts in the child transactions and not the parent transaction
-    // amount which is the total amount.
-    return null;
-  }
-
-  const { id: fromPayee } = await db.first<Pick<db.DbPayee, 'id'>>(
-    'SELECT id FROM payees WHERE transfer_acct = ?',
-    [transaction.account],
-  );
+async function makeTransfer(
+  transaction,
+  transferredAccount,
+  native_amount?: number,
+) {
+  const { id: fromPayee } = await getPayee(transaction.account);
 
   const transferTransaction = {
     account: transferredAccount,
     amount: -transaction.amount,
+    native_amount,
     payee: fromPayee,
     date: transaction.date,
     transfer_id: transaction.id,
@@ -71,17 +75,30 @@ export async function addTransfer(transaction, transferredAccount) {
   const { notes, cleared, schedule } = await runRules(transferTransaction);
   const matchedSchedule = schedule ?? transaction.schedule;
 
-  const id = await db.insertTransaction({
+  return {
     ...transferTransaction,
     notes,
     cleared,
     schedule: matchedSchedule,
-  });
+  };
+}
+
+export async function addTransfer(transaction, transferredAccount) {
+  if (transaction.is_parent) {
+    // For split transactions, we should create transfers using child transactions.
+    // This is to ensure that the amounts received by the transferred account
+    // reflects the amounts in the child transactions and not the parent transaction
+    // amount which is the total amount.
+    return null;
+  }
+
+  const other = await makeTransfer(transaction, transferredAccount);
+  const id = await db.insertTransaction(other);
 
   await db.updateTransaction({
     id: transaction.id,
     transfer_id: id,
-    ...(matchedSchedule ? { schedule: matchedSchedule } : {}),
+    ...(other.schedule ? { schedule: other.schedule } : {}),
   });
   const categoryCleared = await clearCategory(transaction, transferredAccount);
 
@@ -168,5 +185,128 @@ export async function onUpdate(transaction) {
 
   if (transferredAccount && transaction.transfer_id) {
     return updateTransfer(transaction, transferredAccount);
+  }
+}
+
+// Prepare both legs before the source can be committed. Keep counterpart
+// writes out of the caller's added list (imports return source ids only).
+export async function planTransfers(
+  rows: Map<string, NewTransaction>,
+  patches: Partial<NewTransaction>[],
+  accounts: db.DbAccount[],
+) {
+  const planned = new Set<string>();
+  const writes: (() => Promise<string | void>)[] = [];
+  if (!rows.size) return { planned, writes };
+  const payees = await db.all<db.DbViewPayee>(
+    'SELECT id, transfer_acct FROM v_payees WHERE transfer_acct IS NOT NULL',
+  );
+  const destinations = new Map(payees.map(p => [p.id, p.transfer_acct]));
+  const byAccount = new Map(accounts.map(a => [a.id, a]));
+  const changes = new Map(patches.map(p => [p.id, p]));
+  for (const [id, row] of rows) {
+    const target = destinations.get(row.payee);
+    if (!target || row.is_parent || planned.has(id)) continue;
+    const from = byAccount.get(row.account);
+    const to = byAccount.get(target);
+    const existing =
+      row.transfer_id &&
+      (rows.get(row.transfer_id) ?? (await db.getTransaction(row.transfer_id)));
+    if (!from?.currency && !to?.currency && existing?.native_amount == null) {
+      continue;
+    }
+    if (
+      existing &&
+      byAccount.get(existing.account)?.currency !== to?.currency
+    ) {
+      throw new Error('foreign-move-unsupported');
+    }
+    const amount = -safeNumber(row.amount ?? 0);
+    let native: number | undefined;
+    if (to.currency) {
+      const explicit = row.transfer_native_amount;
+      native =
+        from.currency === to.currency
+          ? -row.native_amount
+          : (explicit ??
+            existing?.native_amount ??
+            toNative(
+              amount,
+              getBudgetPrecision(),
+              readAmountPrecision(String(to.currency_precision)),
+              requireRate(to.currency, row.date),
+            ));
+      safeNumber(native);
+    }
+
+    const source = changes.get(id);
+    if (from.offbudget === to.offbudget) source.category = null;
+    planned.add(id);
+    if (existing) {
+      const other = {
+        id: existing.id,
+        account: target,
+        payee: (await getPayee(row.account)).id,
+        notes: row.notes,
+        schedule: row.schedule,
+        amount,
+        ...(to.currency && { native_amount: native }),
+        ...(from.offbudget === to.offbudget && { category: null }),
+      };
+      planned.add(existing.id);
+      const patch = changes.get(existing.id);
+      if (
+        existing.is_child &&
+        (existing.amount !== amount ||
+          (to.currency && existing.native_amount !== native))
+      ) {
+        throw new Error('split-amount-mismatch');
+      }
+      if (patch) Object.assign(patch, other);
+      else writes.push(() => db.updateTransaction(other));
+    } else {
+      const other = await makeTransfer(row, target, native);
+      const otherId = uuidv4();
+      source.transfer_id = otherId;
+      if (other.schedule) source.schedule = other.schedule;
+      writes.push(() => db.insertTransaction({ ...other, id: otherId }));
+    }
+  }
+  return { planned, writes };
+}
+
+export async function validateLinkedTransfers(
+  rows: Map<string, NewTransaction>,
+  accounts: db.DbAccount[],
+) {
+  if (!rows.size) return;
+  const byAccount = new Map(accounts.map(a => [a.id, a]));
+  for (const [, row] of rows) {
+    if (!row.transfer_id) continue;
+    const other =
+      rows.get(row.transfer_id) ?? (await db.getTransaction(row.transfer_id));
+    if (!other) continue;
+    const from = byAccount.get(row.account);
+    const to = byAccount.get(other.account);
+    if (
+      !from?.currency &&
+      !to?.currency &&
+      row.native_amount == null &&
+      other.native_amount == null
+    ) {
+      continue;
+    }
+    if (safeNumber(row.amount ?? 0) + safeNumber(other.amount ?? 0) !== 0) {
+      throw new Error('transfer-amount-mismatch');
+    }
+    if (
+      from?.currency &&
+      from.currency === to?.currency &&
+      safeNumber(row.native_amount ?? 0) +
+        safeNumber(other.native_amount ?? 0) !==
+        0
+    ) {
+      throw new Error('transfer-native-mismatch');
+    }
   }
 }

@@ -3,6 +3,7 @@ import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
+import { resolveAccountCurrencyInput } from '#server/util/currency';
 import {
   getBankSyncError,
   getDownloadError,
@@ -976,9 +977,14 @@ handlers['api/account-create'] = withMutation(async function ({
     name: account.name,
     offBudget: account.offbudget,
     closed: account.closed,
-    // Current the API expects an amount but it really should expect
-    // an integer
-    balance: initialBalance != null ? integerToAmount(initialBalance) : null,
+    currency: account.currency,
+    balance:
+      initialBalance != null
+        ? integerToAmount(
+            initialBalance,
+            resolveAccountCurrencyInput(account.currency)?.precision,
+          )
+        : null,
   });
 });
 

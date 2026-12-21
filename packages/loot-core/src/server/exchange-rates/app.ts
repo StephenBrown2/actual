@@ -223,7 +223,7 @@ async function fetchBatch(
   return { fetched: matched, failed };
 }
 
-async function ensureRates({
+export async function ensureRates({
   pairs,
   force = false,
 }: {

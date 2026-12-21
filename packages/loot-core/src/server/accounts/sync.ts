@@ -8,11 +8,14 @@ import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { TRANSACTION_SORT_INCREMENT } from '#server/db/sort';
 import { TransactionError } from '#server/errors';
+import { ensureRates } from '#server/exchange-rates/app';
 import { runMutator } from '#server/mutators';
 import { post } from '#server/post';
 import { getServer } from '#server/server-config';
 import { batchMessages } from '#server/sync';
 import { batchUpdateTransactions } from '#server/transactions';
+import { settleNativeAmounts } from '#server/transactions/native';
+import type { NewTransaction } from '#server/transactions/native';
 import { runRules } from '#server/transactions/transaction-rules';
 import {
   defaultMappings,
@@ -28,6 +31,7 @@ import {
   amountToInteger,
   hasFieldsChanged,
   integerToAmount,
+  readAmountPrecision,
 } from '#shared/util';
 import type {
   AccountEntity,
@@ -451,6 +455,15 @@ function normalizePayeeName(
   }
 }
 
+function normalizeNativeAmounts(added: TransactionEntity[]) {
+  for (const row of added) {
+    if (row.native_amount == null) {
+      row.native_amount = row.amount;
+      delete row.amount;
+    }
+  }
+}
+
 async function normalizeTransactions(
   transactions,
   acctId,
@@ -525,7 +538,11 @@ async function normalizeTransactions(
   return { normalized, payeesToCreate };
 }
 
-async function normalizeBankSyncTransactions(transactions, acctId) {
+async function normalizeBankSyncTransactions(
+  transactions,
+  acctId,
+  precision?: number,
+) {
   const payeesToCreate = new Map();
 
   const [customMappingsRaw, importPending, importNotes] = await Promise.all([
@@ -592,7 +609,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     normalized.push({
       payee_name: payeeName,
       trans: {
-        amount: amountToInteger(trans.amount),
+        amount: amountToInteger(trans.amount, precision),
         payee: trans.payee,
         account: trans.account,
         date,
@@ -612,14 +629,12 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
 async function createNewPayees(payeesToCreate, addsAndUpdates) {
   const usedPayeeIds = new Set(addsAndUpdates.map(t => t.payee));
 
-  await batchMessages(async () => {
-    for (const payee of payeesToCreate.values()) {
-      // Only create the payee if it ended up being used
-      if (usedPayeeIds.has(payee.id)) {
-        await db.insertPayee(payee);
-      }
+  for (const payee of payeesToCreate.values()) {
+    // Only create the payee if it ended up being used
+    if (usedPayeeIds.has(payee.id)) {
+      await db.insertPayee(payee);
     }
-  });
+  }
 }
 
 export type MatchTransactionsOptions = {
@@ -722,6 +737,7 @@ export async function reconcileTransactions(
   const parentsOfClearedChildren = new Set<string>();
 
   const {
+    account,
     payeesToCreate,
     transactionsStep1,
     transactionsStep2,
@@ -789,7 +805,10 @@ export async function reconcileTransactions(
           existingPayeeMap.set(existing.payee, payee?.name);
         }
         existing.payee_name = existingPayeeMap.get(existing.payee);
-        existing.amount = integerToAmount(existing.amount);
+        existing.amount = integerToAmount(
+          existing.native_amount ?? existing.amount,
+          account?.currency_precision ?? undefined,
+        );
         updatedPreview.push({ transaction: trans, existing });
       } else {
         updatedPreview.push({ transaction: trans, ignored: true });
@@ -865,8 +884,10 @@ export async function reconcileTransactions(
   });
 
   if (!isPreview) {
-    await createNewPayees(payeesToCreate, [...added, ...updated]);
-    await batchUpdateTransactions({ added, updated });
+    if (account?.currency) normalizeNativeAmounts(added);
+    await batchUpdateTransactions({ added, updated }, () =>
+      createNewPayees(payeesToCreate, [...added, ...updated]),
+    );
   }
 
   logger.log('Debug data for the operations:', {
@@ -937,16 +958,22 @@ export async function matchTransactions(
   const hasMatched = new Set();
   const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
 
+  const accounts: db.DbAccount[] = await db.getAccounts();
+  const accountsMap = new Map(accounts.map(account => [account.id, account]));
   const { normalized, payeesToCreate } = isBankSyncAccount
-    ? await normalizeBankSyncTransactions(transactions, acctId)
+    ? await normalizeBankSyncTransactions(
+        transactions,
+        acctId,
+        accountPrecision(accountsMap.get(acctId)),
+      )
     : await normalizeTransactions(transactions, acctId, {
         payeeNameNormalization,
       });
 
   // The first pass runs the rules, and preps data for fuzzy matching
-  const accounts: db.DbAccount[] = await db.getAccounts();
-  const accountsMap = new Map(accounts.map(account => [account.id, account]));
-
+  const amountField = accountsMap.get(acctId)?.currency
+    ? 'native_amount'
+    : 'amount';
   const transactionsStep1 = [];
   for (const {
     payee_name,
@@ -971,6 +998,7 @@ export async function matchTransactions(
           | 'notes'
           | 'reconciled'
           | 'cleared'
+          | 'native_amount'
           | 'amount'
         >[]
       | null = null;
@@ -1021,21 +1049,22 @@ export async function matchTransactions(
             | 'notes'
             | 'reconciled'
             | 'cleared'
+            | 'native_amount'
             | 'amount'
           >
         >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
+          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount, native_amount
           FROM v_transactions
           WHERE
             -- If both ids are set, and we didn't match earlier then skip dedup
             (imported_id IS NULL OR ? IS NULL)
-            AND date >= ? AND date <= ? AND amount = ?
+            AND date >= ? AND date <= ? AND ${amountField} = ?
             AND account = ?`,
           [
             trans.imported_id || null,
             sevenDaysBefore,
             sevenDaysAfter,
-            trans.amount || 0,
+            trans.native_amount ?? trans.amount ?? 0,
             acctId,
           ],
         );
@@ -1054,13 +1083,19 @@ export async function matchTransactions(
             | 'notes'
             | 'reconciled'
             | 'cleared'
+            | 'native_amount'
             | 'amount'
           >
         >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
+          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount, native_amount
           FROM v_transactions
-          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
-          [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
+          WHERE date >= ? AND date <= ? AND ${amountField} = ? AND account = ?`,
+          [
+            sevenDaysBefore,
+            sevenDaysAfter,
+            trans.native_amount ?? trans.amount ?? 0,
+            acctId,
+          ],
         );
       }
 
@@ -1124,6 +1159,7 @@ export async function matchTransactions(
   });
 
   return {
+    account: accountsMap.get(acctId),
     payeesToCreate,
     transactionsStep1,
     transactionsStep2,
@@ -1172,7 +1208,8 @@ export async function addTransactions(
     }
   }
 
-  await createNewPayees(payeesToCreate, added);
+  if (accountsMap.get(acctId)?.currency) normalizeNativeAmounts(added);
+  const createPayees = () => createNewPayees(payeesToCreate, added);
 
   // Assign decreasing sort_order values to preserve import file order.
   // Transactions are displayed in sort_order DESC order, so first transaction
@@ -1184,20 +1221,43 @@ export async function addTransactions(
 
   let newTransactions;
   if (runTransfers || learnCategories) {
-    const res = await batchUpdateTransactions({
-      added,
-      learnCategories,
-      runTransfers,
-    });
+    const res = await batchUpdateTransactions(
+      {
+        added,
+        learnCategories,
+        runTransfers,
+      },
+      createPayees,
+    );
     newTransactions = res.added.map(t => t.id);
   } else {
+    await settleNativeAmounts({ added, accounts });
+    for (const trans of added) delete trans.transfer_native_amount;
     await batchMessages(async () => {
+      await createPayees();
       newTransactions = await Promise.all(
         added.map(async trans => db.insertTransaction(trans)),
       );
     });
   }
   return newTransactions;
+}
+
+/** Fetches rates before the write, which fails as a whole if one is missing. */
+async function ensureForeignRates(
+  account: db.DbAccount,
+  rows: Array<{ date: string }>,
+) {
+  await ensureRates({
+    pairs: rows.map(({ date }) => ({ quoteCurrency: account.currency!, date })),
+  });
+}
+
+/** A foreign account's precision; undefined means the budget's. */
+function accountPrecision(account?: db.DbAccount) {
+  return account?.currency
+    ? readAmountPrecision(String(account.currency_precision))
+    : undefined;
 }
 
 async function processBankSyncDownload(
@@ -1208,6 +1268,7 @@ async function processBankSyncDownload(
   customStartingBalance?: number,
   customStartingDate?: string,
 ) {
+  const precision = accountPrecision(acctRow);
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
@@ -1234,10 +1295,10 @@ async function processBankSyncDownload(
   } = download;
   const currentBalance =
     startingBalanceAmount != null
-      ? amountToInteger(Number(startingBalanceAmount))
+      ? amountToInteger(Number(startingBalanceAmount), precision)
       : startingBalance == null
         ? null
-        : amountToInteger(integerToAmount(startingBalance, 2));
+        : amountToInteger(integerToAmount(startingBalance, 2), precision);
 
   if (initialSync) {
     const { transactions } = download;
@@ -1259,7 +1320,8 @@ async function processBankSyncDownload(
         (total, trans) =>
           bookedOnly && !trans.booked
             ? total
-            : total - amountToInteger(trans.transactionAmount.amount),
+            : total -
+              amountToInteger(trans.transactionAmount.amount, precision),
         currentBalance,
       );
     }
@@ -1277,19 +1339,28 @@ async function processBankSyncDownload(
     }
 
     const payee = await getStartingBalancePayee();
+    const opening: NewTransaction = {
+      account: id,
+      date: startingBalanceDate,
+      [acctRow.currency ? 'native_amount' : 'amount']: balanceToUse,
+    };
+    if (acctRow.currency) {
+      await ensureForeignRates(acctRow, [opening, ...transactions]);
+    }
 
     return runMutator(async () => {
+      if (acctRow.currency && balanceToUse !== null) {
+        await settleNativeAmounts({ added: [opening], accounts: [acctRow] });
+      }
       // Enable Banking reports no balance when the bank refuses the request;
       // there is then nothing to derive an opening balance from.
       const initialId =
         balanceToUse === null
           ? null
           : await db.insertTransaction({
-              account: id,
-              amount: balanceToUse,
+              ...opening,
               category: acctRow.offbudget === 0 ? payee.category : null,
               payee: payee.id,
-              date: startingBalanceDate,
               cleared: true,
               starting_balance_flag: true,
             });
@@ -1310,6 +1381,7 @@ async function processBankSyncDownload(
     ...trans,
     account: id,
   }));
+  if (acctRow.currency) await ensureForeignRates(acctRow, transactions);
 
   return runMutator(async () => {
     const result = await reconcileTransactions(

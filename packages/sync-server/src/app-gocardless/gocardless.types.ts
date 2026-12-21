@@ -17,6 +17,9 @@ export type DetailedAccountWithInstitution = DetailedAccount & {
 export type TransactionWithBookedStatus = Transaction & { booked: boolean };
 
 export type NormalizedAccountDetails = {
+  /** Currency of the account */
+  currency: string;
+
   /**
    * Id of the account
    */

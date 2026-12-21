@@ -12,6 +12,10 @@ export type ImportTransactionEntity = {
   /** A currency amount as an integer representing the value without decimal places.
    * For example, USD amount of $120.30 would be 12030 */
   amount?: number;
+  /** With a native amount, amount is the explicit budget value. */
+  native_amount?: number | null;
+  /** Signed minor units for the destination of an exchange transfer. */
+  transfer_native_amount?: number;
 
   /** In a create/import request, this overrides payee_name.
    * Should be an existing payee ID */
@@ -50,6 +54,7 @@ export type ImportTransactionEntity = {
   subtransactions?: Array<{
     /** The only required field for subtransactions */
     amount: number;
+    native_amount?: number | null;
     category?: string;
     notes?: string;
   }>;

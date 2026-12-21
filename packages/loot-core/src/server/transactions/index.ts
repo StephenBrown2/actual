@@ -2,15 +2,16 @@
 
 import * as connection from '#platform/server/connection';
 import * as db from '#server/db';
-import { incrFetch, whereIn } from '#server/db/util';
+import { whereIn } from '#server/db/util';
 import { batchMessages } from '#server/sync';
-import type { Diff } from '#shared/util';
 import type { PayeeEntity, TransactionEntity } from '#types/models';
 
+import { getTransactionsByIds, settleNativeAmounts } from './native';
+import type { NewTransaction } from './native';
 import * as rules from './transaction-rules';
 import * as transfer from './transfer';
 
-type TransactionUpdate = Omit<Partial<TransactionEntity>, 'category'> & {
+type TransactionUpdate = Omit<Partial<NewTransaction>, 'category'> & {
   // An omitted category leaves it unchanged. An explicit null clears it.
   category?: TransactionEntity['category'] | null;
 };
@@ -27,52 +28,50 @@ async function idsWithChildren(ids: string[]) {
   return [...set];
 }
 
-async function getTransactionsByIds(
-  ids: string[],
-): Promise<TransactionEntity[]> {
-  // TODO: use ActualQL
-  return incrFetch(
-    (query, params) => db.selectWithSchema('transactions', query, params),
-    ids,
-    'id',
-    where => `SELECT * FROM v_transactions_internal WHERE ${where}`,
+export async function batchUpdateTransactions(
+  {
+    added = [],
+    deleted,
+    updated = [],
+    learnCategories = false,
+    detectOrphanPayees = true,
+    runTransfers = true,
+  }: {
+    added?: NewTransaction[];
+    updated?: TransactionUpdate[];
+    deleted?: Pick<TransactionEntity, 'id'>[];
+    learnCategories?: boolean;
+    detectOrphanPayees?: boolean;
+    runTransfers?: boolean;
+  },
+  createPayees?: () => Promise<void>,
+) {
+  added = added.map(t => ({ ...t }));
+  updated = updated.map(t => ({ ...t }));
+  const accounts = await db.getAccounts();
+  const rows = await settleNativeAmounts({ added, updated, deleted, accounts });
+  if (!runTransfers) {
+    await transfer.validateLinkedTransfers(rows, accounts);
+  }
+  const { planned, writes } = await transfer.planTransfers(
+    runTransfers ? rows : new Map(),
+    [...added, ...updated],
+    accounts,
   );
-}
+  for (const t of [...added, ...updated]) delete t.transfer_native_amount;
 
-export async function batchUpdateTransactions({
-  added,
-  deleted,
-  updated,
-  learnCategories = false,
-  detectOrphanPayees = true,
-  runTransfers = true,
-}: Omit<Partial<Diff<TransactionEntity>>, 'updated'> & {
-  updated?: TransactionUpdate[];
-  learnCategories?: boolean;
-  detectOrphanPayees?: boolean;
-  runTransfers?: boolean;
-}) {
   // Track the ids of each type of transaction change (see below for why)
   let addedIds = [];
-  const updatedIds = updated ? updated.map(u => u.id) : [];
+  const updatedIds = updated.map(u => u.id);
   const deletedIds = deleted
     ? await idsWithChildren(deleted.map(d => d.id))
     : [];
 
   const oldPayees = new Set<PayeeEntity['id']>();
 
-  // Accounts are only needed to clear the category of off-budget
-  // transactions, so skip the read for edits that don't set an account
-  const needsAccounts =
-    (added?.length ?? 0) > 0 ||
-    (updated?.some(transaction => transaction.account) ?? false);
-  const accounts = needsAccounts
-    ? await db.all<db.DbAccount>('SELECT * FROM accounts WHERE tombstone = 0')
-    : [];
-
   // We need to get all the payees of updated transactions _before_
   // making changes
-  if (updated) {
+  if (updated.length) {
     const descUpdatedIds = updated
       .filter(update => update.payee)
       .map(update => update.id);
@@ -87,7 +86,9 @@ export async function batchUpdateTransactions({
   // Apply all the updates. We can batch this now! This is important
   // and makes bulk updates much faster
   await batchMessages(async () => {
-    if (added) {
+    await createPayees?.();
+    await Promise.all(writes.map(write => write()));
+    if (added.length) {
       addedIds = await Promise.all(
         added.map(async t => {
           // Offbudget account transactions and parent transactions should not have categories.
@@ -112,7 +113,7 @@ export async function batchUpdateTransactions({
       );
     }
 
-    if (updated) {
+    if (updated.length) {
       await Promise.all(
         updated.map(async t => {
           if (t.account) {
@@ -159,15 +160,25 @@ export async function batchUpdateTransactions({
   // transactions just return the full transaction.
   const resultAdded = allAdded;
   const resultUpdated = allUpdated;
-  let transfersUpdated: Awaited<ReturnType<typeof transfer.onUpdate>>[];
+  let transfersUpdated: Partial<TransactionEntity>[];
 
   if (runTransfers) {
     await batchMessages(async () => {
-      await Promise.all(allAdded.map(t => transfer.onInsert(t)));
+      await Promise.all(
+        allAdded.filter(t => !planned.has(t.id)).map(t => transfer.onInsert(t)),
+      );
 
       // Return any updates from here
       transfersUpdated = (
-        await Promise.all(allUpdated.map(t => transfer.onUpdate(t)))
+        await Promise.all(
+          allUpdated.map(async t => {
+            if (planned.has(t.id)) return t;
+            return (
+              (await transfer.onUpdate(t)) ??
+              (t.native_amount != null ? t : null)
+            );
+          }),
+        )
       ).filter(Boolean);
 
       await Promise.all(allDeleted.map(t => transfer.onDelete(t)));
@@ -177,12 +188,9 @@ export async function batchUpdateTransactions({
   if (learnCategories) {
     // Analyze any updated categories and update rules to learn from
     // the user's activity
-    const ids = new Set([
-      ...(added ? added.filter(add => add.category).map(add => add.id) : []),
-      ...(updated
-        ? updated.filter(update => update.category).map(update => update.id)
-        : []),
-    ]);
+    const ids = new Set(
+      [...added, ...updated].filter(t => t.category).map(t => t.id),
+    );
     await rules.updateCategoryRules(
       allAdded.concat(allUpdated).filter(trans => ids.has(trans.id)),
     );
@@ -192,7 +200,7 @@ export async function batchUpdateTransactions({
     // Look for any orphaned payees and notify the user about merging
     // them
 
-    if (updated) {
+    if (updated.length) {
       const newPayeeIds = updated.map(u => u.payee).filter(Boolean);
       if (newPayeeIds.length > 0) {
         const allOrphaned = new Set(await db.getOrphanedPayees());
@@ -213,8 +221,6 @@ export async function batchUpdateTransactions({
     added: resultAdded,
     updated: runTransfers ? transfersUpdated : resultUpdated,
     deleted: allDeleted,
-    errors: ((added || []) as Partial<TransactionEntity>[])
-      .concat(updated || [])
-      .flatMap(t => t._ruleErrors || []),
+    errors: [...added, ...updated].flatMap(t => t._ruleErrors || []),
   };
 }

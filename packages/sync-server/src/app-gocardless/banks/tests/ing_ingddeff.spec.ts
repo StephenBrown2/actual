@@ -70,6 +70,7 @@ describe('IngIngddeff', () => {
         name: 'Girokonto (XXX 5030) EUR',
         official_name: 'Girokonto',
         type: 'checking',
+        currency: 'EUR',
       });
     });
   });

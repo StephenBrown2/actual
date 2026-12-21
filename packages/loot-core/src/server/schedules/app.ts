@@ -22,6 +22,7 @@ import {
   updateRule,
 } from '#server/transactions/transaction-rules';
 import { undoable } from '#server/undo';
+import { getAccountCurrencySync } from '#server/util/currency';
 import { RSchedule } from '#server/util/rschedule';
 import { currentDay, dayFromDate, parseDate, subDays } from '#shared/months';
 import { q } from '#shared/query';
@@ -604,6 +605,10 @@ export async function postTransactionForSchedule({
   const schedule = data[0];
   if (schedule == null || schedule._account == null) {
     return;
+  }
+
+  if (getAccountCurrencySync(schedule._account).foreign) {
+    throw new Error('foreign-schedule-unsupported');
   }
 
   // Read the day once: it can change while the transaction is saved.

@@ -14,7 +14,10 @@ import type {
 import type { RemoteFile } from './cloud-storage';
 import * as models from './models';
 
-export type APIAccountEntity = Pick<AccountEntity, 'id' | 'name'> & {
+export type APIAccountEntity = Pick<
+  AccountEntity,
+  'id' | 'name' | 'currency' | 'currency_precision'
+> & {
   offbudget?: boolean;
   closed?: boolean;
   balance_current?: number | null;
@@ -28,6 +31,8 @@ export const accountModel = {
     return {
       id: account.id,
       name: account.name,
+      currency: account.currency ?? null,
+      currency_precision: account.currency_precision ?? null,
       offbudget: account.offbudget ? true : false,
       closed: account.closed ? true : false,
       balance_current: account.balance_current ?? null,
@@ -37,6 +42,8 @@ export const accountModel = {
 
   fromExternal(account: APIAccountEntity) {
     const result = { ...account } as unknown as AccountEntity;
+    delete result.currency;
+    delete result.currency_precision;
     if ('offbudget' in account) {
       result.offbudget = account.offbudget ? 1 : 0;
     }

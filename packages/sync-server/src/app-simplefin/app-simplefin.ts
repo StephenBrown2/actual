@@ -393,7 +393,7 @@ function getAccountResponse(
       date: getDate(transactionDate),
       payeeName: trans.payee,
       notes: trans.description,
-      transactionAmount: { amount: trans.amount, currency: 'USD' },
+      transactionAmount: { amount: trans.amount, currency: account.currency },
       transactionId: trans.id,
     };
     newTrans.valueDate = newTrans.bookingDate;
