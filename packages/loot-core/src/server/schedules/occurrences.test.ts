@@ -300,6 +300,24 @@ describe('getScheduleDates', () => {
       ).toEqual(['2026-01-20']);
     });
 
+    it('includes state holidays only when that state is chosen', () => {
+      // Christmas Eve is a public holiday in Texas but not nationwide.
+      const christmasEve = {
+        frequency: 'yearly',
+        start: '2026-12-24',
+        skipWeekend: true,
+        weekendSolveMode: 'after',
+      } satisfies RecurConfig;
+      const range = { start: '2026-01-01', count: 1 };
+
+      expect(
+        getScheduleDates({ ...christmasEve, holidayRegions: ['US'] }, range),
+      ).toEqual(['2026-12-24']);
+      expect(
+        getScheduleDates({ ...christmasEve, holidayRegions: ['US-TX'] }, range),
+      ).toEqual(['2026-12-28']);
+    });
+
     it('keeps weekend dates when skipWeekend is off', () => {
       expect(
         getScheduleDates(
