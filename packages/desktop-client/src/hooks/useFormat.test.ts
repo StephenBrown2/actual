@@ -47,4 +47,14 @@ describe('useFormat', () => {
     expect(format.fromEdit('=50+25')).toBe(7500);
     expect(format.fromEdit('-(10+5)')).toBe(-1500);
   });
+
+  it('formats and parses 3-decimal currencies such as KWD', () => {
+    prefs.set('amountPrecision', '3');
+    prefs.set('defaultCurrencyCode', 'KWD');
+    const format = renderHook(() => useFormat()).result.current;
+
+    expect(format(1234, 'financial')).toBe('\u202AKWD\u202C\u202F1.234');
+    expect(format.forEdit(1234)).toBe('1.234');
+    expect(format.fromEdit('1.234')).toBe(1234);
+  });
 });
