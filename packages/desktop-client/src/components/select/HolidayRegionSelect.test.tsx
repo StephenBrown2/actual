@@ -43,4 +43,26 @@ describe('HolidayRegionSelect', () => {
       expect(onChange).toHaveBeenCalledWith(['NZ-CAN-TIMARU']),
     );
   });
+
+  it.each(['us', 'united states'])(
+    'adds a country back next to its state by typing %s',
+    async search => {
+      const onChange = await choose(['US-CA'], search);
+      await vi.waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith(['US-CA', 'US']),
+      );
+    },
+  );
+
+  it('keeps an added country when choosing another state', async () => {
+    const onChange = await choose(['US-CA', 'US'], 'texas');
+    await vi.waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(['US-CA', 'US', 'US-TX']),
+    );
+  });
+
+  it('keeps an added country when removing a state', async () => {
+    const onChange = await choose(['US', 'US-CA', 'US-TX'], '{Backspace}');
+    expect(onChange).toHaveBeenCalledWith(['US', 'US-CA']);
+  });
 });

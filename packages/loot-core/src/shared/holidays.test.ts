@@ -32,6 +32,9 @@ describe('isBankHoliday', () => {
     expect(isBankHoliday('2026-11-26', ['GB-SCT'])).toBe(false);
     expect(isBankHoliday('2026-11-26', ['GB-SCT', 'US'])).toBe(true);
     expect(isBankHoliday('2026-11-30', ['GB-SCT', 'US'])).toBe(true);
+    // California leaves out Columbus Day, the country does not
+    expect(isBankHoliday('2027-10-11', ['US-CA'])).toBe(false);
+    expect(isBankHoliday('2027-10-11', ['US-CA', 'US'])).toBe(true);
   });
 
   it('finds the observed day of a holiday in the year before', () => {

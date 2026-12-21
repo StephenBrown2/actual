@@ -79,7 +79,7 @@ This is useful for transactions that occur on multiple days of the month, such a
 
 **Move schedule** moves a date that falls on a weekend or a bank holiday to the closest day before or after it. Select **weekends**, **bank holidays** or both. With both, the new date is neither.
 
-For bank holidays, search for the country, state or region your bank follows, such as _United States_ or _United States, Texas_. A state or region already covers the national holidays that apply there, so choosing it replaces its country. You can choose more than one, and a holiday in any of them moves the schedule. Actual remembers your choice for the next schedule you set up on the same device.
+For bank holidays, search for the country, state or region your bank follows, such as _United States_ or _United States, Texas_. Choosing a state or region replaces its country, because it already covers the national holidays observed there. You can choose more than one, and a holiday in any of them moves the schedule. Some states leave out a national holiday that banks observe, such as Columbus Day in California. To cover both, choose the state and then add the country again. Actual remembers your choice for the next schedule you set up on the same device.
 
 :::note
 Holidays come from the [date-holidays](https://github.com/commenthol/date-holidays) library, which lists public holidays. Banks do not always follow them: many US banks stay open on holidays that only a state observes, and on the Friday before a holiday that falls on a Saturday. If your bank stays open on state holidays, choose only the country. Holidays that start partway through a day do not move a schedule.
