@@ -78,10 +78,15 @@ export function getRecurringDescription(
       break;
   }
 
+  const skipsHolidays = (config.holidayRegions?.length ?? 0) > 0;
   const weekendSolveModeString = config.weekendSolveMode
     ? config.weekendSolveMode === 'after'
-      ? t('(after weekend)')
-      : t('(before weekend)')
+      ? skipsHolidays
+        ? t('(after weekends and holidays)')
+        : t('(after weekend)')
+      : skipsHolidays
+        ? t('(before weekends and holidays)')
+        : t('(before weekend)')
     : '';
 
   const weekendSolveSuffix = config.skipWeekend ? weekendSolveModeString : '';

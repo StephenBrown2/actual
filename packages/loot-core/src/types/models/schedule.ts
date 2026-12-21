@@ -17,6 +17,9 @@ export type RecurConfig = {
   endOccurrences?: number;
   endDate?: string;
   weekendSolveMode?: 'before' | 'after';
+  // Holiday region codes (see shared/holidays) whose bank holidays are skipped
+  // like weekends. Only applies when skipWeekend is set.
+  holidayRegions?: string[];
 };
 
 export type ScheduleEntity = {

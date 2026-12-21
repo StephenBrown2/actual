@@ -213,6 +213,7 @@ export async function createScheduleList(
             getDateWithSkippedWeekend(
               monthUtils._parse(nextBaseDate),
               dateConditions.value.weekendSolveMode,
+              dateConditions.value.holidayRegions,
             ),
           )
         : nextBaseDate;
@@ -230,6 +231,7 @@ export async function createScheduleList(
               getDateWithSkippedWeekend(
                 monthUtils._parse(nextBaseDate),
                 dateConditions.value.weekendSolveMode,
+                dateConditions.value.holidayRegions,
               ),
             )
           : nextBaseDate;

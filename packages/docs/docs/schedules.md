@@ -79,6 +79,8 @@ This is useful for transactions that occur on multiple days of the month, such a
 
 The **Move schedule** checkbox allows you to move the schedule either before or after a weekend, if the selected date falls on a weekend.
 
+Once it is checked, **and bank holidays in** also moves the schedule off public and bank holidays. Pick the country, and optionally the state or region, where your bank is based. Use **Add region** for more; a holiday in any of them moves the date.
+
 :::note
 Schedules do not account for holidays.
 :::

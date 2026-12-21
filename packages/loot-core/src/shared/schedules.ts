@@ -10,6 +10,7 @@ import type {
   ScheduleEntity,
 } from '#types/models';
 
+import { isBankHoliday } from './holidays';
 import * as monthUtils from './months';
 import { q } from './query';
 
@@ -486,6 +487,7 @@ export function getNextDate(
         date = getDateWithSkippedWeekend(
           date,
           value.schedule.data.weekendSolve,
+          value.schedule.data.holidayRegions,
         );
       }
       return monthUtils.dayFromDate(date);
@@ -494,7 +496,9 @@ export function getNextDate(
   return null;
 }
 
-const MAX_ADVANCE_ATTEMPTS = 7;
+// Enough for a daily schedule to step across a weekend plus a long run of
+// bank holidays that all move onto the same day.
+const MAX_ADVANCE_ATTEMPTS = 21;
 
 export function getNextDateAfter(dateCond, afterDate: string): string | null {
   let start = d.subDays(monthUtils.parseDate(afterDate), 1);
@@ -519,15 +523,18 @@ export function getNextDateAfter(dateCond, afterDate: string): string | null {
 export function getDateWithSkippedWeekend(
   date: Date,
   solveMode: 'after' | 'before',
+  holidayRegions: readonly string[] = [],
 ) {
-  if (d.isWeekend(date)) {
-    if (solveMode === 'after') {
-      return d.nextMonday(date);
-    } else if (solveMode === 'before') {
-      return d.previousFriday(date);
-    } else {
-      throw new Error('Unknown weekend solve mode, this should not happen!');
-    }
+  if (solveMode !== 'after' && solveMode !== 'before') {
+    throw new Error('Unknown weekend solve mode, this should not happen!');
+  }
+  const step = solveMode === 'after' ? 1 : -1;
+  while (
+    d.isWeekend(date) ||
+    (holidayRegions.length > 0 &&
+      isBankHoliday(formatOccurrenceDay(date), holidayRegions))
+  ) {
+    date = d.addDays(date, step);
   }
   return date;
 }
@@ -615,6 +622,9 @@ export function scheduleIsRecurring(dateCond: Condition | null) {
 // weekend shift, plus rounding the extra half-day from the noon offset up
 // to a full day) — pad by exactly that much.
 const WEEKEND_SHIFT_PAD_DAYS = 3;
+// Bank holidays next to a weekend can push a date further, e.g. a week-long
+// national holiday.
+const HOLIDAY_SHIFT_PAD_DAYS = 14;
 
 // Same output as monthUtils.dayFromDate for a Date, without date-fns
 // format: over a multi-year window a daily schedule has thousands of
@@ -649,12 +659,15 @@ export function getOccurrencesBetween(
   // measured numbers). Pull the whole padded range in a single pass instead
   // of repeatedly probing one occurrence at a time.
   const schedule = value.schedule;
+  const padDays = schedule.data.holidayRegions?.length
+    ? HOLIDAY_SHIFT_PAD_DAYS
+    : WEEKEND_SHIFT_PAD_DAYS;
 
   const queryStart = d.startOfDay(
-    monthUtils.parseDate(monthUtils.addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
+    monthUtils.parseDate(monthUtils.addDays(startDay, -padDays)),
   );
   const queryEnd = d.startOfDay(
-    monthUtils.parseDate(monthUtils.addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
+    monthUtils.parseDate(monthUtils.addDays(endDay, padDays)),
   );
 
   const rawDates = schedule
@@ -672,6 +685,7 @@ export function getOccurrencesBetween(
       getDateWithSkippedWeekend(
         monthUtils.parseDate(rawDate),
         schedule.data.weekendSolve,
+        schedule.data.holidayRegions,
       ),
     );
     if (adjustedDate >= startDay && adjustedDate < endDay) {

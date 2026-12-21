@@ -1457,6 +1457,26 @@ describe('schedules', () => {
       expect(result).toEqual(['2024-01-15', '2024-02-15', '2024-03-15']);
     });
 
+    it('includes occurrences that bank holidays move into the range', () => {
+      // In England, Friday 25 December 2026 moves past Boxing Day, the weekend
+      // and the substitute Monday to Tuesday 29: four days, more than a
+      // weekend alone can move a date.
+      const dateCond = {
+        op: 'is' as const,
+        field: 'date' as const,
+        value: {
+          start: '2026-12-25',
+          frequency: 'yearly' as const,
+          skipWeekend: true,
+          weekendSolveMode: 'after' as const,
+          holidayRegions: ['GB-ENG'],
+        },
+      };
+      expect(
+        getOccurrencesBetween(dateCond, '2026-12-29', '2026-12-30'),
+      ).toEqual(['2026-12-29']);
+    });
+
     it('returns an empty array when the single non-repeating date is outside the range', () => {
       const dateCond = {
         op: 'is' as const,

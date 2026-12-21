@@ -37,6 +37,7 @@ import { useLocale } from '#hooks/useLocale';
 import { getRecurringDescription } from '#util/schedule';
 
 import { DateSelect } from './DateSelect';
+import { HolidayRegionsSelect } from './HolidayRegionsSelect';
 
 // ex: There is no 6th Friday of the Month
 const MAX_DAY_OF_WEEK_INTERVAL = 5;
@@ -617,6 +618,12 @@ function RecurringScheduleTooltip({
             </label>
           </Trans>
         </View>
+        {skipWeekend && (
+          <HolidayRegionsSelect
+            regions={config.holidayRegions ?? []}
+            onChange={regions => updateField('holidayRegions', regions)}
+          />
+        )}
       </SpaceBetween>
       <SchedulePreview previewDates={previewDates} />
       <div

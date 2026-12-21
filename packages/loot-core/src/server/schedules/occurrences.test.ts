@@ -262,6 +262,44 @@ describe('getScheduleDates', () => {
       ).toEqual(['2024-05-31', '2024-06-03', '2024-06-04']);
     });
 
+    it('moves dates off bank holidays in the chosen regions', () => {
+      // Christmas 2026 in England: Friday 25, Boxing Day on Saturday 26 and
+      // its substitute on Monday 28 December.
+      const christmas = {
+        frequency: 'yearly',
+        start: '2026-12-25',
+        skipWeekend: true,
+        holidayRegions: ['GB-ENG'],
+      } satisfies RecurConfig;
+
+      expect(
+        getScheduleDates(
+          { ...christmas, weekendSolveMode: 'after' },
+          { start: '2026-01-01', count: 1 },
+        ),
+      ).toEqual(['2026-12-29']);
+      expect(
+        getScheduleDates(
+          { ...christmas, weekendSolveMode: 'before' },
+          { start: '2026-01-01', count: 1 },
+        ),
+      ).toEqual(['2026-12-24']);
+      // Any listed region's holiday counts: Martin Luther King Jr. Day is a
+      // US holiday only.
+      expect(
+        getScheduleDates(
+          {
+            frequency: 'monthly',
+            start: '2026-01-17',
+            skipWeekend: true,
+            weekendSolveMode: 'after',
+            holidayRegions: ['GB-ENG', 'US'],
+          },
+          { start: '2026-01-01', count: 1 },
+        ),
+      ).toEqual(['2026-01-20']);
+    });
+
     it('keeps weekend dates when skipWeekend is off', () => {
       expect(
         getScheduleDates(
