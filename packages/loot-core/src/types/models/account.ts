@@ -1,3 +1,5 @@
+import type { AmountPrecision } from '#shared/util';
+
 import type { AccountGroupEntity } from './account-group';
 import type { BankSyncProviders } from './bank-sync';
 
@@ -10,6 +12,9 @@ export type AccountEntity = {
   last_reconciled: string | null;
   tombstone: 0 | 1;
   account_group_id: AccountGroupEntity['id'] | null;
+  // Null for accounts held in the budget currency
+  currency?: string | null;
+  currency_precision?: AmountPrecision | null;
 
   // Sync fields
   account_id: string | null;

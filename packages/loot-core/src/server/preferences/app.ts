@@ -13,6 +13,7 @@ import {
 } from '#server/prefs';
 import { getServer } from '#server/server-config';
 import { undoable } from '#server/undo';
+import { getDefaultCurrencyCodeSync } from '#server/util/currency';
 import { stringToInteger } from '#shared/util';
 import type { GlobalPrefs, MetadataPrefs, SyncedPrefs } from '#types/prefs';
 
@@ -56,6 +57,19 @@ async function saveSyncedPrefs({
   }
   if (!id) {
     return;
+  }
+  if (id === 'defaultCurrencyCode') {
+    const current = getDefaultCurrencyCodeSync();
+    if (
+      current !== (value ?? '') &&
+      (await db.first(
+        `SELECT 1 FROM accounts WHERE tombstone = 0 AND currency NOT IN ('', ?)
+         UNION ALL SELECT 1 FROM exchange_rates WHERE tombstone = 0 LIMIT 1`,
+        [current],
+      ))
+    ) {
+      throw new Error('budget-currency-locked');
+    }
   }
 
   await db.update('preferences', {

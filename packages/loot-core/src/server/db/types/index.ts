@@ -38,6 +38,8 @@ export type DbAccount = {
     | 'not-configured'
     | null;
   account_group_id?: DbAccountGroup['id'] | null;
+  currency?: string | null;
+  currency_precision?: number | null;
 };
 
 export type DbAccountGroup = {
@@ -194,6 +196,7 @@ export type DbTransaction = {
   date: number;
   acct: DbAccount['id'];
   amount: number;
+  native_amount?: number | null;
   sort_order: number;
   parent_id?: DbTransaction['id'] | null;
   category?: DbCategory['id'] | null;
@@ -304,6 +307,7 @@ export type DbViewTransactionInternal = {
   date: DbTransaction['date'];
   account: DbAccount['id'];
   amount: DbTransaction['amount'];
+  native_amount?: DbTransaction['native_amount'];
   parent_id: DbTransaction['parent_id'] | null;
   category: DbCategory['id'] | null;
   payee: DbPayee['id'] | null;
@@ -373,6 +377,16 @@ export type DbViewSchedule = {
   _conditions: JsonString;
   _actions: JsonString;
   _has_splits: 0 | 1;
+};
+
+export type DbExchangeRate = {
+  id: string;
+  base_currency: string;
+  quote_currency: string;
+  date: number;
+  rate: string;
+  kind: 'fetched' | 'manual';
+  tombstone: 1 | 0;
 };
 
 export type DbTag = {

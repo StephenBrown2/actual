@@ -73,6 +73,7 @@ describe('split parent formula context', () => {
       subtransactions: [{ amount: -2550 }, { amount: -450 }],
     });
     const finalized = await finalizeTransactionForRules(result);
+    assert.isDefined(finalized.subtransactions);
     for (const transaction of [finalized, ...finalized.subtransactions]) {
       expect(
         Object.keys(transaction).filter(key => key.startsWith('parent_')),
