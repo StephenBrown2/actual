@@ -70,6 +70,9 @@ export const accountModel = {
       update ? ['name', 'offbudget', 'closed'] : ['name'],
       update,
     );
+    if (account.currency && account.currency_precision == null) {
+      throw new ValidationError('account is missing field currency_precision');
+    }
 
     return account as DbAccount;
   },

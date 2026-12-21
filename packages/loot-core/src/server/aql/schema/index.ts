@@ -40,6 +40,7 @@ export const schema = {
     account: f('id', { ref: 'accounts', required: true }),
     category: f('id', { ref: 'categories' }),
     amount: f('integer', { default: 0, required: true }),
+    native_amount: f('integer'),
     payee: f('id', { ref: 'payees' }),
     notes: f('string'),
     date: f('date', { required: true }),
@@ -79,6 +80,8 @@ export const schema = {
     last_sync: f('string'),
     bank_sync_status: f('string'),
     account_group_id: f('id', { ref: 'account_groups' }),
+    currency: f('string'),
+    currency_precision: f('integer'),
   },
   account_groups: {
     id: f('id'),
@@ -223,6 +226,15 @@ export const schema = {
     latitude: f('float', { required: true }),
     longitude: f('float', { required: true }),
     created_at: f('integer', { required: true }),
+    tombstone: f('boolean'),
+  },
+  exchange_rates: {
+    id: f('id'),
+    base_currency: f('string'),
+    quote_currency: f('string'),
+    date: f('date'),
+    rate: f('string'),
+    kind: f('string'),
     tombstone: f('boolean'),
   },
 };

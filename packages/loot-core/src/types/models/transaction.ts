@@ -13,6 +13,8 @@ export type TransactionEntity = {
   account: AccountEntity['id'];
   category?: CategoryEntity['id'];
   amount: IntegerAmount;
+  // Minor units of a foreign account's currency; amount stays in the budget currency
+  native_amount?: IntegerAmount | null;
   payee?: PayeeEntity['id'] | null;
   notes?: string;
   date: string;
