@@ -5,6 +5,7 @@ import { t } from 'i18next';
 
 import { accountGroupQueries } from './account-groups';
 import { accountQueries } from './accounts';
+import { EXCHANGE_RATES_QUERY_KEY } from './accounts/ensureRates';
 import { resetSync, sync } from './app/appSlice';
 import { budgetBoundsQueries, categoryQueries } from './budget';
 import {
@@ -182,6 +183,12 @@ export function listenForSyncEvent(store: AppStore, queryClient: QueryClient) {
       if (tables.includes('custom_reports')) {
         void queryClient.invalidateQueries({
           queryKey: reportQueries.lists(),
+        });
+      }
+
+      if (tables.includes('exchange_rates')) {
+        void queryClient.invalidateQueries({
+          queryKey: EXCHANGE_RATES_QUERY_KEY,
         });
       }
     } else if (event.type === 'error') {

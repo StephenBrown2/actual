@@ -2,6 +2,7 @@ import { fetch } from '#platform/server/fetch';
 import { createApp } from '#server/app';
 import * as db from '#server/db';
 import { mutator, runMutator } from '#server/mutators';
+import { getPrefs } from '#server/prefs';
 import { batchMessages } from '#server/sync';
 import { undoable } from '#server/undo';
 import {
@@ -9,7 +10,11 @@ import {
   isMulticurrencyAvailable,
 } from '#server/util/currency';
 import { getCurrency } from '#shared/currencies';
-import { invertRate, parseRate } from '#shared/fx';
+import {
+  invertRate,
+  normalizeFrankfurterServerUrl,
+  parseRate,
+} from '#shared/fx';
 import {
   addDays,
   currentDay,
@@ -120,12 +125,13 @@ type FrankfurterRate = {
 };
 
 async function fetchRates(
+  server: string,
   base: string,
   quotes: string[],
   from: string,
   to: string,
 ): Promise<FrankfurterRate[]> {
-  const url = `https://api.frankfurter.dev/v2/rates?base=${base}&quotes=${quotes.join(',')}&from=${from}&to=${to}`;
+  const url = `${server}/v2/rates?base=${base}&quotes=${quotes.join(',')}&from=${from}&to=${to}`;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) return [];
@@ -148,13 +154,14 @@ function keyOf(pair: Pair) {
 }
 
 async function fetchBatch(
+  server: string,
   base: string,
   pairs: Pair[],
 ): Promise<{ fetched: Pair[]; failed: Pair[] }> {
   const from = pairs[0].date;
   const to = pairs[pairs.length - 1].date;
   const quotes = [...new Set(pairs.map(p => p.quoteCurrency))];
-  const fetched = await fetchRates(base, quotes, from, to);
+  const fetched = await fetchRates(server, base, quotes, from, to);
 
   // Match each requested pair to the latest observation within the 7-day
   // fallback window so weekend/holiday queries store the actual observation
@@ -198,7 +205,13 @@ async function fetchBatch(
       smallRows[0].date,
     );
     for (const quote of new Set(smallRows.map(r => r.quote))) {
-      for (const row of await fetchRates(quote, [base], invFrom, invTo)) {
+      for (const row of await fetchRates(
+        server,
+        quote,
+        [base],
+        invFrom,
+        invTo,
+      )) {
         inverses.set(`${quote}:${row.date}`, row.rate);
       }
     }
@@ -231,6 +244,8 @@ export async function ensureRates({
   force?: boolean;
 }): Promise<{ fetched: Pair[]; failed: Pair[] }> {
   if (!isMulticurrencyAvailable()) return { fetched: [], failed: [] };
+  const { frankfurterDisabled, frankfurterServerUrl } = getPrefs() ?? {};
+  if (frankfurterDisabled) return { fetched: [], failed: [] };
   const base = getDefaultCurrencyCodeSync();
   const today = currentDay();
   const unique = new Map(pairs.map(p => [keyOf(p), p]));
@@ -245,13 +260,22 @@ export async function ensureRates({
     )
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  let server: string;
+  try {
+    server =
+      normalizeFrankfurterServerUrl(frankfurterServerUrl ?? '') ||
+      'https://api.frankfurter.dev';
+  } catch {
+    return { fetched: [], failed: missing };
+  }
+
   const fetched: Pair[] = [];
   const failed: Pair[] = [];
   for (let start = 0; start < missing.length;) {
     const through = addDays(missing[start].date, 364);
     let end = start + 1;
     while (end < missing.length && missing[end].date <= through) end++;
-    const batch = await fetchBatch(base, missing.slice(start, end));
+    const batch = await fetchBatch(server, base, missing.slice(start, end));
     fetched.push(...batch.fetched);
     failed.push(...batch.failed);
     start = end;

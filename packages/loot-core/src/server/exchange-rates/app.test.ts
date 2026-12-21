@@ -1,6 +1,7 @@
 import * as transport from '#platform/server/fetch';
 import * as db from '#server/db';
 import { handlers } from '#server/main';
+import * as prefs from '#server/prefs';
 import {
   getAccountCurrencySync,
   resolveAccountCurrencyInput,
@@ -142,6 +143,41 @@ describe('ensure', () => {
   const day = { quoteCurrency: 'JPY', date: '2016-12-30' };
   const endpoint = 'https://api.frankfurter.dev/v2/rates?base=USD&quotes=';
   const yen = { base: 'USD', quote: 'JPY', date: day.date, rate: 117.2 };
+
+  it('skips network requests when Frankfurter is disabled', async () => {
+    using _prefSpy = vi
+      .spyOn(prefs, 'getPrefs')
+      .mockReturnValue({ frankfurterDisabled: true });
+    await insertRate('manual', day.date, '117.2', 'JPY');
+
+    expect(await ensure({ pairs: [day], force: true })).toEqual({
+      fetched: [],
+      failed: [],
+    });
+    expect(mockedFetch).not.toHaveBeenCalled();
+    expect(await resolve(day.date, 'JPY')).toMatchObject({
+      status: 'resolved',
+      kind: 'manual',
+    });
+  });
+
+  it('uses the self-hosted server for both direct and reciprocal rates', async () => {
+    using _prefSpy = vi
+      .spyOn(prefs, 'getPrefs')
+      .mockReturnValue({ frankfurterServerUrl: 'http://rates.local/fx/' });
+    mockedFetch
+      .mockResolvedValueOnce(jsonResponse([{ ...yen, rate: 0.5 }]))
+      .mockResolvedValueOnce(
+        jsonResponse([{ ...yen, base: 'JPY', quote: 'USD', rate: 2 }]),
+      );
+
+    await ensure({ pairs: [day] });
+
+    expect(mockedFetch.mock.calls.map(([url]) => url)).toEqual([
+      'http://rates.local/fx/v2/rates?base=USD&quotes=JPY&from=2016-12-30&to=2016-12-30',
+      'http://rates.local/fx/v2/rates?base=JPY&quotes=USD&from=2016-12-30&to=2016-12-30',
+    ]);
+  });
 
   it('batches distinct dates and quotes and only writes missing requested pairs', async () => {
     const euro = { quoteCurrency: 'EUR', date: '2016-12-28' };

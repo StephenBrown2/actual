@@ -90,3 +90,23 @@ export function invertRate(rate: string, digits = 15) {
   const { native, base } = rateRatio(rate);
   return divide(base, native, digits);
 }
+
+export function formatDisplayRate(base: string, quote: string, rate: string) {
+  return `1 ${quote} = ${invertRate(rate, 6)} ${base}`;
+}
+
+export function normalizeFrankfurterServerUrl(input: string): string {
+  if (!input.trim()) return '';
+
+  const url = new URL(input.trim());
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('Invalid Frankfurter server URL');
+  }
+  return url.href.replace(/\/+$/, '');
+}

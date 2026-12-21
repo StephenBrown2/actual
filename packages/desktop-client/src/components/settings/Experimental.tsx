@@ -15,6 +15,7 @@ import { useServerPref } from '#hooks/useServerPref';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 
+import { useBudgetCurrencyLocked } from './ExchangeRates';
 import { FeatureControl } from './FeatureControl';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
@@ -147,6 +148,12 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
+  const currencyEnabled = useFeatureFlag('currency');
+  const multicurrencyEnabled = useFeatureFlag('multicurrency');
+  const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
+  const { isLocked: currencyLocked } = useBudgetCurrencyLocked();
+  const canEnableMulticurrency =
+    currencyEnabled && Boolean(defaultCurrencyCode);
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -185,8 +192,28 @@ export function ExperimentalFeatures() {
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+        disableToggle={
+          currencyEnabled && (multicurrencyEnabled || currencyLocked)
+        }
+        error={
+          <Trans>
+            Disable Multi-currency and remove foreign-currency accounts and
+            exchange rates before turning off currency support.
+          </Trans>
+        }
       >
         <Trans>Currency support</Trans>
+      </FeatureToggle>
+      <FeatureToggle
+        flag="multicurrency"
+        disableToggle={!multicurrencyEnabled && !canEnableMulticurrency}
+        error={
+          <Trans>
+            Enable Currency support and choose a default currency first.
+          </Trans>
+        }
+      >
+        <Trans>Multi-currency accounts</Trans>
       </FeatureToggle>
       <FeatureToggle
         flag="balanceForecastReport"

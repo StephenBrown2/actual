@@ -36,6 +36,10 @@ import { Backups } from './Backups';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
 import { CurrencySettings } from './Currency';
 import { EncryptionSettings } from './Encryption';
+import {
+  ExchangeRatesSettings,
+  useBudgetCurrencyLocked,
+} from './ExchangeRates';
 import { ExperimentalFeatures } from './Experimental';
 import { ExportBudget } from './Export';
 import { FormatSettings } from './Format';
@@ -298,6 +302,7 @@ export function GeneralSettings() {
       {!isNarrowWidth && <SidebarSettings />}
       <FormatSettings />
       {isCurrencyExperimentalEnabled && <CurrencySettings />}
+      <ExchangeRatesSettings />
       <LanguageSettings />
       <SettingsGroup title={t('Budget')}>
         <BudgetTypeSettings />
@@ -358,7 +363,10 @@ export function Settings() {
   const { isNarrowWidth } = useResponsive();
   const dispatch = useDispatch();
   const isCurrencyExperimentalEnabled = useFeatureFlag('currency');
+  const isMulticurrencyEnabled = useFeatureFlag('multicurrency');
   const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
+  const { isLocked: currencyLocked, isLoading: currencyLockLoading } =
+    useBudgetCurrencyLocked();
   const hasDefaultCurrencyCode =
     defaultCurrencyCode != null && defaultCurrencyCode !== '';
 
@@ -372,10 +380,23 @@ export function Settings() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (!isCurrencyExperimentalEnabled && hasDefaultCurrencyCode) {
+    if (
+      !isCurrencyExperimentalEnabled &&
+      hasDefaultCurrencyCode &&
+      !isMulticurrencyEnabled &&
+      !currencyLockLoading &&
+      !currencyLocked
+    ) {
       void dispatch(saveSyncedPrefs({ prefs: { defaultCurrencyCode: '' } }));
     }
-  }, [dispatch, isCurrencyExperimentalEnabled, hasDefaultCurrencyCode]);
+  }, [
+    currencyLockLoading,
+    currencyLocked,
+    dispatch,
+    hasDefaultCurrencyCode,
+    isCurrencyExperimentalEnabled,
+    isMulticurrencyEnabled,
+  ]);
 
   if (isNarrowWidth) {
     return <Outlet />;

@@ -3,6 +3,7 @@ import type { ServerEvents } from '@actual-app/core/types/server-events';
 import type { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXCHANGE_RATES_QUERY_KEY } from './accounts/ensureRates';
 import { budgetBoundsQueries } from './budget';
 import type { AppStore } from './redux/store';
 import { dashboardQueries, reportQueries } from './reports';
@@ -122,6 +123,16 @@ describe('listenForSyncEvent', () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: reportQueries.lists(),
+    });
+  });
+
+  it('invalidates exchange rates queries when exchange_rates sync', () => {
+    const { invalidateQueries } = setup();
+
+    publishSyncEvent(appliedEvent(['exchange_rates']));
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: EXCHANGE_RATES_QUERY_KEY,
     });
   });
 

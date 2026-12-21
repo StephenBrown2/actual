@@ -76,6 +76,8 @@ export type SyncedPrefs = Partial<
  * core database.
  */
 export type MetadataPrefs = Partial<{
+  frankfurterDisabled: boolean;
+  frankfurterServerUrl: string;
   budgetName: string;
   id: string;
   // `null` after a sync reset or after loading a backup
