@@ -105,6 +105,8 @@ export type ParseFileOptions = {
   skipEndLines?: number;
   importNotes?: boolean;
   encoding?: string;
+  /** The account's decimal places; the budget's when omitted. */
+  precision?: number;
 };
 
 export async function parseFile(
@@ -269,7 +271,9 @@ async function parseQIF(
 
         return {
           amount:
-            trans.amount != null ? looselyParseAmount(trans.amount) : null,
+            trans.amount != null
+              ? looselyParseAmount(trans.amount, options.precision)
+              : null,
           date: trans.date,
           payee_name: payeeSource || (fallbackUsed ? memoSource : null),
           imported_payee: payeeSource || (fallbackUsed ? memoSource : null),

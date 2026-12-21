@@ -50,6 +50,7 @@ type EditFieldModalProps = Extract<
 
 export function EditFieldModal({
   name,
+  precision,
   onSubmit,
   onClose,
 }: EditFieldModalProps) {
@@ -269,14 +270,14 @@ export function EditFieldModal({
       apply = value => {
         let num: number | null = null;
         if (typeof value === 'string') {
-          const parsed = currencyToInteger(value);
+          const parsed = currencyToInteger(value, precision);
           if (parsed === null) {
             alert(t('Invalid amount value'));
             return false;
           }
           num = parsed;
         } else if (typeof value === 'number') {
-          num = amountToInteger(value);
+          num = amountToInteger(value, precision);
         }
 
         if (num === null) {

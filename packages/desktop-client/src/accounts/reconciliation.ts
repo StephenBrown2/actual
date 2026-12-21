@@ -16,6 +16,8 @@ import { t } from 'i18next';
 import { aqlQuery } from '#queries/aqlQuery';
 import * as bindings from '#spreadsheet/bindings';
 
+import { ensureRates } from './ensureRates';
+
 export async function lockTransactions(accountId: AccountEntity['id']) {
   const { data } = await aqlQuery(
     q('transactions')
@@ -96,9 +98,9 @@ export async function finishReconciliation(
 export async function createReconciliationTransaction(
   accountId: AccountEntity['id'],
   diff: number,
-  onRealized?: (transactions: TransactionEntity[]) => void,
+  currency?: string | null,
 ) {
-  const reconciliationTransactions = realizeTempTransactions([
+  const [transaction] = realizeTempTransactions([
     {
       id: 'temp',
       account: accountId,
@@ -110,16 +112,14 @@ export async function createReconciliationTransaction(
     },
   ]);
 
-  onRealized?.(reconciliationTransactions);
-
-  const ruledTransactions = await Promise.all(
-    reconciliationTransactions.map(transaction =>
-      send('rules-run', { transaction }),
-    ),
-  );
-
+  if (currency) await ensureRates(currency, [transaction.date]);
+  const { amount, ...fields } = transaction;
+  const ruled = await send('rules-run', {
+    transaction: currency ? { ...fields, native_amount: amount } : transaction,
+  });
+  const { amount: _base, ...native } = ruled;
   await send('transactions-batch-update', {
-    added: ruledTransactions.filter(trans => !trans.tombstone),
-    deleted: ruledTransactions.filter(trans => trans.tombstone),
+    added: ruled.tombstone ? [] : [currency ? native : ruled],
+    deleted: ruled.tombstone ? [ruled] : [],
   });
 }

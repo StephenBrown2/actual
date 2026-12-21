@@ -46,15 +46,18 @@ import {
   useUpdateAccountMutation,
 } from '#accounts';
 import { markAccountRead } from '#accounts/accountsSlice';
+import { ensureRates } from '#accounts/ensureRates';
 import * as reconciliation from '#accounts/reconciliation';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import type { SavedFilter } from '#components/filters/SavedFilterMenuButton';
+import { saveError } from '#components/transactions/nativeRegister';
 import type {
   TransactionTableColumn,
   TransactionTableColumnId,
 } from '#components/transactions/table/columns';
 import { TransactionList } from '#components/transactions/TransactionList';
 import { validateAccountName } from '#components/util/accountValidation';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
 import { useAccountPreviewTransactions } from '#hooks/useAccountPreviewTransactions';
 import { useAccounts } from '#hooks/useAccounts';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
@@ -92,6 +95,7 @@ import { pagedQuery } from '#queries/pagedQuery';
 import type { PagedQuery } from '#queries/pagedQuery';
 import { useDispatch, useSelector } from '#redux';
 import type { AppDispatch } from '#redux/store';
+import { accountAmount } from '#spreadsheet/bindings';
 import { updateNewTransactions } from '#transactions/transactionsSlice';
 
 import { AccountEmptyMessage } from './AccountEmptyMessage';
@@ -482,7 +486,7 @@ class AccountInternal extends PureComponent<
   };
 
   refetchTransactions = async () => {
-    void this.paged?.run();
+    await this.paged?.run();
   };
 
   fetchTransactions = (filterConditions?: ConditionEntity[]) => {
@@ -804,11 +808,12 @@ class AccountInternal extends PureComponent<
 
     // `$sumOver` sums from each row to the last one in the sort order, which
     // is the running balance only when the newest transaction comes first.
+    const field = this.amountField();
     const { data }: { data: { id: string; amount: number; sum: number }[] } =
       await aqlQuery(
         this.paged.query
           .options({ splits: 'none' })
-          .select(['amount', { sum: { $sumOver: '$amount' } }]),
+          .select([{ amount: field }, { sum: { $sumOver: field } }]),
       );
     const total = data[0]?.sum ?? 0;
     const isOldestFirst = this.state.sort?.ascDesc === 'asc';
@@ -850,7 +855,9 @@ class AccountInternal extends PureComponent<
           addNotification({
             notification: {
               type: 'error',
-              message: `Formula errors in rules:\n${allErrors.join('\n')}`,
+              message: t('Formula errors in rules\n{{errors}}', {
+                errors: allErrors.join('\n'),
+              }),
               sticky: true,
             },
           }),
@@ -859,6 +866,13 @@ class AccountInternal extends PureComponent<
 
       // If we have changed transactions, update them in the database
       if (changedTransactions.length > 0) {
+        const accounts = new Map(this.props.accounts.map(a => [a.id, a]));
+        for (const row of changedTransactions) {
+          const currency = accounts.get(row.account)?.currency;
+          if (currency && row.amount == null) {
+            await ensureRates(currency, [row.date]);
+          }
+        }
         await send('transactions-batch-update', {
           updated: changedTransactions,
         });
@@ -872,7 +886,7 @@ class AccountInternal extends PureComponent<
         addNotification({
           notification: {
             type: 'error',
-            message: 'Failed to apply rules to transactions',
+            message: t('Failed to apply rules to transactions'),
           },
         }),
       );
@@ -1017,12 +1031,18 @@ class AccountInternal extends PureComponent<
     return !accountId || SPECIAL_VIEW_IDS.includes(accountId);
   };
 
+  amountField = () => (this.showAccountColumn() ? '$amount' : accountAmount);
+
   onManageColumns = () => {
+    const isForeignAccount = Boolean(
+      this.props.accounts.find(a => a.id === this.props.accountId)?.currency,
+    );
     const columns = this.props.transactionColumns
       .filter(
         column =>
           (column.id !== 'account' || this.showAccountColumn()) &&
-          (column.id !== 'balance' || this.canCalculateBalance()),
+          (column.id !== 'balance' || this.canCalculateBalance()) &&
+          (column.id !== 'base' || isForeignAccount),
       )
       .map(column => {
         // Balance and cleared visibility can be temporarily overridden in
@@ -1139,7 +1159,9 @@ class AccountInternal extends PureComponent<
   getBalanceQuery(id?: string) {
     return {
       name: `balance-query-${id}`,
-      query: this.makeRootTransactionsQuery().calculate({ $sum: '$amount' }),
+      query: this.makeRootTransactionsQuery().calculate({
+        $sum: this.amountField(),
+      }),
     } as const;
   }
 
@@ -1149,7 +1171,7 @@ class AccountInternal extends PureComponent<
     }
 
     const { data: amount } = await aqlQuery(
-      this.paged.query.calculate({ $sum: '$amount' }),
+      this.paged.query.calculate({ $sum: this.amountField() }),
     );
     return amount;
   };
@@ -1231,16 +1253,16 @@ class AccountInternal extends PureComponent<
       return;
     }
 
-    await reconciliation.createReconciliationTransaction(
-      accountId,
-      diff,
-      // Optimistic UI: update the transaction list before sending the data to the database
-      reconciliationTransactions =>
-        this.setState(state => ({
-          transactions: [...reconciliationTransactions, ...state.transactions],
-        })),
-    );
-    await this.refetchTransactions();
+    try {
+      await reconciliation.createReconciliationTransaction(
+        accountId,
+        diff,
+        this.props.accounts.find(a => a.id === accountId)?.currency,
+      );
+      await this.refetchTransactions();
+    } catch (err) {
+      this.props.dispatch(saveError(err));
+    }
   };
 
   onShowTransactions = async (ids: string[]) => {
@@ -1298,9 +1320,13 @@ class AccountInternal extends PureComponent<
       cleared: transactions.every(t => !!t.cleared),
       date: firstTransaction.date,
       account: firstTransaction.account,
-      amount: transactions
-        .map(t => t.amount)
-        .reduce((total, amount) => total + amount, 0),
+      amount: transactions.reduce((sum, t) => sum + t.amount, 0),
+      ...(firstTransaction.native_amount != null && {
+        native_amount: transactions.reduce(
+          (sum, t) => sum + (t.native_amount ?? 0),
+          0,
+        ),
+      }),
     };
     const childTransactions = transactions.map(t =>
       makeChild(parentTransaction, t),
@@ -1478,7 +1504,7 @@ class AccountInternal extends PureComponent<
     const amountCondition = {
       field: 'amount',
       op: 'isapprox',
-      value: ruleTransaction.amount,
+      value: ruleTransaction.native_amount ?? ruleTransaction.amount,
       type: 'number',
     } satisfies RuleConditionEntity;
 
@@ -1503,7 +1529,7 @@ class AccountInternal extends PureComponent<
         ...childTransactions.flatMap((sub, index) => [
           {
             op: 'set-split-amount',
-            value: sub.amount,
+            value: sub.native_amount ?? sub.amount,
             options: {
               splitIndex: index + 1,
               method: 'fixed-amount',
@@ -2038,6 +2064,7 @@ class AccountInternal extends PureComponent<
 
               <View style={{ flex: 1 }}>
                 <TransactionList
+                  key={accountId}
                   headerContent={undefined}
                   // @ts-expect-error - fix me
                   tableRef={this.table}
@@ -2150,17 +2177,21 @@ function AccountHack(props: AccountHackProps) {
   } = useTransactionBatchActions();
 
   return (
-    <AccountInternal
-      dispatch={dispatch}
-      splitsExpandedDispatch={splitsExpandedDispatch}
-      onBatchEdit={onBatchEdit}
-      onBatchDuplicate={onBatchDuplicate}
-      onBatchLinkSchedule={onBatchLinkSchedule}
-      onBatchUnlinkSchedule={onBatchUnlinkSchedule}
-      onBatchDelete={onBatchDelete}
-      onSetTransfer={onSetTransfer}
-      {...props}
-    />
+    <AccountCurrencyFormat
+      account={props.accounts.find(a => a.id === props.accountId)}
+    >
+      <AccountInternal
+        dispatch={dispatch}
+        splitsExpandedDispatch={splitsExpandedDispatch}
+        onBatchEdit={onBatchEdit}
+        onBatchDuplicate={onBatchDuplicate}
+        onBatchLinkSchedule={onBatchLinkSchedule}
+        onBatchUnlinkSchedule={onBatchUnlinkSchedule}
+        onBatchDelete={onBatchDelete}
+        onSetTransfer={onSetTransfer}
+        {...props}
+      />
+    </AccountCurrencyFormat>
   );
 }
 

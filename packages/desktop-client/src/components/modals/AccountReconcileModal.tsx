@@ -17,6 +17,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { FieldLabel } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
 import { useAccount } from '#hooks/useAccount';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
@@ -30,10 +31,16 @@ type AccountReconcileModalProps = Extract<
   { name: 'account-reconcile' }
 >['options'];
 
-export function AccountReconcileModal({
-  accountId,
-  onReconcile,
-}: AccountReconcileModalProps) {
+export function AccountReconcileModal(props: AccountReconcileModalProps) {
+  const account = useAccount(props.accountId);
+  return (
+    <AccountCurrencyFormat account={account}>
+      <ReconcileForm {...props} />
+    </AccountCurrencyFormat>
+  );
+}
+
+function ReconcileForm({ accountId, onReconcile }: AccountReconcileModalProps) {
   const { t } = useTranslation();
   const account = useAccount(accountId);
   const clearedBalance = useSheetValue<'account', 'balanceCleared'>(
@@ -93,8 +100,10 @@ export function AccountReconcileModal({
               >
                 <CalculatorAmountInput
                   key={amountInputKey}
-                  value={integerToAmount(amount)}
-                  onChange={newAmount => setAmount(amountToInteger(newAmount))}
+                  value={integerToAmount(amount, format.precision)}
+                  onChange={newAmount =>
+                    setAmount(amountToInteger(newAmount, format.precision))
+                  }
                   autoFocus
                   autoFocusDelay={150}
                   variant="large"

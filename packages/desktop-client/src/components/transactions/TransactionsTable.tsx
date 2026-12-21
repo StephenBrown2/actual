@@ -65,6 +65,7 @@ import {
 import {
   amountToCurrency,
   currencyToAmount,
+  getNumberFormat,
   integerToCurrency,
   titleFirst,
 } from '@actual-app/core/shared/util';
@@ -108,6 +109,10 @@ import type {
   TableNavigator,
   TableProps,
 } from '#components/table';
+import {
+  BudgetCurrencyFormat,
+  useAccountCurrency,
+} from '#hooks/currencyFormatContext';
 import {
   SchedulesProvider,
   useCachedSchedules,
@@ -202,11 +207,15 @@ export function useAmountColumnWidths(
   transactions: TransactionEntity[],
   balances: Record<TransactionEntity['id'], IntegerAmount> | null,
 ): AmountColumnWidths {
+  const precision = useAccountCurrency()?.currency_precision;
+  const { formatter } = getNumberFormat({ decimalPlaces: precision });
   const debitCreditValues = transactions.map(t =>
-    integerToCurrency(Math.abs(t.amount ?? 0)),
+    integerToCurrency(Math.abs(t.amount ?? 0), formatter, precision),
   );
   const balanceValues = balances
-    ? Object.values(balances).map(balance => integerToCurrency(balance))
+    ? Object.values(balances).map(balance =>
+        integerToCurrency(balance, formatter, precision),
+      )
     : [];
 
   return {
@@ -246,6 +255,7 @@ const TransactionHeader = memo(
     const dispatchSelected = useSelectedDispatch();
     const { t } = useTranslation();
     const columnLabels = useTransactionTableColumnLabels();
+    const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
 
     useHotkeys(
       'ctrl+a, cmd+a, meta+a',
@@ -319,6 +329,12 @@ const TransactionHeader = memo(
         alignItems: 'flex-end',
         marginRight: -5,
         sortDirection: 'desc',
+      },
+      base: {
+        value: defaultCurrencyCode || columnLabels.base,
+        width: amountColumnWidths.amount,
+        alignItems: 'flex-end',
+        marginRight: -5,
       },
       balance: {
         value: t('Balance'),
@@ -1126,23 +1142,30 @@ const Transaction = memo(function Transaction({
   const dispatch = useDispatch();
   const dispatchSelected = useSelectedDispatch();
   const triggerRef = useRef(null);
+  const precision = useAccountCurrency()?.currency_precision;
+  const { formatter: amountFormatter } = getNumberFormat({
+    decimalPlaces: precision,
+  });
 
+  const [prevPrecision, setPrevPrecision] = useState(precision);
   const [prevShowZero, setPrevShowZero] = useState(showZeroInDeposit);
   const [prevTransaction, setPrevTransaction] = useState(originalTransaction);
   const [transaction, setTransaction] = useState(() =>
-    serializeTransaction(originalTransaction, showZeroInDeposit),
+    serializeTransaction(originalTransaction, showZeroInDeposit, precision),
   );
   const isPreview = isPreviewId(transaction.id);
 
   if (
     originalTransaction !== prevTransaction ||
-    showZeroInDeposit !== prevShowZero
+    showZeroInDeposit !== prevShowZero ||
+    precision !== prevPrecision
   ) {
     setTransaction(
-      serializeTransaction(originalTransaction, showZeroInDeposit),
+      serializeTransaction(originalTransaction, showZeroInDeposit, precision),
     );
     setPrevTransaction(originalTransaction);
     setPrevShowZero(showZeroInDeposit);
+    setPrevPrecision(precision);
   }
 
   const [showReconciliationWarning, setShowReconciliationWarning] =
@@ -1166,6 +1189,7 @@ const Transaction = memo(function Transaction({
       const isReconciledField =
         name === 'credit' ||
         name === 'debit' ||
+        name === 'base' ||
         name === 'payee' ||
         name === 'account' ||
         name === 'date';
@@ -1292,10 +1316,13 @@ const Transaction = memo(function Transaction({
       const deserialized = deserializeTransaction(
         newTransaction,
         originalTransaction,
+        precision,
       );
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
-      setTransaction(serializeTransaction(deserialized, showZeroInDeposit));
+      setTransaction(
+        serializeTransaction(deserialized, showZeroInDeposit, precision),
+      );
 
       const deserializedName = ['credit', 'debit'].includes(name)
         ? 'amount'
@@ -1355,6 +1382,7 @@ const Transaction = memo(function Transaction({
     amount,
     debit,
     credit,
+    base = '',
     payee: payeeId,
     imported_payee: importedPayee,
     notes,
@@ -1381,6 +1409,8 @@ const Transaction = memo(function Transaction({
   const account = accounts && accountId && getAccountsById(accounts)[accountId];
 
   const isChild = transaction.is_child;
+  const isForeignAggregate =
+    precision == null && originalTransaction.native_amount != null;
   const transferAcct =
     isTemporaryId(id) && payee?.transfer_acct
       ? getAccountsById(accounts)[payee.transfer_acct]
@@ -1993,25 +2023,31 @@ const Transaction = memo(function Transaction({
                   monthUtils.monthFromDate(transaction.date),
                 )}
               >
-                <CategoryAutocomplete
-                  categoryGroups={categoryGroups}
-                  value={categoryId ?? null}
-                  focused
-                  clearOnBlur={false}
-                  showSplitOption={
-                    !isChild && !isParent && allowSplitTransaction
-                  }
-                  shouldSaveFromKey={shouldSaveFromKey}
-                  inputProps={{ onBlur, onKeyDown, style: inputStyle }}
-                  onUpdate={onUpdate}
-                  onSelect={onSave}
-                  showHiddenCategories={showHiddenCategories}
-                />
+                <BudgetCurrencyFormat>
+                  <CategoryAutocomplete
+                    categoryGroups={categoryGroups}
+                    value={categoryId ?? null}
+                    focused
+                    clearOnBlur={false}
+                    showSplitOption={
+                      !isChild &&
+                      !isParent &&
+                      !isForeignAggregate &&
+                      allowSplitTransaction
+                    }
+                    shouldSaveFromKey={shouldSaveFromKey}
+                    inputProps={{ onBlur, onKeyDown, style: inputStyle }}
+                    onUpdate={onUpdate}
+                    onSelect={onSave}
+                    showHiddenCategories={showHiddenCategories}
+                  />
+                </BudgetCurrencyFormat>
               </SheetNameProvider>
             )}
           </CustomCell>
         );
-      case 'payment':
+      case 'payment': {
+        const formattedZero = amountFormatter.format(0);
         return (
           <InputCell
             key={columnId}
@@ -2019,25 +2055,26 @@ const Transaction = memo(function Transaction({
             type="input"
             width={amountColumnWidths.amount}
             name="debit"
-            exposed={focusedField === 'debit'}
-            focused={focusedField === 'debit'}
-            value={debit === '' && credit === '' ? amountToCurrency(0) : debit}
+            exposed={focusedField === 'debit' && !isForeignAggregate}
+            focused={focusedField === 'debit' && !isForeignAggregate}
+            value={debit === '' && credit === '' ? formattedZero : debit}
             formatter={value =>
               // reformat value so since we might have kept decimals
-              value ? amountToCurrency(currencyToAmount(value) || 0) : ''
+              value ? amountFormatter.format(currencyToAmount(value) || 0) : ''
             }
             valueStyle={valueStyle}
             textAlign="right"
             title={debit}
-            onExpose={name => !isPreview && onEdit(id, name)}
+            onExpose={name =>
+              !isPreview && !isForeignAggregate && onEdit(id, name)
+            }
             style={{
               ...(isParent && { fontStyle: 'italic' }),
               ...styles.tnum,
               ...amountStyle,
             }}
             inputProps={{
-              value:
-                debit === '' && credit === '' ? amountToCurrency(0) : debit,
+              value: debit === '' && credit === '' ? formattedZero : debit,
               onUpdate: onUpdate.bind(null, 'debit'),
               'data-1p-ignore': true,
             }}
@@ -2046,7 +2083,8 @@ const Transaction = memo(function Transaction({
             }}
           />
         );
-      case 'deposit':
+      }
+      case 'deposit': {
         return (
           <InputCell
             key={columnId}
@@ -2054,17 +2092,19 @@ const Transaction = memo(function Transaction({
             type="input"
             width={amountColumnWidths.amount}
             name="credit"
-            exposed={focusedField === 'credit'}
-            focused={focusedField === 'credit'}
+            exposed={focusedField === 'credit' && !isForeignAggregate}
+            focused={focusedField === 'credit' && !isForeignAggregate}
             value={credit}
             formatter={value =>
               // reformat value so since we might have kept decimals
-              value ? amountToCurrency(currencyToAmount(value) || 0) : ''
+              value ? amountFormatter.format(currencyToAmount(value) || 0) : ''
             }
             valueStyle={valueStyle}
             textAlign="right"
             title={credit}
-            onExpose={name => !isPreview && onEdit(id, name)}
+            onExpose={name =>
+              !isPreview && !isForeignAggregate && onEdit(id, name)
+            }
             style={{
               ...(isParent && { fontStyle: 'italic' }),
               ...styles.tnum,
@@ -2073,6 +2113,54 @@ const Transaction = memo(function Transaction({
             inputProps={{
               value: credit,
               onUpdate: onUpdate.bind(null, 'credit'),
+              'data-1p-ignore': true,
+            }}
+            privacyFilter={{
+              activationFilters: [!isTemporaryId(transaction.id)],
+            }}
+          />
+        );
+      }
+      case 'base':
+        return isChild ? (
+          <Cell
+            key={columnId}
+            name="base"
+            value={
+              transaction._baseAmount != null
+                ? integerToCurrency(transaction._baseAmount)
+                : ''
+            }
+            valueStyle={valueStyle ?? { color: theme.tableTextSubdued }}
+            style={{ ...styles.tnum, ...amountStyle }}
+            width={amountColumnWidths.amount}
+            textAlign="right"
+            privacyFilter
+          />
+        ) : (
+          <InputCell
+            key={columnId}
+            type="input"
+            width={amountColumnWidths.amount}
+            name="base"
+            exposed={focusedField === 'base'}
+            focused={focusedField === 'base'}
+            value={base}
+            formatter={value =>
+              value ? amountToCurrency(currencyToAmount(value) || 0) : ''
+            }
+            valueStyle={valueStyle ?? { color: theme.tableTextSubdued }}
+            textAlign="right"
+            title={base}
+            onExpose={name => !isPreview && onEdit(id, name)}
+            style={{
+              ...(isParent && { fontStyle: 'italic' }),
+              ...styles.tnum,
+              ...amountStyle,
+            }}
+            inputProps={{
+              value: base,
+              onUpdate: onUpdate.bind(null, 'base'),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2089,7 +2177,7 @@ const Transaction = memo(function Transaction({
             value={
               runningBalance == null || isChild || isTemporaryId(id)
                 ? ''
-                : integerToCurrency(runningBalance)
+                : integerToCurrency(runningBalance, amountFormatter, precision)
             }
             valueStyle={{
               color:
@@ -2271,7 +2359,7 @@ const Transaction = memo(function Transaction({
                 textAlign: 'right',
               }}
             >
-              {integerToCurrency(amount)}
+              {integerToCurrency(amount, amountFormatter, precision)}
             </Text>
           </View>
         )}
@@ -2405,6 +2493,8 @@ function TransactionError({
   onDistributeRemainder,
   style,
 }: TransactionErrorProps) {
+  const precision = useAccountCurrency()?.currency_precision;
+  const { formatter } = getNumberFormat({ decimalPlaces: precision });
   switch (error.type) {
     case 'SplitTransactionError':
       if (error.version === 1) {
@@ -2424,6 +2514,8 @@ function TransactionError({
               <Text style={{ fontWeight: 500 }}>
                 {integerToCurrency(
                   isDeposit ? error.difference : -error.difference,
+                  formatter,
+                  precision,
                 )}
               </Text>
             </Text>
@@ -2680,7 +2772,7 @@ type TransactionTableInnerProps = {
   dateFormat: string | undefined;
   hideFraction: boolean;
   renderEmpty: ReactNode | (() => ReactNode);
-  onSave: (transaction: TransactionEntity) => void;
+  onSave: (transaction: TransactionEntity) => Promise<void> | void;
   onApplyRules: (
     transaction: TransactionEntity,
     field: string,
@@ -2689,7 +2781,7 @@ type TransactionTableInnerProps = {
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onCloseAddTransaction: () => void;
-  onAdd: (transactions: TransactionEntity[]) => void;
+  onAdd: (transactions: TransactionEntity[]) => Promise<void> | void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
   onNavigateToTransferAccount: NavigateToTransferAccount;
@@ -3098,7 +3190,7 @@ export type TransactionTableProps = {
   dateFormat: string | undefined;
   hideFraction: boolean;
   renderEmpty: ReactNode | (() => ReactNode);
-  onSave: (transaction: TransactionEntity) => void;
+  onSave: (transaction: TransactionEntity) => Promise<void> | void;
   onApplyRules: (
     transaction: TransactionEntity,
     field: string | null,
@@ -3110,7 +3202,7 @@ export type TransactionTableProps = {
     onlyIfLastChildWithRemainder?: boolean,
   ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
-  onAdd: (transactions: TransactionEntity[]) => void;
+  onAdd: (transactions: TransactionEntity[]) => Promise<void> | void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
   onNavigateToTransferAccount: NavigateToTransferAccount;
@@ -3150,6 +3242,7 @@ export const TransactionTable = forwardRef(
     const { t } = useTranslation();
 
     const dispatch = useDispatch();
+    const isForeignAccount = Boolean(useAccountCurrency());
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
     const [upcomingLength = DEFAULT_UPCOMING_SCHEDULE_DAYS] = useSyncedPref(
       'upcomingScheduledTransactionLength',
@@ -3184,6 +3277,8 @@ export const TransactionTable = forwardRef(
               return !!showGroup;
             case 'balance':
               return showBalances;
+            case 'base':
+              return isForeignAccount;
             case 'cleared':
               return showCleared;
             default:
@@ -3197,6 +3292,7 @@ export const TransactionTable = forwardRef(
         showGroup,
         showBalances,
         showCleared,
+        isForeignAccount,
       ],
     );
     const [prevIsAdding, setPrevIsAdding] = useState(false);
@@ -3392,6 +3488,7 @@ export const TransactionTable = forwardRef(
     const shouldSchedule = useRef(false);
     const shouldAdd = useRef(false);
     const shouldAddAndClose = useRef(false);
+    const addingRef = useRef(false);
     const pendingConvertToSchedule = useRef<null | {
       daysUntilTransaction: number;
       upcomingDays: number;
@@ -3438,6 +3535,9 @@ export const TransactionTable = forwardRef(
     }
 
     if (shouldAdd.current || shouldAddAndClose.current) {
+      const addAndClose = shouldAddAndClose.current;
+      shouldAdd.current = false;
+      shouldAddAndClose.current = false;
       if (newTransactions?.[0] && newTransactions[0].account == null) {
         dispatch(
           addNotification({
@@ -3448,29 +3548,40 @@ export const TransactionTable = forwardRef(
           }),
         );
         newNavigator.onEdit('temp', 'account');
-      } else {
+      } else if (!addingRef.current) {
         const transactions = latestState.current.newTransactions;
-
-        if (shouldAddAndClose.current) {
-          props.onAdd(transactions);
-          props.onCloseAddTransaction();
+        const finishAdd = () => {
+          if (addAndClose) {
+            props.onCloseAddTransaction();
+          } else {
+            const lastDate =
+              transactions.length > 0 ? transactions[0].date : null;
+            clearedFields.current.clear();
+            setNewTransactions(
+              makeTemporaryTransactions(
+                props.currentAccountId,
+                props.currentCategoryId,
+                lastDate,
+              ),
+            );
+            newNavigator.onEdit('temp', 'date');
+          }
+        };
+        const result = props.onAdd(transactions);
+        if (result && typeof result.then === 'function') {
+          addingRef.current = true;
+          void result
+            .then(finishAdd)
+            .catch(() => {
+              // Keep the new transaction editable when a save fails (e.g. missing rate).
+            })
+            .finally(() => {
+              addingRef.current = false;
+            });
         } else {
-          const lastDate =
-            transactions.length > 0 ? transactions[0].date : null;
-          clearedFields.current.clear();
-          setNewTransactions(
-            makeTemporaryTransactions(
-              props.currentAccountId,
-              props.currentCategoryId,
-              lastDate,
-            ),
-          );
-          newNavigator.onEdit('temp', 'date');
-          props.onAdd(transactions);
+          finishAdd();
         }
       }
-      shouldAdd.current = false;
-      shouldAddAndClose.current = false;
     }
 
     if (shouldSchedule.current) {
@@ -3641,6 +3752,11 @@ export const TransactionTable = forwardRef(
 
       if (item?.id && isPreviewId(item.id)) {
         fields = ['select'];
+      }
+      if (!isForeignAccount && item?.native_amount != null) {
+        fields = fields.filter(
+          f => f !== 'debit' && f !== 'credit' && f !== 'account',
+        );
       }
       if (item?.id && isTemporaryId(item.id)) {
         // You can't focus the select/delete button of temporary
@@ -3816,7 +3932,7 @@ export const TransactionTable = forwardRef(
               : newTrans,
           );
         } else {
-          onSaveProp(groupedTransaction);
+          await onSaveProp(groupedTransaction);
         }
       },
       [onSaveProp, onApplyRulesProp],

@@ -69,5 +69,21 @@ describe('Transfer', () => {
         }),
       ),
     ).toBeFalsy();
+
+    // cross-currency transactions with canceling budget amounts can link
+    expect(
+      transfer.validForTransfer(
+        await createTransaction('one', -11000, { native_amount: -10000 }),
+        await createTransaction('two', 11000),
+      ),
+    ).toBeTruthy();
+
+    // foreign transactions with non-canceling budget amounts cannot link
+    expect(
+      transfer.validForTransfer(
+        await createTransaction('one', -11000, { native_amount: -10000 }),
+        await createTransaction('two', 10500),
+      ),
+    ).toBeFalsy();
   });
 });

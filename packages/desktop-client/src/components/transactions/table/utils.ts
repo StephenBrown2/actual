@@ -1,7 +1,10 @@
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import { currentDay } from '@actual-app/core/shared/months';
+import { isTemporaryId } from '@actual-app/core/shared/transactions';
 import {
   amountToInteger,
+  getNumberFormat,
+  integerToCurrency,
   integerToCurrencyWithDecimal,
 } from '@actual-app/core/shared/util';
 import type { CurrencyAmount } from '@actual-app/core/shared/util';
@@ -12,10 +15,13 @@ import type {
 } from '@actual-app/core/types/models';
 import { isValid as isDateValid, parseISO } from 'date-fns';
 
-export type SerializedTransaction = Omit<TransactionEntity, 'date'> & {
+import type { RegisterRow } from '#components/transactions/nativeRegister';
+
+export type SerializedTransaction = Omit<RegisterRow, 'date'> & {
   date: string;
   debit: CurrencyAmount;
   credit: CurrencyAmount;
+  base?: CurrencyAmount;
 };
 
 export type TransactionEditFunction = (
@@ -28,9 +34,20 @@ export type TransactionUpdateFunction = <T extends keyof SerializedTransaction>(
   value: SerializedTransaction[T],
 ) => void;
 
+function formatEditableAmount(value: number, precision?: number) {
+  return precision == null
+    ? integerToCurrencyWithDecimal(value)
+    : integerToCurrency(
+        value,
+        getNumberFormat({ decimalPlaces: precision }).formatter,
+        precision,
+      );
+}
+
 export function serializeTransaction(
-  transaction: TransactionEntity,
+  transaction: RegisterRow,
   showZeroInDeposit?: boolean,
+  precision?: number,
 ): SerializedTransaction {
   const { amount, date: originalDate } = transaction;
 
@@ -61,16 +78,27 @@ export function serializeTransaction(
   return {
     ...transaction,
     date,
-    debit: debit != null ? integerToCurrencyWithDecimal(debit) : '',
-    credit: credit != null ? integerToCurrencyWithDecimal(credit) : '',
+    debit: debit != null ? formatEditableAmount(debit, precision) : '',
+    credit: credit != null ? formatEditableAmount(credit, precision) : '',
+    base:
+      transaction._baseAmount != null
+        ? integerToCurrencyWithDecimal(transaction._baseAmount)
+        : '',
   };
 }
 
 export function deserializeTransaction(
   transaction: SerializedTransaction,
-  originalTransaction: TransactionEntity,
-) {
-  const { debit, credit, date: originalDate, ...realTransaction } = transaction;
+  originalTransaction: RegisterRow,
+  precision?: number,
+): RegisterRow {
+  const {
+    debit,
+    credit,
+    base,
+    date: originalDate,
+    ...realTransaction
+  } = transaction;
 
   let amount: number | null;
   if (debit !== '') {
@@ -82,14 +110,40 @@ export function deserializeTransaction(
 
   amount =
     amount != null
-      ? amountToInteger(amount)
+      ? amountToInteger(amount, precision)
       : (realTransaction.amount ?? originalTransaction.amount);
   let date = originalDate;
   if (date == null) {
     date = originalTransaction.date || currentDay();
   }
 
-  return { ...realTransaction, date, amount };
+  const origBase =
+    originalTransaction._baseAmount != null
+      ? integerToCurrencyWithDecimal(originalTransaction._baseAmount)
+      : '';
+  let _baseAmount = originalTransaction._baseAmount;
+  if (isTemporaryId(transaction.id) || base !== origBase) {
+    const parsedBase =
+      base != null && base !== '' ? evalArithmetic(base, null) : null;
+    if (parsedBase != null) {
+      const signed = amount * parsedBase < 0 ? -parsedBase : parsedBase;
+      _baseAmount = amountToInteger(signed);
+    } else if (base === '' && isTemporaryId(transaction.id)) {
+      _baseAmount = undefined;
+    }
+  }
+
+  const result: RegisterRow = {
+    ...realTransaction,
+    date,
+    amount,
+  };
+  if (_baseAmount !== undefined) {
+    result._baseAmount = _baseAmount;
+  } else {
+    delete result._baseAmount;
+  }
+  return result;
 }
 
 export function isLastChild(

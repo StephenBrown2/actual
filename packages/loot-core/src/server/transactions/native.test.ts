@@ -141,7 +141,7 @@ describe('frozen amounts', () => {
     });
   });
 
-  it('validates pairs and rejects domestic native amounts and account currency moves', async () => {
+  it('validates pairs and rejects domestic native amounts', async () => {
     const eur = await account('EUR');
     const home = await account();
     const row = { id: 'row', date, account: eur };
@@ -151,15 +151,92 @@ describe('frozen amounts', () => {
     await expect(
       batch({ added: [{ ...row, account: home, native_amount: 1 }] }),
     ).rejects.toThrow('foreign-amount-on-domestic');
-    await batch({ added: [{ ...row, native_amount: 5, amount: 10 }] });
-    await expect(
-      batch({ updated: [{ id: row.id, account: home }] }),
-    ).rejects.toThrow('foreign-move-unsupported');
-    expect(await db.getTransaction(row.id)).toMatchObject({
-      account: eur,
-      native_amount: 5,
-      amount: 10,
+  });
+
+  it('keeps the base amount and converts the rest when moved to another currency', async () => {
+    const eur = await account('EUR');
+    const jpy = await account('JPY');
+    const home = await account();
+    await save('JPY', '150');
+    await batch({
+      added: [
+        { id: 'row', date, account: eur, native_amount: 5, amount: 10 },
+        { id: 'split', date, account: home, amount: -100, is_parent: true },
+        ...[-33, -67].map((amount, i) => ({
+          id: 'child' + i,
+          date,
+          account: home,
+          amount,
+          is_child: true,
+          parent_id: 'split',
+        })),
+      ],
     });
+    await expect(
+      batch({ updated: [{ id: 'row', account: jpy, date: '2016-01-01' }] }),
+    ).rejects.toThrow('rate-unavailable');
+    await batch({ updated: [{ id: 'row', account: jpy }] });
+    expect(await db.getTransaction('row')).toMatchObject({
+      account: jpy,
+      amount: 10,
+      native_amount: 15,
+    });
+    await batch({ updated: [{ id: 'row', account: home }] });
+    expect(await db.getTransaction('row')).toMatchObject({
+      account: home,
+      amount: 10,
+      native_amount: null,
+    });
+
+    await expect(
+      batch({ updated: [{ id: 'child0', account: jpy }] }),
+    ).rejects.toThrow('foreign-move-unsupported');
+    await batch({ updated: [{ id: 'split', account: jpy }] });
+    const byId = (a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id);
+    expect((await db.getTransactions(jpy)).sort(byId)).toMatchObject([
+      { id: 'child0', amount: -33, native_amount: -50 },
+      { id: 'child1', amount: -67, native_amount: -100 },
+      { id: 'split', amount: -100, native_amount: -150 },
+    ]);
+    await batch({ updated: [{ id: 'split', account: home }] });
+    expect((await db.getTransactions(home)).sort(byId)).toMatchObject([
+      { id: 'child0', amount: -33, native_amount: null },
+      { id: 'child1', amount: -67, native_amount: null },
+      { id: 'row' },
+      { id: 'split', amount: -100, native_amount: null },
+    ]);
+  });
+
+  it('keeps both sides of a transfer when either moves to another currency', async () => {
+    const eur = await account('EUR');
+    const jpy = await account('JPY');
+    const home = await account();
+    await save('JPY', '150');
+    await batch({
+      added: [
+        {
+          id: 'out',
+          date,
+          account: home,
+          payee: await payee(eur),
+          amount: -110,
+          transfer_native_amount: 100,
+        },
+      ],
+    });
+    await batch({ updated: [{ id: 'out', account: jpy }] });
+    expect(await db.getTransactions(jpy)).toMatchObject([
+      { amount: -110, native_amount: -165 },
+    ]);
+    expect(await db.getTransactions(eur)).toMatchObject([
+      { amount: 110, native_amount: 100, payee: await payee(jpy) },
+    ]);
+    await batch({ updated: [{ id: 'out', payee: await payee(home) }] });
+    expect(await db.getTransactions(home)).toMatchObject([
+      { amount: 110, native_amount: null },
+    ]);
+    expect(await db.getTransactions(eur)).toHaveLength(0);
   });
 
   it('evaluates rule conditions and amount actions in native units', async () => {

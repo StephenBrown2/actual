@@ -8,7 +8,7 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
-import { amountToCurrency } from '@actual-app/core/shared/util';
+import { getNumberFormat } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
 import { Checkbox } from '#components/forms';
@@ -27,6 +27,7 @@ type TransactionProps = {
   splitMode: boolean;
   inOutMode: boolean;
   outValue: string;
+  precision?: number;
   flipAmount: boolean;
   multiplierAmount: string;
   categories: CategoryEntity[];
@@ -36,6 +37,7 @@ type TransactionProps = {
 };
 
 export function Transaction({
+  precision,
   transaction: rawTransaction,
   fieldMappings,
   showParsed,
@@ -53,6 +55,9 @@ export function Transaction({
 }: TransactionProps) {
   const { t } = useTranslation();
 
+  const { format: amountToCurrency } = getNumberFormat({
+    decimalPlaces: precision,
+  }).formatter;
   const categoryList = categories.map(category => category.name);
   const transaction = useMemo(
     () =>
@@ -80,6 +85,7 @@ export function Transaction({
       outValue,
       flipAmount,
       multiplierAmount,
+      precision,
     );
   }, [
     rawTransaction,
@@ -89,6 +95,7 @@ export function Transaction({
     outValue,
     flipAmount,
     multiplierAmount,
+    precision,
   ]);
 
   return (

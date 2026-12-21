@@ -30,6 +30,7 @@ type SimpleFinAccount = {
   id: string;
   name: string;
   balance: number;
+  currency: string;
   org: {
     name: string;
     domain: string;
@@ -44,6 +45,7 @@ type PluggyAiAccount = {
   taxNumber: string;
   owner: string;
   balance: number;
+  currencyCode: string;
   bankData: {
     automaticallyInvestedBalance: number;
     closingBalance: number;
@@ -441,6 +443,7 @@ export function useBuiltInBankSyncProviders({
         orgDomain: oldAccount.org.domain,
         orgId: oldAccount.org.id,
         balance: oldAccount.balance,
+        currency: oldAccount.currency,
       }));
 
       dispatch(
@@ -536,6 +539,7 @@ export function useBuiltInBankSyncProviders({
               ? oldAccount.bankData.automaticallyInvestedBalance +
                 oldAccount.bankData.closingBalance
               : oldAccount.balance,
+          currency: oldAccount.currencyCode,
         }),
       );
 
@@ -602,6 +606,7 @@ export function useBuiltInBankSyncProviders({
         orgDomain: string;
         orgId: string;
         balance: number;
+        currency: string;
       };
 
       for (const oldAccount of results.accounts ?? []) {
@@ -612,6 +617,7 @@ export function useBuiltInBankSyncProviders({
           orgDomain: oldAccount.connection.name,
           orgId: oldAccount.connection._id,
           balance: oldAccount.balance.current,
+          currency: oldAccount.balance.currency,
         };
 
         newAccounts.push(newAccount);

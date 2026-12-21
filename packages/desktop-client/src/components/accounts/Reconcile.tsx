@@ -139,12 +139,9 @@ export function ReconcileMenu({
   onReconcile,
   onClose,
 }: ReconcileMenuProps) {
-  const balanceQuery = bindings.accountBalance(account.id);
-  const clearedBalance = useSheetValue<'account', `balance-${string}-cleared`>({
-    name: (balanceQuery.name + '-cleared') as `balance-${string}-cleared`,
-    value: null,
-    query: balanceQuery.query.filter({ cleared: true }),
-  });
+  const clearedBalance = useSheetValue<'account', 'balanceCleared'>(
+    bindings.accountBalanceCleared(account.id),
+  );
   const lastSyncedBalance = account.balance_current;
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';

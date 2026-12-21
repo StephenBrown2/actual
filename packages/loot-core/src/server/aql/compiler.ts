@@ -588,6 +588,13 @@ const compileFunction = saveStack('function', (state, func) => {
       valArray(state, args, ['float']);
       return typed(`(-${val(state, args[0])})`, args[0].type);
     }
+    case '$coalesce': {
+      validateArgLength(args, 2);
+      return typed(
+        `COALESCE(${valArray(state, args).join(', ')})`,
+        args[0].type,
+      );
+    }
     case '$abs': {
       validateArgLength(args, 1);
       valArray(state, args, ['float']);

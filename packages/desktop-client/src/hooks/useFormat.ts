@@ -22,6 +22,7 @@ import type {
   IntegerAmount,
 } from '@actual-app/core/shared/util';
 
+import { useAccountCurrency } from './currencyFormatContext';
 import { useSyncedPref } from './useSyncedPref';
 
 export type FormatType =
@@ -109,6 +110,7 @@ function format(
 }
 
 export function useFormat(): UseFormatResult {
+  const account = useAccountCurrency();
   const [filePrecision] = useSyncedPref('amountPrecision');
 
   const [numberFormatPref] = useSyncedPref('numberFormat');
@@ -122,18 +124,20 @@ export function useFormat(): UseFormatResult {
   const {
     currency: activeCurrency,
     precision,
-    inputDecimalPlaces,
+    inputDecimalPlaces: displayPlaces,
     symbolPosition,
     spaceBetween,
   } = resolveMoneyFormat(
     {
-      defaultCurrencyCode: defaultCurrencyCodePref,
+      defaultCurrencyCode: account?.currency ?? defaultCurrencyCodePref,
       hideFraction: hideFractionPref,
       currencySymbolPosition: symbolPositionPref,
       currencySpaceBetweenAmountAndSymbol: spaceEnabledPref,
     },
-    readAmountPrecision(filePrecision),
+    account?.currency_precision ?? readAmountPrecision(filePrecision),
   );
+
+  const inputDecimalPlaces = account ? precision : displayPlaces;
 
   const { format: numberFormat, hideFraction } = parseNumberFormat({
     format: numberFormatPref,

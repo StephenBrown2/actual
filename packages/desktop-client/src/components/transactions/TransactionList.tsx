@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 // TODO: remove strict
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
@@ -9,6 +9,7 @@ import { send } from '@actual-app/core/platform/client/connection';
 import {
   addSplitTransaction,
   applyTransactionDiff,
+  deleteTransaction,
   isPreviewId,
   makeEmptySplitSubtransactions,
   realizeTempTransactions,
@@ -25,7 +26,9 @@ import type {
   TransactionEntity,
   TransactionFilterEntity,
 } from '@actual-app/core/types/models';
+import { t } from 'i18next';
 
+import { ensureRates } from '#accounts/ensureRates';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import type { TableHandleRef } from '#components/table';
 import { isValidBoundaryDrop } from '#hooks/useDragDrop';
@@ -37,30 +40,20 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
 import { applyRulesToTransaction } from './applyRulesToTransaction';
+import {
+  balanced,
+  nativeRow,
+  rowCurrencies,
+  runRegisterRules,
+  saveError,
+  saveRegister,
+  withDrafts,
+} from './nativeRegister';
+import type { RegisterRow } from './nativeRegister';
 import { isLastChild } from './table/utils';
 import type { ClearedFieldsByTransaction } from './table/utils';
 import { TransactionTable } from './TransactionsTable';
 import type { TransactionTableProps } from './TransactionsTable';
-// When data changes, there are two ways to update the UI:
-//
-// * Optimistic updates: we apply the needed updates to local data
-//   and rerender immediately, and send off the changes to the
-//   server. Currently, it assumes the server request is successful.
-//   If it fails the user will see a generic error which isn't
-//   great, but since the server is local a failure is very
-//   unlikely. Still, we should notify errors better.
-//
-// * A full refetch and rerender: this is needed when applying
-//   updates locally is too complex. Usually this happens when
-//   changing a field that data is sorted on: we're not going
-//   to resort the data in memory, we want to rely on the database
-//   for that. So we need to do a full refresh.
-//
-// When writing updates, it's up to you to decide which one to do.
-// Optimistic updates feel snappy, but they might show data
-// differently than a full refresh. It's up to you to decide which
-// one to use when doing updates.
-
 function saveDiff(
   diff: Partial<Diff<TransactionEntity>>,
   learnCategories: boolean,
@@ -135,7 +128,7 @@ type TransactionListProps = Pick<
   onApplyFilter: (
     f: Partial<RuleConditionEntity> | TransactionFilterEntity,
   ) => void;
-  onRefetch: () => void;
+  onRefetch: () => Promise<void> | void;
 };
 
 export function TransactionList({
@@ -187,108 +180,218 @@ export function TransactionList({
   const navigate = useNavigate();
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
+  const currency = account?.currency ?? null;
+  const [drafts, setDrafts] = useState<Record<string, RegisterRow[]>>({});
+  const [prevAccountId, setPrevAccountId] = useState(account?.id);
 
-  const transactionsLatest = useRef<readonly TransactionEntity[]>([]);
+  if (account?.id !== prevAccountId) {
+    setPrevAccountId(account?.id);
+    if (Object.keys(drafts).length > 0) {
+      setDrafts({});
+    }
+  }
+
+  // React Compiler bails out on TransactionList, so memoize projected rows to
+  // keep stable row identities for memoized Transaction rows.
+  const postedTransactions = useMemo<readonly RegisterRow[]>(
+    () => (currency ? transactions.map(nativeRow) : transactions),
+    [currency, transactions],
+  );
+  const displayTransactions = useMemo<RegisterRow[]>(
+    () =>
+      currency
+        ? withDrafts(allTransactions.map(nativeRow), drafts)
+        : allTransactions,
+    [allTransactions, currency, drafts],
+  );
+
+  const postedLatest = useRef<readonly RegisterRow[]>([]);
+  const transactionsLatest = useRef<readonly RegisterRow[]>([]);
+  const familyQueueRef = useRef(new Map<string, Promise<void>>());
   useLayoutEffect(() => {
-    transactionsLatest.current = transactions;
-  }, [transactions]);
+    postedLatest.current = postedTransactions;
+    transactionsLatest.current = currency
+      ? withDrafts(postedTransactions, drafts)
+      : transactions;
+  }, [currency, drafts, postedTransactions, transactions]);
 
-  const onAdd = useCallback(
-    async (newTransactions: TransactionEntity[]) => {
-      newTransactions = realizeTempTransactions(newTransactions);
-      await saveDiff({ added: newTransactions }, isLearnCategoriesEnabled);
-      onRefetch();
-    },
-    [isLearnCategoriesEnabled, onRefetch],
-  );
+  function clearDraft(id: string, saved?: RegisterRow[]) {
+    setDrafts(prev => {
+      if (!prev[id] || (saved && prev[id] !== saved)) return prev;
+      const { [id]: _removed, ...rest } = prev;
+      return rest;
+    });
+  }
 
-  const onSave = useCallback(
-    async (transaction: TransactionEntity) => {
-      const saveTransaction = async () => {
-        const changes = updateTransaction(
-          transactionsLatest.current,
-          transaction,
+  function saveFamily(
+    id: string,
+    data: readonly RegisterRow[],
+    dateChanged = false,
+  ) {
+    if (!currency) return Promise.resolve();
+    const belongs = (row: RegisterRow) => row.id === id || row.parent_id === id;
+    const rows = data.filter(belongs);
+    if (dateChanged) rows[0] = { ...rows[0], sort_order: Date.now() };
+    // Keep the entire draft through rate lookup, failed saves and refetches.
+    setDrafts(prev => ({ ...prev, [id]: rows }));
+    if (!balanced(rows)) return Promise.resolve();
+
+    const prev = familyQueueRef.current.get(id) ?? Promise.resolve();
+    const next = prev.then(async () => {
+      try {
+        await saveRegister(
+          currency,
+          postedLatest.current.filter(belongs),
+          rows,
+          isLearnCategoriesEnabled,
+          rowCurrencies(rows, payees, accounts, currency),
         );
-        transactionsLatest.current = changes.data;
-
-        if (changes.diff.updated.length > 0) {
-          const dateChanged = !!changes.diff.updated[0].date;
-          if (dateChanged) {
-            changes.diff.updated[0].sort_order = Date.now();
-            await saveDiff(changes.diff, isLearnCategoriesEnabled);
-            onRefetch();
-          } else {
-            onChange(changes.newTransaction.id, () => changes.newTransaction);
-            void saveDiffAndApply(
-              changes.newTransaction.id,
-              changes.diff,
-              onChange,
-              isLearnCategoriesEnabled,
-            );
-          }
-        }
-      };
-
-      await saveTransaction();
-    },
-    [isLearnCategoriesEnabled, onChange, onRefetch],
-  );
-
-  const onAddSplit = useCallback(
-    (id: TransactionEntity['id'], onlyIfLastChildWithRemainder = false) => {
-      const latest = transactionsLatest.current;
-      if (onlyIfLastChildWithRemainder) {
-        const index = latest.findIndex(t => t.id === id);
-        if (!isLastChild(latest, index)) {
-          return;
-        }
-        const parent = latest.find(t => t.id === latest[index].parent_id);
-        if (!parent?.error) {
-          return;
-        }
+        await onRefetch();
+        clearDraft(id, rows);
+      } catch (err) {
+        dispatch(saveError(err));
       }
+    });
+    const tracked = next.finally(() => {
+      if (familyQueueRef.current.get(id) === tracked) {
+        familyQueueRef.current.delete(id);
+      }
+    });
+    familyQueueRef.current.set(id, tracked);
+    return tracked;
+  }
 
-      const changes = addSplitTransaction(latest, id);
-      transactionsLatest.current = changes.data;
-      onChange(changes.newTransaction.id, () => changes.newTransaction);
-      void saveDiffAndApply(
-        changes.newTransaction.id,
-        changes.diff,
-        onChange,
-        isLearnCategoriesEnabled,
-      );
-      return changes.diff.added[0].id;
-    },
-    [isLearnCategoriesEnabled, onChange],
-  );
+  function onAdd(newTransactions: RegisterRow[]) {
+    const rows = realizeTempTransactions(newTransactions);
+    const rowCurrency =
+      currency ??
+      accounts.find(a => a.id === rows[0]?.account)?.currency ??
+      null;
+    const extra = rowCurrencies(rows, payees, accounts, rowCurrency);
+    const save = async () => {
+      try {
+        await saveRegister(
+          rowCurrency,
+          [],
+          rows,
+          isLearnCategoriesEnabled,
+          extra,
+        );
+      } catch (err) {
+        dispatch(saveError(err));
+        throw err;
+      }
+      await onRefetch();
+    };
+    // Only a save that needs a rate can be refused, so only it holds the entry row.
+    if (rowCurrency || extra.length) return save();
+    void save().catch(() => {
+      // Already reported as a notification.
+    });
+  }
 
-  const onSplit = useCallback(
-    (id: TransactionEntity['id']) => {
-      const changes = splitTransaction(
-        transactionsLatest.current,
-        id,
-        makeEmptySplitSubtransactions,
+  function applyOptimistically(changes: ReturnType<typeof updateTransaction>) {
+    onChange(changes.newTransaction.id, () => changes.newTransaction);
+    void saveDiffAndApply(
+      changes.newTransaction.id,
+      changes.diff,
+      onChange,
+      isLearnCategoriesEnabled,
+    ).catch(err => {
+      dispatch(saveError(err));
+      void onRefetch();
+    });
+  }
+
+  async function onSave(transaction: RegisterRow) {
+    const changes = updateTransaction(transactionsLatest.current, transaction);
+    transactionsLatest.current = changes.data;
+    const dateChanged = !!changes.diff.updated[0]?.date;
+    if (currency) {
+      return saveFamily(
+        transaction.parent_id ?? transaction.id,
+        changes.data,
+        dateChanged,
       );
-      transactionsLatest.current = changes.data;
-      onChange(changes.newTransaction.id, () => changes.newTransaction);
-      void saveDiffAndApply(
-        changes.newTransaction.id,
-        changes.diff,
-        onChange,
-        isLearnCategoriesEnabled,
-      );
-      return changes.diff.added[0].id;
-    },
-    [isLearnCategoriesEnabled, onChange],
-  );
+    }
+    if (!changes.diff.updated.length) return;
+    const { account: movedTo } = changes.diff.updated[0];
+    const extra = rowCurrencies(
+      [{ payee: transaction.payee, account: movedTo }],
+      payees,
+      accounts,
+    );
+    if (!dateChanged && !extra.length) {
+      applyOptimistically(changes);
+      return;
+    }
+    if (dateChanged) changes.diff.updated[0].sort_order = Date.now();
+    try {
+      await ensureRates(extra, [transaction.date]);
+      await saveDiff(changes.diff, isLearnCategoriesEnabled);
+    } catch (err) {
+      dispatch(saveError(err));
+    }
+    await onRefetch();
+  }
+
+  function editSplit(
+    id: string,
+    create: boolean,
+    onlyIfLastChildWithRemainder = false,
+  ) {
+    const rows = transactionsLatest.current;
+    if (onlyIfLastChildWithRemainder) {
+      const index = rows.findIndex(t => t.id === id);
+      if (!isLastChild(rows, index)) return;
+      const parent = rows.find(t => t.id === rows[index].parent_id);
+      if (!parent?.error) return;
+    }
+    const changes = create
+      ? splitTransaction(rows, id, makeEmptySplitSubtransactions)
+      : addSplitTransaction(rows, id);
+    transactionsLatest.current = changes.data;
+    if (currency) {
+      void saveFamily(changes.newTransaction.id, changes.data);
+    } else {
+      applyOptimistically(changes);
+    }
+    return changes.diff.added[0].id;
+  }
+
+  function handleBatchDelete(ids: string[]) {
+    if (currency) {
+      let rows = [...transactionsLatest.current];
+      const selected = rows.filter(row => ids.includes(row.id));
+      if (selected.length && selected.every(row => row.parent_id)) {
+        const touched = new Set<string>();
+        for (const row of selected) {
+          touched.add(row.parent_id!);
+          rows = deleteTransaction(rows, row.id).data;
+        }
+        transactionsLatest.current = rows;
+        for (const id of touched) void saveFamily(id, rows);
+        return;
+      }
+      for (const id of ids) clearDraft(id);
+    }
+    onBatchDelete?.(ids);
+  }
 
   const onApplyRules = useCallback(
     async (
-      transaction: TransactionEntity,
+      transaction: RegisterRow,
       updatedFieldName: string | null = null,
       clearedFields?: ClearedFieldsByTransaction,
     ) => {
-      const afterRules = await send('rules-run', { transaction });
+      const rowCurrency =
+        currency ??
+        accounts.find(a => a.id === transaction.account)?.currency ??
+        null;
+      const afterRules = await runRegisterRules(
+        transaction,
+        Boolean(rowCurrency),
+      );
 
       // Show formula errors if any
       if (afterRules._ruleErrors && afterRules._ruleErrors.length > 0) {
@@ -296,7 +399,9 @@ export function TransactionList({
           addNotification({
             notification: {
               type: 'error',
-              message: `Formula errors in rules:\n${afterRules._ruleErrors.join('\n')}`,
+              message: t('Formula errors in rules\n{{errors}}', {
+                errors: afterRules._ruleErrors.join('\n'),
+              }),
               sticky: true,
             },
           }),
@@ -310,7 +415,7 @@ export function TransactionList({
         clearedFields,
       );
     },
-    [dispatch],
+    [accounts, currency, dispatch],
   );
 
   const onManagePayees = useCallback(
@@ -419,7 +524,7 @@ export function TransactionList({
           id: draggedTrans.schedule,
           targetId: apiTargetId,
         });
-        onRefetch();
+        await onRefetch();
         return;
       }
 
@@ -449,7 +554,7 @@ export function TransactionList({
           accountId: draggedTrans.account,
           targetId: apiTargetId,
         });
-        onRefetch();
+        await onRefetch();
         return;
       }
 
@@ -518,7 +623,7 @@ export function TransactionList({
         accountId: trans.account,
         targetId: apiTargetId,
       });
-      onRefetch();
+      await onRefetch();
     },
     [sortField, ascDesc, isFiltered, allTransactions, onRefetch],
   );
@@ -527,7 +632,7 @@ export function TransactionList({
     <ErrorBoundary FallbackComponent={FeatureErrorFallback}>
       <TransactionTable
         ref={tableRef}
-        transactions={allTransactions}
+        transactions={displayTransactions}
         focusedTransactionId={focusedTransactionId}
         onFocusedTransactionShown={onFocusedTransactionShown}
         loadMoreTransactions={loadMoreTransactions}
@@ -552,10 +657,12 @@ export function TransactionList({
         renderEmpty={renderEmpty}
         onSave={onSave}
         onApplyRules={onApplyRules}
-        onSplit={onSplit}
+        onSplit={id => editSplit(id, true)}
         onCloseAddTransaction={onCloseAddTransaction}
         onAdd={onAdd}
-        onAddSplit={onAddSplit}
+        onAddSplit={(id, onlyIfLastChildWithRemainder) =>
+          editSplit(id, false, onlyIfLastChildWithRemainder)
+        }
         onManagePayees={onManagePayees}
         onCreatePayee={onCreatePayee}
         style={{ backgroundColor: theme.tableBackground }}
@@ -567,7 +674,7 @@ export function TransactionList({
         ascDesc={ascDesc}
         isFiltered={isFiltered}
         onReorder={allowReorder ? onReorder : undefined}
-        onBatchDelete={onBatchDelete}
+        onBatchDelete={handleBatchDelete}
         onBatchDuplicate={onBatchDuplicate}
         onBatchLinkSchedule={onBatchLinkSchedule}
         onBatchUnlinkSchedule={onBatchUnlinkSchedule}

@@ -7,6 +7,19 @@ function tx(id: string, amount: number, parent_id?: string) {
 }
 
 describe('calculateRunningBalancesTopDown', () => {
+  it('subtracts native amounts, including zero, in a foreign register', () => {
+    const balances = calculateRunningBalancesTopDown(
+      [
+        { ...tx('a', -130), native_amount: -200 },
+        { ...tx('b', 50), native_amount: 0 },
+        tx('c', 300),
+      ],
+      'none',
+      100,
+    );
+    expect(Object.fromEntries(balances)).toEqual({ a: 100, b: 300, c: 300 });
+  });
+
   it('full history: last balance equals its own amount', () => {
     const balances = calculateRunningBalancesTopDown(
       [tx('a', 100), tx('b', -50), tx('c', 200)],

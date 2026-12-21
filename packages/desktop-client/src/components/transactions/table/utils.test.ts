@@ -1,6 +1,10 @@
 import type { TransactionEntity } from '@actual-app/core/types/models';
 
-import { deserializeTransaction, shouldApplyRuleChange } from './utils';
+import {
+  deserializeTransaction,
+  serializeTransaction,
+  shouldApplyRuleChange,
+} from './utils';
 import type { SerializedTransaction } from './utils';
 
 describe('shouldApplyRuleChange', () => {
@@ -149,5 +153,56 @@ describe('deserializeTransaction', () => {
         { ...originalTransaction, amount: -2500 },
       ).amount,
     ).toBe(-2500);
+  });
+
+  test('serializes and deserializes foreign precision and base overrides', () => {
+    const jpy = serializeTransaction(
+      {
+        ...originalTransaction,
+        id: 'jpy-1',
+        amount: -1500,
+        _baseAmount: -1000,
+      },
+      false,
+      0,
+    );
+    expect(jpy.debit).toBe('1,500');
+    expect(jpy.base).toBe('-10.00');
+
+    const edited = deserializeTransaction(
+      { ...jpy, debit: '2000', base: '14.50' },
+      {
+        ...originalTransaction,
+        id: 'jpy-1',
+        amount: -1500,
+        _baseAmount: -1000,
+      },
+      0,
+    );
+    expect(edited.amount).toBe(-2000);
+    expect(edited._baseAmount).toBe(-1450);
+
+    const kwd = deserializeTransaction(
+      serialized({ debit: '12.345' }),
+      originalTransaction,
+      3,
+    );
+    expect(kwd.amount).toBe(-12345);
+
+    // Flipping sign on an existing row without touching `base` keeps the old
+    // `_baseAmount` unchanged so nativeDiff omits `amount` and lets the server recompute.
+    const existing = {
+      ...originalTransaction,
+      id: 'eur-1',
+      amount: -10000,
+      _baseAmount: -11000,
+    };
+    const flipped = deserializeTransaction(
+      { ...serializeTransaction(existing, false, 2), debit: '', credit: '200' },
+      existing,
+      2,
+    );
+    expect(flipped.amount).toBe(20000);
+    expect(flipped._baseAmount).toBe(-11000);
   });
 });

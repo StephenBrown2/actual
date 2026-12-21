@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { send } from '@actual-app/core/platform/client/connection';
 import type { SyncResponseWithErrors } from '@actual-app/core/server/accounts/app';
+import { currentDay } from '@actual-app/core/shared/months';
 import type {
   AccountEntity,
   AccountGroupEntity,
@@ -31,6 +32,7 @@ import {
   markUpdatedAccounts,
   setAccountsSyncing,
 } from './accountsSlice';
+import { ensureRates } from './ensureRates';
 import { accountQueries } from './queries';
 
 const invalidateQueries = (queryClient: QueryClient, queryKey?: QueryKey) => {
@@ -57,6 +59,8 @@ const dispatchErrorNotification = (
 };
 
 type CreateAccountPayload = {
+  currency?: string;
+  startingBalanceBase?: number;
   name: string;
   balance: number;
   offBudget: boolean;
@@ -70,21 +74,15 @@ export function useCreateAccountMutation() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: async ({
-      name,
-      balance,
-      offBudget,
-      accountGroupId,
-      newAccountGroupName,
-    }: CreateAccountPayload) => {
-      const id = await send('account-create', {
-        name,
-        balance,
-        offBudget,
-        accountGroupId,
-        newAccountGroupName,
-      });
-      return id;
+    mutationFn: async (payload: CreateAccountPayload) => {
+      if (
+        payload.currency &&
+        payload.balance &&
+        payload.startingBalanceBase == null
+      ) {
+        await ensureRates(payload.currency, [currentDay()]);
+      }
+      return send('account-create', payload);
     },
     onSuccess: () => invalidateQueries(queryClient),
     onError: error => {

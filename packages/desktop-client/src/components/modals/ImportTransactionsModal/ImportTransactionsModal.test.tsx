@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureRates } from '#accounts/ensureRates';
 import { TestProviders } from '#mocks';
 
 import {
@@ -15,12 +16,19 @@ vi.mock('@actual-app/core/platform/client/connection', () => ({
   send: vi.fn(),
 }));
 
+vi.mock('#accounts/ensureRates', () => ({ ensureRates: vi.fn() }));
 const mockPrefs = {};
 vi.mock('#hooks/useSyncedPrefs', () => ({
   useSyncedPrefs: () => [mockPrefs, vi.fn()],
 }));
 
-vi.mock('#hooks/useAccount', () => ({ useAccount: () => undefined }));
+vi.mock('#hooks/useAccount', () => ({
+  useAccount: (id: string) =>
+    ({
+      yen: { currency: 'JPY', currency_precision: 0 },
+      dinar: { currency: 'KWD', currency_precision: 3 },
+    })[id],
+}));
 
 const mockCategories = { data: { list: [] } };
 vi.mock('#hooks/useCategories', () => ({
@@ -60,6 +68,29 @@ describe('ImportTransactionsModal', () => {
       ...window.Actual,
       openFileDialog: mockOpenFileDialog,
     };
+  });
+
+  it('previews yen without decimals and ensures rates for the parsed dates', async () => {
+    vi.mocked(send).mockResolvedValueOnce({
+      errors: [],
+      transactions: [{ Date: '2026-01-01', Payee: 'Store', Amount: '1234' }],
+    });
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="yen.csv"
+          accountId="yen"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+    expect(await screen.findByText('1,234')).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Import 1 transaction/i }),
+    );
+    await waitFor(() =>
+      expect(ensureRates).toHaveBeenCalledWith('JPY', ['2026-01-01']),
+    );
   });
 
   it('uses the selected file for option-driven re-parses and performs only one parse on file selection', async () => {
@@ -208,7 +239,7 @@ describe('ImportTransactionsModal', () => {
       <TestProviders>
         <ImportTransactionsModal
           filename="initial.qif"
-          accountId="acc1"
+          accountId="dinar"
           onImported={vi.fn()}
         />
       </TestProviders>,
@@ -238,6 +269,7 @@ describe('ImportTransactionsModal', () => {
           filepath: 'initial.qif',
           options: {
             importNotes: true,
+            precision: 3,
             swapPayeeAndMemo: false,
           },
         }),

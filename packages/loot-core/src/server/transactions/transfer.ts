@@ -215,10 +215,9 @@ export async function planTransfers(
     if (!from?.currency && !to?.currency && existing?.native_amount == null) {
       continue;
     }
-    if (
-      existing &&
-      byAccount.get(existing.account)?.currency !== to?.currency
-    ) {
+    const keepsCurrency =
+      existing && byAccount.get(existing.account)?.currency === to?.currency;
+    if (existing?.is_child && !keepsCurrency) {
       throw new Error('foreign-move-unsupported');
     }
     const amount = -safeNumber(row.amount ?? 0);
@@ -229,7 +228,7 @@ export async function planTransfers(
         from.currency === to.currency
           ? -row.native_amount
           : (explicit ??
-            existing?.native_amount ??
+            (keepsCurrency ? existing.native_amount : null) ??
             toNative(
               amount,
               getBudgetPrecision(),
@@ -250,7 +249,9 @@ export async function planTransfers(
         notes: row.notes,
         schedule: row.schedule,
         amount,
-        ...(to.currency && { native_amount: native }),
+        ...((to.currency || !keepsCurrency) && {
+          native_amount: native ?? null,
+        }),
         ...(from.offbudget === to.offbudget && { category: null }),
       };
       planned.add(existing.id);

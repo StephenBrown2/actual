@@ -10,6 +10,7 @@ export const TRANSACTION_TABLE_COLUMN_IDS = [
   'category',
   'payment',
   'deposit',
+  'base',
   'balance',
   'cleared',
 ] as const;
@@ -44,7 +45,7 @@ export function isTransactionTableColumnDisplayOnly(
 export function isTransactionTableColumnAvailableInChildRows(
   id: TransactionTableColumnId,
 ): boolean {
-  return id !== 'date' && id !== 'account';
+  return id !== 'date' && id !== 'account' && id !== 'base';
 }
 
 // User-facing column names, shared by the column manager modal and the
@@ -64,6 +65,7 @@ export function useTransactionTableColumnLabels(): Record<
     category: t('Category'),
     payment: t('Payment'),
     deposit: t('Deposit'),
+    base: t('Budget currency'),
     balance: t('Running balance'),
     cleared: t('Cleared'),
   };

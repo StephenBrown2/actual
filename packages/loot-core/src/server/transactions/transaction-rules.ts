@@ -1315,7 +1315,7 @@ export async function getRunningBalanceBeforeTransaction(
   const { data: balance } = await aqlQuery(
     query
       .filter({ $or: [{ date: { $lt: dateBoundary } }, sameDayFilter] })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: { $coalesce: ['$native_amount', '$amount'] } }),
   );
 
   return balance ?? 0;
