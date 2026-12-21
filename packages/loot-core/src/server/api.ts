@@ -510,6 +510,7 @@ handlers['api/budget-month'] = async function ({ month }) {
   return {
     month,
     incomeAvailable: value('available-funds') as number,
+    fxChanges: value('fx-changes') as number,
     lastMonthOverspent: value('last-month-overspent') as number,
     forNextMonth: value('buffered') as number,
     totalBudgeted: value('total-budgeted') as number,

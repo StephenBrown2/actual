@@ -3,4 +3,4 @@ category: Features
 authors: [StephenBrown2]
 ---
 
-Add experimental multi-currency account support with dated exchange rates and cross-currency transfers.
+Add experimental multi-currency account support with dated exchange rates, cross-currency transfers, and monthly To Budget FX adjustments.

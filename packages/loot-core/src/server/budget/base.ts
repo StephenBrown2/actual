@@ -10,6 +10,7 @@ import type { CategoryGroupEntity } from '#types/models';
 
 import * as budgetActions from './actions';
 import * as envelopeBudget from './envelope';
+import { refreshFxCells } from './fx';
 import * as trackingBudget from './tracking';
 
 // How far ahead budget months are available. Planning past the minimum
@@ -167,6 +168,10 @@ export async function reseedSumAmounts(months: string[]): Promise<string[]> {
     }
   }
 
+  if (getBudgetType() === 'envelope') {
+    refreshFxCells();
+  }
+
   return seededCells;
 }
 
@@ -195,6 +200,22 @@ export function createCategory(cat, sheetName, prevSheetName, start, end) {
     void trackingBudget.createCategory(cat, sheetName, prevSheetName);
   }
 }
+
+const FX_TRANSACTION_FIELDS = [
+  'date',
+  'acct',
+  'amount',
+  'native_amount',
+  'tombstone',
+  'isParent',
+  'parent_id',
+];
+const FX_ACCOUNT_FIELDS = [
+  'currency',
+  'currency_precision',
+  'offbudget',
+  'tombstone',
+];
 
 function handleAccountChange(months, oldValue, newValue) {
   if (!oldValue || oldValue.offbudget !== newValue.offbudget) {
@@ -286,9 +307,16 @@ export function triggerBudgetChanges(oldValues, newValues) {
   const budgetTable = budgetActions.getBudgetTable();
   sheet.startTransaction();
 
+  let needsFxRefresh = false;
+
   try {
     newValues.forEach((items, table) => {
       const old = oldValues.get(table);
+
+      if (table === 'exchange_rates') {
+        needsFxRefresh = true;
+        return;
+      }
 
       items.forEach(newValue => {
         const oldValue = old && old.get(newValue.id);
@@ -303,6 +331,14 @@ export function triggerBudgetChanges(oldValues, newValues) {
           const changed = new Set(
             Object.keys(getChangedValues(oldValue || {}, newValue) || {}),
           );
+
+          if (
+            (oldValue?.native_amount != null ||
+              newValue?.native_amount != null) &&
+            (!oldValue || FX_TRANSACTION_FIELDS.some(f => changed.has(f)))
+          ) {
+            needsFxRefresh = true;
+          }
 
           if (oldValue) {
             handleTransactionChange(oldValue, changed);
@@ -339,10 +375,22 @@ export function triggerBudgetChanges(oldValues, newValues) {
             );
           }
         } else if (table === 'accounts') {
+          if (oldValue?.currency || newValue?.currency) {
+            const changed = new Set(
+              Object.keys(getChangedValues(oldValue || {}, newValue) || {}),
+            );
+            if (!oldValue || FX_ACCOUNT_FIELDS.some(f => changed.has(f))) {
+              needsFxRefresh = true;
+            }
+          }
           handleAccountChange(createdMonths, oldValue, newValue);
         }
       });
     });
+
+    if (needsFxRefresh && budgetType === 'envelope') {
+      refreshFxCells();
+    }
   } finally {
     sheet.endTransaction();
   }
@@ -449,6 +497,9 @@ export async function createBudget(months) {
   });
 
   sheet.get().setMeta(meta);
+  if (budgetType === 'envelope') {
+    refreshFxCells();
+  }
   sheet.endTransaction();
 
   // Persist the seeded spend totals to the cache. Because they were loaded
@@ -488,6 +539,14 @@ export async function createAllBudgets() {
 
   if (newMonths.length > 0) {
     await createBudget(range);
+  } else if (
+    getBudgetType() === 'envelope' &&
+    meta.fxValuationDay !== monthUtils.currentDay()
+  ) {
+    sheet.startTransaction();
+    refreshFxCells();
+    sheet.endTransaction();
+    await sheet.waitOnSpreadsheet();
   }
 
   // The range only grows while the budget is open, so every created month

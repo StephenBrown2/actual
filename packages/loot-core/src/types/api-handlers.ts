@@ -73,6 +73,7 @@ export type ApiHandlers = {
   'api/budget-month': (arg: { month: string }) => Promise<{
     month: string;
     incomeAvailable: number;
+    fxChanges: number;
     lastMonthOverspent: number;
     forNextMonth: number;
     totalBudgeted: number;

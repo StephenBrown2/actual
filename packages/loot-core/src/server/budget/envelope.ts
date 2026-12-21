@@ -26,6 +26,8 @@ function createBlankMonth(categories, sheetName, months) {
   sheet.get().createStatic(sheetName, 'is-blank', true);
   sheet.get().createStatic(sheetName, 'to-budget', 0);
   sheet.get().createStatic(sheetName, 'buffered', 0);
+  sheet.get().createStatic(sheetName, 'fx-changes', 0);
+  sheet.get().createStatic(sheetName, 'fx-incomplete', false);
 
   categories.forEach(cat => createBlankCategory(cat, months));
 }
@@ -101,6 +103,8 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
   const incomeCategories = categories.filter(cat => cat.is_income);
 
   sheet.get().createStatic(sheetName, 'buffered', 0);
+  sheet.get().createStatic(sheetName, 'fx-changes', 0);
+  sheet.get().createStatic(sheetName, 'fx-incomplete', false);
 
   sheet.get().createDynamic(sheetName, 'from-last-month', {
     initialValue: 0,
@@ -194,13 +198,15 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
     initialValue: 0,
     dependencies: [
       'available-funds',
+      'fx-changes',
       'last-month-overspent',
       'total-budgeted',
       'buffered-selected',
     ],
-    run: (available, lastOverspent, totalBudgeted, buffered) => {
+    run: (available, fxChanges, lastOverspent, totalBudgeted, buffered) => {
       return safeNumber(
         number(available) +
+          number(fxChanges) +
           number(lastOverspent) +
           number(totalBudgeted) -
           number(buffered),
