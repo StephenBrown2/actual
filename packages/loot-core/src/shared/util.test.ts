@@ -95,6 +95,7 @@ describe('utility functions', () => {
     // three places are still ambiguous, same as without a suffix
     expect(looselyParseAmount('3.456 €')).toBe(3456);
     expect(looselyParseAmount('1.500 €')).toBe(1500);
+    expect(looselyParseAmount('1.234', 3)).toBe(1.234);
   });
 
   test('number formatting works with comma-dot format', () => {

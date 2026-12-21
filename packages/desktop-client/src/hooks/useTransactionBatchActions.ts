@@ -12,7 +12,7 @@ import {
 } from '@actual-app/core/shared/transactions';
 import { validForTransfer } from '@actual-app/core/shared/transfer';
 import { applyChanges, applyFindReplace } from '@actual-app/core/shared/util';
-import type { Diff } from '@actual-app/core/shared/util';
+import type { AmountPrecision, Diff } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   PayeeEntity,
@@ -20,13 +20,18 @@ import type {
   TransactionEntity,
 } from '@actual-app/core/types/models';
 
+import { ensureRates } from '#accounts/ensureRates';
+import { saveError } from '#components/transactions/nativeRegister';
 import { pushModal } from '#modals/modalsSlice';
 import type {
   ConfirmTransactionEditReason,
   Modal as ModalType,
 } from '#modals/modalsSlice';
+import { addNotification } from '#notifications/notificationsSlice';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
+
+import { useAccounts } from './useAccounts';
 
 type BatchReconciledReason = Extract<
   ConfirmTransactionEditReason,
@@ -77,6 +82,7 @@ type BatchUnlinkScheduleProps = {
 
 export function useTransactionBatchActions() {
   const dispatch = useDispatch();
+  const { data: accounts = [] } = useAccounts();
   const { t } = useTranslation();
 
   const onBatchEdit = async ({ name, ids, onSuccess }: BatchEditProps) => {
@@ -87,6 +93,9 @@ export function useTransactionBatchActions() {
         .options({ splits: 'grouped' }),
     );
     const transactions = ungroupTransactions(data as TransactionEntity[]);
+    const idSet = new Set(ids);
+    const selected = transactions.filter(row => idSet.has(row.id));
+    const account = accounts.find(a => a.id === selected[0]?.account);
 
     const onChange = async (
       name: keyof TransactionEntity,
@@ -107,8 +116,6 @@ export function useTransactionBatchActions() {
         // Clear them if any are uncleared, otherwise unclear them
         value = !!transactionsToChange.find(t => !t.cleared);
       }
-
-      const idSet = new Set(ids);
 
       transactionsToChange.forEach(trans => {
         if (name === 'cleared' && trans.reconciled) {
@@ -147,9 +154,13 @@ export function useTransactionBatchActions() {
             );
           }
         }
+        const field =
+          name === 'amount' && trans.native_amount != null
+            ? 'native_amount'
+            : name;
         const transaction = {
           ...trans,
-          [name]: valueToSet,
+          [field]: valueToSet,
         };
 
         if (name === 'account' && trans.account !== value) {
@@ -178,9 +189,22 @@ export function useTransactionBatchActions() {
           : diff.added;
       });
 
-      await send('transactions-batch-update', changes);
-
-      onSuccess?.(ids, name, value, mode);
+      try {
+        const rateCurrency =
+          name === 'account'
+            ? accounts.find(a => a.id === value)?.currency
+            : name === 'amount' && account?.currency;
+        if (rateCurrency) {
+          await ensureRates(
+            rateCurrency,
+            selected.map(row => row.date),
+          );
+        }
+        await send('transactions-batch-update', changes);
+        onSuccess?.(ids, name, value, mode);
+      } catch (err) {
+        dispatch(saveError(err));
+      }
     };
 
     const pushPayeeAutocompleteModal = () => {
@@ -214,12 +238,39 @@ export function useTransactionBatchActions() {
         return;
       }
 
+      let precision: AmountPrecision | undefined;
+      if (name === 'amount') {
+        const accountIds = new Set(selected.map(row => row.account));
+        if (
+          accounts.some(
+            a =>
+              accountIds.has(a.id) &&
+              (a.currency !== account?.currency ||
+                a.currency_precision !== account?.currency_precision),
+          )
+        ) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t(
+                  'Select transactions in the same currency to batch edit amounts.',
+                ),
+              },
+            }),
+          );
+          return;
+        }
+        precision = account?.currency_precision ?? undefined;
+      }
+
       dispatch(
         pushModal({
           modal: {
             name: 'edit-field',
             options: {
               name,
+              precision,
               onSubmit: (name, value, mode) => onChange(name, value, mode),
             },
           },
@@ -381,8 +432,12 @@ export function useTransactionBatchActions() {
                     : diff.updated;
                 });
 
-                await send('transactions-batch-update', changes);
-                onSuccess?.(ids);
+                try {
+                  await send('transactions-batch-update', changes);
+                  onSuccess?.(ids);
+                } catch (err) {
+                  dispatch(saveError(err));
+                }
               },
             },
           },
@@ -451,7 +506,7 @@ export function useTransactionBatchActions() {
   const checkForReconciledTransactions = async (
     ids: Array<TransactionEntity['id']>,
     confirmReason: BatchReconciledReason,
-    onConfirm: (ids: Array<TransactionEntity['id']>) => void,
+    onConfirm: (ids: Array<TransactionEntity['id']>) => void | Promise<void>,
   ) => {
     const { data } = await aqlQuery(
       q('transactions')
@@ -468,7 +523,7 @@ export function useTransactionBatchActions() {
             name: 'confirm-transaction-edit',
             options: {
               onConfirm: () => {
-                onConfirm(ids);
+                void onConfirm(ids);
               },
               confirmReason,
             },
@@ -503,7 +558,7 @@ export function useTransactionBatchActions() {
               name: 'confirm-transaction-edit',
               options: {
                 onConfirm: () => {
-                  onConfirm(ids);
+                  void onConfirm(ids);
                 },
                 confirmReason: transferReasonMap[confirmReason],
               },
@@ -514,7 +569,7 @@ export function useTransactionBatchActions() {
       }
     }
 
-    onConfirm(ids);
+    await onConfirm(ids);
   };
 
   const onSetTransfer = async (
@@ -542,19 +597,27 @@ export function useTransactionBatchActions() {
         // between an on-budget and an off-budget account represents money
         // entering/leaving the budget, so the category must be preserved.
         // This matches the server-side logic in clearCategory (transfer.ts).
-        const { data: accounts } = await aqlQuery(
-          q('accounts')
-            .filter({ id: { $oneof: [fromTrans.account, toTrans.account] } })
-            .select(['id', 'offbudget']),
-        );
-        const fromAccount = accounts.find(
-          (a: { id: string; offbudget?: boolean }) =>
-            a.id === fromTrans.account,
-        );
-        const toAccount = accounts.find(
-          (a: { id: string; offbudget?: boolean }) => a.id === toTrans.account,
-        );
+        const fromAccount = accounts.find(a => a.id === fromTrans.account);
+        const toAccount = accounts.find(a => a.id === toTrans.account);
         const clearCategory = fromAccount?.offbudget === toAccount?.offbudget;
+
+        if (
+          fromAccount?.currency &&
+          fromAccount.currency === toAccount?.currency &&
+          (fromTrans.native_amount ?? 0) + (toTrans.native_amount ?? 0) !== 0
+        ) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t(
+                  'Same-currency transfers must have matching opposite amounts.',
+                ),
+              },
+            }),
+          );
+          return;
+        }
 
         const changes = {
           updated: [
@@ -574,7 +637,12 @@ export function useTransactionBatchActions() {
           runTransfers: false,
         };
 
-        await send('transactions-batch-update', changes);
+        try {
+          await send('transactions-batch-update', changes);
+        } catch (err) {
+          dispatch(saveError(err));
+          return;
+        }
       }
 
       onSuccess?.(ids);

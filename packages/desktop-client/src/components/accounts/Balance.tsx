@@ -22,6 +22,7 @@ import { useFormat } from '#hooks/useFormat';
 import { useSelectedItems } from '#hooks/useSelected';
 import { useSheetValue } from '#hooks/useSheetValue';
 import type { Binding } from '#spreadsheet';
+import { accountAmount } from '#spreadsheet/bindings';
 
 type DetailedBalanceProps = {
   name: string;
@@ -85,7 +86,7 @@ export function SelectedBalance({
     query: q('transactions')
       .filter({ id: { $oneof: finalIds } })
       .options({ splits: 'all' })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: account?.currency ? accountAmount : '$amount' }),
   });
 
   let scheduleBalance = 0;

@@ -7,6 +7,28 @@ vi.mock('#queries/aqlQuery', () => ({
   aqlQuery: vi.fn(),
 }));
 
+test('uses account units for individual balances and budget units for combined balances', () => {
+  for (const binding of [
+    bindings.accountBalance,
+    bindings.accountBalanceCleared,
+    bindings.accountBalanceUncleared,
+  ]) {
+    expect(binding('yen').query.serialize().selectExpressions).toEqual([
+      { result: { $sum: { $coalesce: ['$native_amount', '$amount'] } } },
+    ]);
+  }
+  for (const binding of [
+    bindings.allAccountBalance(),
+    bindings.onBudgetAccountBalance(),
+    bindings.offBudgetAccountBalance(),
+    bindings.accountGroupBalance('group', false),
+  ]) {
+    expect(binding.query.serialize().selectExpressions).toEqual([
+      { result: { $sum: '$amount' } },
+    ]);
+  }
+});
+
 describe('finishReconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks();

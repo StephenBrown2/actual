@@ -18,7 +18,6 @@ import { TextOneLine } from '@actual-app/components/text-one-line';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { isPreviewId } from '@actual-app/core/shared/transactions';
-import { integerToCurrency } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
@@ -32,10 +31,12 @@ import {
 
 import { makeAmountFullStyle } from '#components/budget/util';
 import { TransferDirectionIcon } from '#components/common/TransferDirectionIcon';
+import { useAccountCurrency } from '#hooks/currencyFormatContext';
 import { useAccount } from '#hooks/useAccount';
 import { useCachedSchedules } from '#hooks/useCachedSchedules';
 import { useCategories } from '#hooks/useCategories';
 import { useDisplayPayee } from '#hooks/useDisplayPayee';
+import { useFormat } from '#hooks/useFormat';
 import { usePayee } from '#hooks/usePayee';
 import { NotesTagFormatter } from '#notes/NotesTagFormatter';
 import { useSelector } from '#redux';
@@ -92,6 +93,8 @@ export function TransactionListItem({
   const { data: payee } = usePayee(transaction?.payee);
   const displayPayee = useDisplayPayee({ transaction });
 
+  const format = useFormat();
+  const native = useAccountCurrency();
   const account = useAccount(transaction?.account || '');
   const transferAccount = useAccount(payee?.transfer_acct || '');
   const isPreview = isPreviewId(transaction?.id || '');
@@ -124,7 +127,6 @@ export function TransactionListItem({
 
   const {
     id,
-    amount,
     category: categoryId,
     cleared: isCleared,
     reconciled: isReconciled,
@@ -135,6 +137,7 @@ export function TransactionListItem({
     schedule: scheduleId,
   } = transaction;
 
+  const amount = (native && transaction.native_amount) ?? transaction.amount;
   const schedule = scheduleId
     ? schedules.find(s => s.id === scheduleId)
     : undefined;
@@ -319,7 +322,7 @@ export function TransactionListItem({
                   ...textStyle,
                 }}
               >
-                {integerToCurrency(amount)}
+                {format(amount, 'financial')}
               </Text>
               {showRunningBalance && runningBalance !== undefined && (
                 <Text
@@ -334,7 +337,7 @@ export function TransactionListItem({
                     }),
                   }}
                 >
-                  {integerToCurrency(runningBalance)}
+                  {format(runningBalance, 'financial')}
                 </Text>
               )}
             </View>

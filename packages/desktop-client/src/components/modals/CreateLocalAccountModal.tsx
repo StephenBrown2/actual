@@ -9,11 +9,15 @@ import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { InlineField } from '@actual-app/components/inline-field';
 import { Input } from '@actual-app/components/input';
+import { Select } from '@actual-app/components/select';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { getCurrency } from '@actual-app/core/shared/currencies';
 import {
   amountToInteger,
+  currencyToInteger,
+  integerToAmount,
   integerToCurrencyWithDecimal,
   toRelaxedNumber,
 } from '@actual-app/core/shared/util';
@@ -36,9 +40,12 @@ import {
 import { Checkbox } from '#components/forms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
+import { useCurrencyOptions } from '#components/settings/Currency';
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
+import { useFormat } from '#hooks/useFormat';
+import { useMulticurrencyAvailable } from '#hooks/useMulticurrencyAvailable';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -64,6 +71,13 @@ export function CreateLocalAccountModal({
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(initialOffBudget);
+  const format = useFormat();
+  const available = useMulticurrencyAvailable();
+  const options = useCurrencyOptions(3);
+  const [code, setCode] = useState(format.currency.code);
+  const currency =
+    available && code !== format.currency.code ? code : undefined;
+  const [base, setBase] = useState('');
   const [balance, setBalance] = useState('0');
   const balanceId = useId();
   const { isNarrowWidth } = useResponsive();
@@ -78,6 +92,7 @@ export function CreateLocalAccountModal({
 
   const [nameError, setNameError] = useState<string | null>(null);
   const [balanceError, setBalanceError] = useState(false);
+  const [baseError, setBaseError] = useState(false);
 
   const validateBalance = (balance: string) => !isNaN(parseFloat(balance));
 
@@ -98,14 +113,29 @@ export function CreateLocalAccountModal({
 
     const nameError = validateAccountName(name, '', accounts);
 
-    const balanceError = !validateBalance(balance);
+    const precision = currency
+      ? getCurrency(currency).decimalPlaces
+      : format.precision;
+    const opening = currencyToInteger(balance, precision);
+    const parsedBase =
+      currency && opening && base.trim() ? format.fromEdit(base) : undefined;
+    const startingBalanceBase =
+      parsedBase != null && opening != null
+        ? opening < 0
+          ? -Math.abs(parsedBase)
+          : Math.abs(parsedBase)
+        : undefined;
+    const balanceError = opening == null;
+    const nextBaseError = parsedBase === null;
     setBalanceError(balanceError);
+    setBaseError(nextBaseError);
 
-    if (!nameError && !balanceError) {
+    if (!nameError && !balanceError && !nextBaseError) {
       createAccount.mutate(
         {
           name,
-          balance: toRelaxedNumber(balance),
+          balance: integerToAmount(opening, precision),
+          ...(currency && { currency, startingBalanceBase }),
           offBudget: offbudget,
           accountGroupId:
             accountGroupId !== PENDING_GROUP_ID ? accountGroupId : null,
@@ -288,12 +318,48 @@ export function CreateLocalAccountModal({
                 </View>
               </InlineField>
 
+              {available && (
+                <InlineField label={t('Currency')} width="100%">
+                  <Select
+                    value={code}
+                    options={options.filter(([value]) => value)}
+                    onChange={value => {
+                      setCode(value);
+                      setBase('');
+                    }}
+                  />
+                </InlineField>
+              )}
+              {currency && (
+                <InlineField
+                  label={t('Equivalent in {{currency}} (optional)', {
+                    currency: format.currency.code,
+                  })}
+                  width="100%"
+                >
+                  <Input
+                    name="base"
+                    inputMode="decimal"
+                    value={base}
+                    onChangeValue={value => {
+                      setBase(value);
+                      if (baseError) setBaseError(false);
+                    }}
+                    placeholder={t('Use exchange rate')}
+                  />
+                </InlineField>
+              )}
+              {baseError && (
+                <FormError style={{ marginLeft: 75 }}>
+                  <Trans>Budget currency equivalent must be a number</Trans>
+                </FormError>
+              )}
               <InlineField
                 label={t('Balance')}
-                width="100%"
                 htmlFor={balanceId}
+                width="100%"
               >
-                {isNarrowWidth ? (
+                {isNarrowWidth && !currency ? (
                   <CalculatorAmountInput
                     id={balanceId}
                     variant="signed"
@@ -335,6 +401,7 @@ export function CreateLocalAccountModal({
                 </Button>
                 <Button
                   type="submit"
+                  isDisabled={createAccount.isPending}
                   variant="primary"
                   style={{ marginLeft: 10 }}
                 >

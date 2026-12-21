@@ -187,7 +187,12 @@ async function getRules() {
 async function runRules({
   transaction,
 }: {
-  transaction: TransactionEntity;
+  transaction:
+    | TransactionEntity
+    | (Omit<TransactionEntity, 'amount'> & {
+        native_amount: number;
+        amount?: number;
+      });
 }): Promise<TransactionEntity> {
   return rules.runRules(transaction);
 }

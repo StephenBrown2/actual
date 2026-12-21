@@ -830,6 +830,16 @@ describe('sheet language', () => {
     );
     expect(result.sql).toMatch("id IN ('one','two','three')");
   });
+
+  it('$coalesce compiles COALESCE expressions inside $sum', () => {
+    const result = generateSQLWithState(
+      q('transactions')
+        .calculate({ $sum: { $coalesce: ['$amount', 0] } })
+        .serialize(),
+      basicSchema,
+    );
+    expect(result.sql).toMatch('SUM(COALESCE(transactions.amount, 0))');
+  });
 });
 
 describe('Type conversions', () => {

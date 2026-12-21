@@ -51,11 +51,9 @@ import {
 import {
   amountToInteger,
   applyFindReplace,
-  diffItems,
   getChangedValues,
   groupById,
   integerToAmount,
-  integerToCurrency,
   titleFirst,
 } from '@actual-app/core/shared/util';
 import type {
@@ -71,6 +69,7 @@ import {
   parseISO,
 } from 'date-fns';
 
+import { ensureRates } from '#accounts/ensureRates';
 import { NoteInsertHashButton } from '#components/autocomplete/NoteInsertHashButton';
 import { NoteTagAutocomplete } from '#components/autocomplete/NoteTagAutocomplete';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
@@ -87,13 +86,26 @@ import {
   transactionForRulesFromList,
 } from '#components/transactions/applyRulesToTransaction';
 import {
+  nativeRow,
+  rowCurrencies,
+  runRegisterRules,
+  saveError,
+  saveRegister,
+} from '#components/transactions/nativeRegister';
+import type { RegisterRow } from '#components/transactions/nativeRegister';
+import {
   getClearedFieldNames,
   shouldApplyRuleChange,
   trackClearedField,
 } from '#components/transactions/table/utils';
+import {
+  AccountCurrencyFormat,
+  useAccountCurrency,
+} from '#hooks/currencyFormatContext';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFormat } from '#hooks/useFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
@@ -127,12 +139,13 @@ function getFieldName(transactionId: TransactionEntity['id'], field: string) {
 function serializeTransaction(
   transaction: TransactionEntity,
   dateFormat: string,
+  precision?: number,
 ) {
   const { date, amount } = transaction;
   return {
     ...transaction,
     date: formatDate(parseISO(date), dateFormat),
-    amount: integerToAmount(amount || 0),
+    amount: integerToAmount(amount || 0, precision),
   };
 }
 
@@ -140,6 +153,7 @@ function deserializeTransaction(
   transaction: TransactionEntity,
   originalTransaction: TransactionEntity | null,
   dateFormat: string,
+  precision?: number,
 ) {
   const { amount, date: originalDate, ...realTransaction } = transaction;
 
@@ -173,7 +187,11 @@ function deserializeTransaction(
       monthUtils.currentDay();
   }
 
-  return { ...realTransaction, date, amount: amountToInteger(amount || 0) };
+  return {
+    ...realTransaction,
+    date,
+    amount: amountToInteger(amount || 0, precision),
+  };
 }
 
 export function lookupName(items: CategoryEntity[], id?: CategoryEntity['id']) {
@@ -262,6 +280,7 @@ function Footer({
   editingField,
   onEditField,
 }: FooterProps) {
+  const format = useFormat();
   const [transaction, ...childTransactions] = transactions;
   const emptySplitTransaction = childTransactions.find(t => t.amount === 0);
   const onClickRemainingSplit = () => {
@@ -326,10 +345,11 @@ function Footer({
               <Trans>
                 Add new split -{' '}
                 {{
-                  amount: integerToCurrency(
+                  amount: format(
                     transaction.amount > 0
                       ? transaction.error.difference
                       : -transaction.error.difference,
+                    'financial',
                   ),
                 }}{' '}
                 left
@@ -338,10 +358,11 @@ function Footer({
               <Trans>
                 Amount left:{' '}
                 {{
-                  amount: integerToCurrency(
+                  amount: format(
                     transaction.amount > 0
                       ? transaction.error.difference
                       : -transaction.error.difference,
+                    'financial',
                   ),
                 }}
               </Trans>
@@ -618,7 +639,7 @@ type TransactionEditInnerProps = {
   payees: PayeeEntity[];
   dateFormat: string;
   transactions: TransactionEntity[];
-  onSave: (transactions: TransactionEntity[]) => void;
+  onSave: (transactions: TransactionEntity[]) => Promise<void> | void;
   onUpdate: <Field extends keyof TransactionEntity>(
     transaction: TransactionEntity,
     field: Field,
@@ -656,6 +677,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     const { t } = useTranslation();
     const navigate = useNavigate();
     const dispatch = useDispatch();
+    const precision = useAccountCurrency()?.currency_precision;
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
     const [upcomingLength = DEFAULT_UPCOMING_SCHEDULE_DAYS] = useSyncedPref(
       'upcomingScheduledTransactionLength',
@@ -663,9 +685,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     const transactions = useMemo(
       () =>
         unserializedTransactions.map(t =>
-          serializeTransaction(t, dateFormat),
+          serializeTransaction(t, dateFormat, precision),
         ) || [],
-      [unserializedTransactions, dateFormat],
+      [unserializedTransactions, dateFormat, precision],
     );
     const { data: { grouped: categoryGroups } = { grouped: [] } } =
       useCategories();
@@ -739,8 +761,11 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       [categories, isBudgetTransfer, t],
     );
 
+    const saveStarted = useRef(false);
     const onSaveInner = useCallback(async () => {
-      const onConfirmSave = () => {
+      const onConfirmSave = async () => {
+        if (saveStarted.current) return;
+
         let transactionsToSave = unserializedTransactions;
         if (isAdding) {
           transactionsToSave = realizeTempTransactions(
@@ -748,8 +773,14 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           );
         }
 
-        onSave(transactionsToSave);
-        void navigate(-1);
+        try {
+          saveStarted.current = true;
+          await onSave(transactionsToSave);
+          void navigate(-1);
+        } catch {
+          // Keep the edit screen open so the user can see the error and adjust.
+          saveStarted.current = false;
+        }
       };
 
       if (unserializedTransactions.some(t => t.reconciled)) {
@@ -795,10 +826,10 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               }),
             );
           } else {
-            onConfirmSave();
+            await onConfirmSave();
           }
         } else {
-          onConfirmSave();
+          await onConfirmSave();
         }
       }
     }, [isAdding, dispatch, navigate, onSave, unserializedTransactions]);
@@ -1420,7 +1451,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                     void onUpdateInner(
                       childTrans,
                       'amount',
-                      integerToAmount(remaining),
+                      integerToAmount(remaining, precision),
                     );
                   }}
                 />
@@ -1622,6 +1653,10 @@ function TransactionEditUnconnected({
   useLayoutEffect(() => {
     transactionsRef.current = transactions;
   }, [transactions]);
+  const accountsRef = useRef(accounts);
+  useLayoutEffect(() => {
+    accountsRef.current = accounts;
+  }, [accounts]);
   const isAdding = useRef(false);
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
@@ -1671,7 +1706,7 @@ function TransactionEditUnconnected({
       );
 
       if (!unmounted) {
-        const fetchedTransactions = ungroupTransactions(data);
+        const fetchedTransactions = ungroupTransactions(data).map(nativeRow);
         setTransactions(fetchedTransactions);
         setFetchedTransactions(fetchedTransactions);
       }
@@ -1695,6 +1730,14 @@ function TransactionEditUnconnected({
 
   useEffect(() => {
     if (isAdding.current) {
+      const accountId =
+        searchParamAccount ||
+        locationState?.accountId ||
+        lastTransaction?.account ||
+        null;
+      const acctPrecision = accountsRef.current.find(
+        a => a.id === accountId,
+      )?.currency_precision;
       setTransactions([
         {
           id: 'temp',
@@ -1706,14 +1749,11 @@ function TransactionEditUnconnected({
             return lastTransaction?.date || monthUtils.currentDay();
           })(),
           payee: searchParamPayee,
-          account:
-            searchParamAccount ||
-            locationState?.accountId ||
-            lastTransaction?.account ||
-            null,
+          account: accountId,
           category: searchParamCategory || locationState?.categoryId || null,
           amount: -amountToInteger(
             parseFloat(searchParams.get('amount') || '') || 0,
+            acctPrecision ?? undefined,
           ),
           cleared: searchParams.get('cleared') === 'true',
           notes: searchParams.get('notes') || '',
@@ -1736,15 +1776,28 @@ function TransactionEditUnconnected({
   // re-fill these (e.g. a cleared pre-assigned category must stay cleared).
   const clearedFields = useRef(new Map<TransactionEntity['id'], Set<string>>());
 
+  // Amounts stay in the saved account's currency until a move is saved.
+  const savedAccount = accounts.find(
+    a => a.id === fetchedTransactions[0]?.account,
+  );
+  const currentAccount =
+    savedAccount ?? accounts.find(a => a.id === transactions[0]?.account);
+  const currentPrecision = currentAccount?.currency_precision ?? undefined;
+
   const onUpdate = useCallback(
     async (
       serializedTransaction: TransactionEntity,
       updatedField: keyof TransactionEntity,
     ) => {
+      const targetAccount =
+        savedAccount ??
+        accounts.find(a => a.id === serializedTransaction.account);
+      const precision = targetAccount?.currency_precision ?? undefined;
       const transaction = deserializeTransaction(
         serializedTransaction,
         null,
         dateFormat,
+        precision,
       );
 
       // Run the rules to auto-fill in any data. Right now we only do
@@ -1767,9 +1820,10 @@ function TransactionEditUnconnected({
           newTransaction,
         );
 
-        const afterRules = await send('rules-run', {
-          transaction: transactionForRules,
-        });
+        const afterRules = await runRegisterRules(
+          transactionForRules,
+          Boolean(targetAccount?.currency),
+        );
         const diff = getChangedValues(transactionForRules, afterRules);
 
         if (diff) {
@@ -1897,58 +1951,81 @@ function TransactionEditUnconnected({
         }
       }
     },
-    [dateFormat, isLocationGranted],
+    [accounts, dateFormat, isLocationGranted, savedAccount],
   );
 
   const onSave = useCallback(
-    async (newTransactions: TransactionEntity[]) => {
-      const changes = diffItems(fetchedTransactions || [], newTransactions);
-      if (
-        changes.added.length > 0 ||
-        changes.updated.length > 0 ||
-        changes.deleted.length
-      ) {
-        const _remoteUpdates = await send('transactions-batch-update', {
-          added: changes.added,
-          deleted: changes.deleted,
-          updated: changes.updated,
-          learnCategories: isLearnCategoriesEnabled,
-        });
+    (newTransactions: RegisterRow[]) => {
+      const [parent] = newTransactions;
+      const target = accounts.find(a => a.id === parent?.account);
+      const currency = (savedAccount ?? target)?.currency ?? null;
+      const movesCurrency =
+        savedAccount && target && (target.currency ?? null) !== currency;
+      const extra = rowCurrencies(newTransactions, payees, accounts, currency);
 
-        // if (onTransactionsChange) {
-        //   onTransactionsChange({
-        //     ...changes,
-        //     updated: changes.updated.concat(remoteUpdates),
-        //   });
-        // }
-      }
+      const save = async () => {
+        try {
+          await saveRegister(
+            currency,
+            fetchedTransactions ?? [],
+            movesCurrency
+              ? newTransactions.map(row => ({
+                  ...row,
+                  account: savedAccount.id,
+                }))
+              : newTransactions,
+            isLearnCategoriesEnabled,
+            extra,
+          );
+          if (movesCurrency) {
+            await ensureRates(extra, [parent.date]);
+            await send('transactions-batch-update', {
+              updated: [{ id: parent.id, account: target.id }],
+            });
+          }
+        } catch (err) {
+          dispatch(saveError(err));
+          throw err;
+        }
 
-      if (isAdding.current) {
-        // The first one is always the "parent" and the only one we care
-        // about
-        dispatch(setLastTransaction({ transaction: newTransactions[0] }));
-      }
+        if (isAdding.current) {
+          // The first one is always the "parent" and the only one we care
+          // about
+          dispatch(setLastTransaction({ transaction: newTransactions[0] }));
+        }
+      };
+      // Only a save that needs a rate can be refused, so only it holds the screen.
+      if (currency || extra.length) return save();
+      void save().catch(() => {
+        // Already reported as a notification.
+      });
     },
-    [dispatch, fetchedTransactions, isLearnCategoriesEnabled],
+    [
+      accounts,
+      dispatch,
+      fetchedTransactions,
+      isLearnCategoriesEnabled,
+      payees,
+      savedAccount,
+    ],
   );
 
   const onDelete = useCallback(
     async (id: TransactionEntity['id']) => {
       const changes = deleteTransaction(transactions, id);
 
-      if (!isAdding.current) {
-        const _remoteUpdates = await send('transactions-batch-update', {
+      if (
+        !isAdding.current &&
+        !(currentAccount?.currency && transactions[0]?.id !== id)
+      ) {
+        await send('transactions-batch-update', {
           deleted: changes.diff.deleted,
         });
-
-        // if (onTransactionsChange) {
-        //   onTransactionsChange({ ...changes, updated: remoteUpdates });
-        // }
       }
 
       setTransactions(changes.data);
     },
-    [transactions],
+    [currentAccount?.currency, transactions],
   );
 
   const onAddSplit = useCallback(
@@ -1999,11 +2076,11 @@ function TransactionEditUnconnected({
     }
 
     const updated = {
-      ...serializeTransaction(transaction, dateFormat),
+      ...serializeTransaction(transaction, dateFormat, currentPrecision),
       payee: nearestPayee.id,
     };
     void onUpdate(updated, 'payee');
-  }, [transactions, nearestPayee, onUpdate, dateFormat]);
+  }, [transactions, nearestPayee, onUpdate, dateFormat, currentPrecision]);
 
   if (accounts.length === 0) {
     return (
@@ -2112,31 +2189,35 @@ function TransactionEditUnconnected({
   }
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.pageBackground,
-      }}
-    >
-      <TransactionEditInner
-        transactions={transactions}
-        isAdding={isAdding.current}
-        categories={categories}
-        accounts={accounts}
-        payees={payees}
-        dateFormat={dateFormat}
-        onUpdate={onUpdate}
-        onSave={onSave}
-        onDelete={onDelete}
-        onSplit={onSplit}
-        onAddSplit={onAddSplit}
-        shouldShowSaveLocation={shouldShowSaveLocation}
-        onSaveLocation={onSaveLocation}
-        onSelectNearestPayee={onSelectNearestPayee}
-        nearestPayee={isLocationGranted ? nearestPayee : null}
-        onRequestLocation={shouldPromptLocation ? requestPermission : undefined}
-      />
-    </View>
+    <AccountCurrencyFormat account={currentAccount}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.pageBackground,
+        }}
+      >
+        <TransactionEditInner
+          transactions={transactions}
+          isAdding={isAdding.current}
+          categories={categories}
+          accounts={accounts}
+          payees={payees}
+          dateFormat={dateFormat}
+          onUpdate={onUpdate}
+          onSave={onSave}
+          onDelete={onDelete}
+          onSplit={onSplit}
+          onAddSplit={onAddSplit}
+          shouldShowSaveLocation={shouldShowSaveLocation}
+          onSaveLocation={onSaveLocation}
+          onSelectNearestPayee={onSelectNearestPayee}
+          nearestPayee={isLocationGranted ? nearestPayee : null}
+          onRequestLocation={
+            shouldPromptLocation ? requestPermission : undefined
+          }
+        />
+      </View>
+    </AccountCurrencyFormat>
   );
 }
 
@@ -2169,6 +2250,7 @@ function FillRemainingButton({
   readonly remaining: number;
   readonly onPress: () => void;
 }) {
+  const format = useFormat();
   return (
     <Button
       variant="primary"
@@ -2186,7 +2268,7 @@ function FillRemainingButton({
         <Trans>
           Use remaining:{' '}
           {{
-            amount: integerToCurrency(Math.abs(remaining)),
+            amount: format(Math.abs(remaining), 'financial'),
           }}
         </Trans>
       </Text>

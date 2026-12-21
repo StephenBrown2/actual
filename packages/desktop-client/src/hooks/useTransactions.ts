@@ -257,7 +257,8 @@ export function calculateRunningBalancesTopDown(
 
       const previousTransaction = arr[index - 1];
       const previousRunningBalance = acc.get(previousTransaction.id) ?? 0;
-      const previousAmount = previousTransaction.amount ?? 0;
+      const previousAmount =
+        previousTransaction.native_amount ?? previousTransaction.amount ?? 0;
       const currentRunningBalance = previousRunningBalance - previousAmount;
       acc.set(transaction.id, currentRunningBalance);
       return acc;

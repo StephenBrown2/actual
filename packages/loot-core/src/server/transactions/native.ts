@@ -4,7 +4,7 @@ import * as db from '#server/db';
 import { incrFetch } from '#server/db/util';
 import { resolveRateSync } from '#server/exchange-rates/app';
 import { getDefaultCurrencyCodeSync } from '#server/util/currency';
-import { rateRatio, roundHalfAwayFromZero, toBase } from '#shared/fx';
+import { rateRatio, roundHalfAwayFromZero, toBase, toNative } from '#shared/fx';
 import {
   getBudgetPrecision,
   readAmountPrecision,
@@ -124,9 +124,8 @@ export async function settleNativeAmounts({
 }) {
   const rows = new Map<string, NewTransaction>();
   for (const row of added) row.id ||= uuidv4();
-  const changes = [...added, ...updated];
   if (!accounts.some(a => a.currency)) {
-    if (changes.some(t => t.native_amount != null)) {
+    if ([...added, ...updated].some(t => t.native_amount != null)) {
       throw new Error('foreign-amount-on-domestic');
     }
     return rows;
@@ -137,11 +136,14 @@ export async function settleNativeAmounts({
     [...updated, ...deleted].flatMap(t => t.id ?? []),
   );
   const previous = new Map(stored.map(t => [t.id, t]));
-  const patches = new Map(changes.map(t => [t.id, t]));
   const families = new Set<string>();
   const convertedParents = new Set<string>();
   const reallocateFamilies = new Set<string>();
   const removed = new Set(deleted.map(t => t.id));
+
+  function currencyOf(accountId: string) {
+    return byAccount.get(accountId)?.currency ?? base;
+  }
 
   function accountRatio(row: NewTransaction) {
     const account = byAccount.get(row.account);
@@ -164,13 +166,77 @@ export async function settleNativeAmounts({
     );
   }
 
+  // Moving to another currency keeps the base amount of every row in the family.
+  const originalUpdates = [...updated];
+  for (const patch of originalUpdates) {
+    const old = patch.id ? previous.get(patch.id) : undefined;
+    if (
+      !old ||
+      old.parent_id ||
+      !patch.account ||
+      currencyOf(old.account) === currencyOf(patch.account)
+    ) {
+      continue;
+    }
+    const row = { ...old, ...patch };
+    const children: TransactionEntity[] = old.is_parent
+      ? await db.selectWithSchema(
+          'transactions',
+          'SELECT * FROM v_transactions_internal_alive WHERE parent_id = ?',
+          [old.id],
+        )
+      : [];
+    const childPatches = children
+      .filter(child => !removed.has(child.id))
+      .map(child => {
+        previous.set(child.id, child);
+        let childPatch = updated.find(t => t.id === child.id);
+        if (!childPatch) updated.push((childPatch = { id: child.id }));
+        childPatch.account = row.account;
+        childPatch.amount ??= child.amount;
+        return childPatch;
+      });
+    if (currencyOf(row.account) === base) {
+      for (const p of [patch, ...childPatches]) p.native_amount ??= null;
+      continue;
+    }
+    if (patch.native_amount != null) continue;
+
+    const { currency, precision } = accountRatio(row);
+    const rate = requireRate(currency, row.date);
+    const other = old.transfer_id
+      ? await db.getTransaction(old.transfer_id)
+      : null;
+    patch.amount = row.amount;
+    patch.native_amount =
+      other?.native_amount != null &&
+      other.amount === -row.amount &&
+      currencyOf(other.account) === currency
+        ? -other.native_amount
+        : toNative(row.amount, getBudgetPrecision(), precision, rate);
+    const ratio = rateRatio(rate, precision, getBudgetPrecision());
+    allocateSplitBases(
+      patch.native_amount,
+      childPatches.map(p => ({ id: p.id!, native_amount: p.amount! })),
+      () => ({ native: ratio.base, base: ratio.native }),
+    ).forEach((native, i) => {
+      childPatches[i].native_amount = native;
+    });
+  }
+
+  const changes = [...added, ...updated];
+  const patches = new Map(changes.map(t => [t.id, t]));
   for (const patch of [...changes, ...deleted]) {
     if (!patch.id) continue;
     const old = previous.get(patch.id);
     const row = { ...old, ...patch };
     if (!row.account || !row.date) continue;
-    const currency = byAccount.get(row.account)?.currency ?? base;
-    if (old && (byAccount.get(old.account)?.currency ?? base) !== currency) {
+    const currency = currencyOf(row.account);
+    if (
+      old?.parent_id &&
+      currencyOf(old.account) !== currency &&
+      patches.get(old.parent_id)?.account !== row.account
+    ) {
       throw new Error('foreign-move-unsupported');
     }
     const full = { ...row, account: row.account, date: row.date };

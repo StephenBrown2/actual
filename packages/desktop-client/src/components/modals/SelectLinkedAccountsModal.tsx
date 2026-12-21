@@ -11,13 +11,17 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
+import { getCurrency } from '@actual-app/core/shared/currencies';
 import { currentDay, subDays } from '@actual-app/core/shared/months';
 import {
   amountToInteger,
   integerToAmount,
   MAX_SAFE_NUMBER,
 } from '@actual-app/core/shared/util';
-import type { IntegerAmount } from '@actual-app/core/shared/util';
+import type {
+  AmountPrecision,
+  IntegerAmount,
+} from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   SyncServerAkahuAccount,
@@ -44,9 +48,12 @@ import { CalculatorAmountInput } from '#components/mobile/transactions/Calculato
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
+import { useMulticurrencyAvailable } from '#hooks/useMulticurrencyAvailable';
+import { useSyncedPref } from '#hooks/useSyncedPref';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
 import { liveQuery } from '#queries/liveQuery';
@@ -288,6 +295,8 @@ export function SelectLinkedAccountsModal({
   const { isNarrowWidth } = useResponsive();
   const dispatch = useDispatch();
   const { data: allAccounts = [] } = useAccounts();
+  const multicurrency = useMulticurrencyAvailable();
+  const [baseCurrency] = useSyncedPref('defaultCurrencyCode');
   const localAccounts = allAccounts.filter(a => a.closed === 0);
   const { initialDraftLinkAccounts, initiallyChosenAccounts } = useMemo(
     () =>
@@ -532,6 +541,24 @@ export function SelectLinkedAccountsModal({
     }));
   };
 
+  /** The currency a linked account needs when it is not the budget's. */
+  function foreignCurrency(account: ExternalAccount) {
+    return multicurrency &&
+      account.currency &&
+      getCurrency(account.currency).code &&
+      account.currency !== baseCurrency
+      ? account.currency
+      : null;
+  }
+
+  function getLocalAccounts(account: ExternalAccount) {
+    return multicurrency && getCurrency(account.currency ?? '').code
+      ? localAccounts.filter(
+          acc => (acc.currency ?? null) === foreignCurrency(account),
+        )
+      : localAccounts;
+  }
+
   const label = useMemo(() => {
     const s = new Set(draftLinkAccounts.values());
     if (s.has('linking') && s.has('unlinking')) {
@@ -596,17 +623,23 @@ export function SelectLinkedAccountsModal({
               }}
             >
               {propsWithSortedExternalAccounts.externalAccounts.map(account => (
-                <AccountCard
+                <AccountCurrencyFormat
                   key={account.account_id}
-                  externalAccount={account}
-                  chosenAccount={getChosenAccount(account.account_id)}
-                  localAccounts={localAccounts}
-                  selectedLocalAccountIds={selectedLocalAccountIds}
-                  syncSource={syncSource}
-                  onSetLinkedAccount={onSetLinkedAccount}
-                  customStartingDate={getCustomStartingDate(account.account_id)}
-                  onSetCustomStartingDate={setCustomStartingDate}
-                />
+                  account={{ currency: foreignCurrency(account) }}
+                >
+                  <AccountCard
+                    externalAccount={account}
+                    chosenAccount={getChosenAccount(account.account_id)}
+                    localAccounts={getLocalAccounts(account)}
+                    selectedLocalAccountIds={selectedLocalAccountIds}
+                    syncSource={syncSource}
+                    onSetLinkedAccount={onSetLinkedAccount}
+                    customStartingDate={getCustomStartingDate(
+                      account.account_id,
+                    )}
+                    onSetCustomStartingDate={setCustomStartingDate}
+                  />
+                </AccountCurrencyFormat>
               ))}
             </View>
           ) : (
@@ -638,20 +671,24 @@ export function SelectLinkedAccountsModal({
                   );
 
                   return (
-                    <TableRow
+                    <AccountCurrencyFormat
                       key={item.id}
-                      externalAccount={item}
-                      chosenAccount={chosenAccount}
-                      localAccounts={localAccounts}
-                      selectedLocalAccountIds={selectedLocalAccountIds}
-                      syncSource={syncSource}
-                      onSetLinkedAccount={onSetLinkedAccount}
-                      customStartingDate={getCustomStartingDate(
-                        item.account_id,
-                      )}
-                      onSetCustomStartingDate={setCustomStartingDate}
-                      showStartingOptions={shouldShowStartingOptions}
-                    />
+                      account={{ currency: foreignCurrency(item) }}
+                    >
+                      <TableRow
+                        externalAccount={item}
+                        chosenAccount={chosenAccount}
+                        localAccounts={getLocalAccounts(item)}
+                        selectedLocalAccountIds={selectedLocalAccountIds}
+                        syncSource={syncSource}
+                        onSetLinkedAccount={onSetLinkedAccount}
+                        customStartingDate={getCustomStartingDate(
+                          item.account_id,
+                        )}
+                        onSetCustomStartingDate={setCustomStartingDate}
+                        showStartingOptions={shouldShowStartingOptions}
+                      />
+                    </AccountCurrencyFormat>
                   );
                 }}
               />
@@ -704,6 +741,7 @@ type ExternalAccount =
 type StartingBalanceInfo = {
   date: string;
   amount: number;
+  native_amount: number | null;
 };
 
 // The starting balance the user typed into the link modal. `amount` stays
@@ -723,6 +761,7 @@ type CustomStartingSettings = {
 export function externalBalanceToInteger(
   balance: number | string | null | undefined,
   syncSource: SelectLinkedAccountsModalProps['syncSource'],
+  precision?: AmountPrecision,
 ): IntegerAmount | null {
   if (balance == null || (typeof balance === 'string' && !balance.trim())) {
     return null;
@@ -731,9 +770,9 @@ export function externalBalanceToInteger(
   const amount =
     syncSource === 'enableBanking'
       ? Number.isInteger(value)
-        ? amountToInteger(integerToAmount(value, 2))
+        ? amountToInteger(integerToAmount(value, 2), precision)
         : null
-      : amountToInteger(value);
+      : amountToInteger(value, precision);
   return amount != null &&
     Number.isInteger(amount) &&
     Math.abs(amount) <= MAX_SAFE_NUMBER
@@ -798,7 +837,7 @@ function useStartingBalanceInfo(accountId: string | undefined) {
 
     const query = transactions(accountId)
       .filter({ starting_balance_flag: true })
-      .select(['date', 'amount'])
+      .select(['date', 'amount', 'native_amount'])
       .limit(1);
 
     const live = liveQuery<StartingBalanceInfo>(query, {
@@ -835,7 +874,11 @@ function TableRow({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
-  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
+  const balance = externalBalanceToInteger(
+    externalAccount.balance,
+    syncSource,
+    format.precision,
+  );
   const startingBalanceInfo = useStartingBalanceInfo(
     showStartingOptions ? undefined : chosenAccount?.id,
   );
@@ -946,7 +989,11 @@ function TableRow({
                     fontStyle: 'italic',
                   }}
                 >
-                  {format(startingBalanceInfo.amount, 'financial')}
+                  {format(
+                    startingBalanceInfo.native_amount ??
+                      startingBalanceInfo.amount,
+                    'financial',
+                  )}
                 </FinancialText>
               </PrivacyFilter>
             ) : null}
@@ -1013,11 +1060,12 @@ function StartingOptionsFields({
   onSetCustomStartingDate,
   layout,
 }: StartingOptionsFieldsProps) {
+  const { precision } = useFormat();
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
   const setAmount = (amount: IntegerAmount) =>
     onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
   const setCalculatorAmount = (amount: number) =>
-    setAmount(amountToInteger(amount));
+    setAmount(amountToInteger(amount, precision));
 
   if (layout === 'inline') {
     return (
@@ -1094,7 +1142,7 @@ function StartingOptionsFields({
           <CalculatorAmountInput
             variant="signed"
             negate={zeroSign === '-'}
-            value={integerToAmount(customStartingDate.amount ?? 0)}
+            value={integerToAmount(customStartingDate.amount ?? 0, precision)}
             onChange={setCalculatorAmount}
             // Applying an unchanged 0 is still a chosen starting balance
             onEnter={setCalculatorAmount}
@@ -1130,7 +1178,11 @@ function AccountCard({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
-  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
+  const balance = externalBalanceToInteger(
+    externalAccount.balance,
+    syncSource,
+    format.precision,
+  );
 
   const availableAccountOptions = getSelectableAccountOptions({
     localAccounts,
@@ -1259,7 +1311,11 @@ function AccountCard({
                   fontStyle: 'italic',
                 }}
               >
-                {format(startingBalanceInfo.amount, 'financial')}
+                {format(
+                  startingBalanceInfo.native_amount ??
+                    startingBalanceInfo.amount,
+                  'financial',
+                )}
               </FinancialText>
             </PrivacyFilter>
           </View>

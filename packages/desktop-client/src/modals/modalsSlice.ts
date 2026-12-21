@@ -1,6 +1,9 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type { ApiKey } from '@actual-app/core/server/auth/api-keys';
-import type { IntegerAmount } from '@actual-app/core/shared/util';
+import type {
+  AmountPrecision,
+  IntegerAmount,
+} from '@actual-app/core/shared/util';
 import type { File } from '@actual-app/core/types/file';
 import type {
   AccountEntity,
@@ -302,6 +305,7 @@ export type Modal =
       name: 'edit-field';
       options: {
         name: keyof Pick<TransactionEntity, 'date' | 'amount' | 'notes'>;
+        precision?: AmountPrecision;
         onSubmit: (
           name: keyof Pick<TransactionEntity, 'date' | 'amount' | 'notes'>,
           value:

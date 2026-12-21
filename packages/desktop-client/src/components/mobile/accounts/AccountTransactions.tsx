@@ -25,6 +25,8 @@ import { markAccountRead } from '#accounts/accountsSlice';
 import * as reconciliation from '#accounts/reconciliation';
 import { ReconcilingBanner } from '#components/mobile/accounts/ReconcilingBanner';
 import { TransactionListWithBalances } from '#components/mobile/transactions/TransactionListWithBalances';
+import { saveError } from '#components/transactions/nativeRegister';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
 import { useAccountPreviewTransactions } from '#hooks/useAccountPreviewTransactions';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -55,7 +57,9 @@ export function AccountTransactions({
 
   return (
     <SchedulesProvider query={schedulesQuery}>
-      <TransactionListWithPreviews account={account} />
+      <AccountCurrencyFormat account={account}>
+        <TransactionListWithPreviews account={account} />
+      </AccountCurrencyFormat>
     </SchedulesProvider>
   );
 }
@@ -263,12 +267,17 @@ function TransactionListWithPreviews({
 
   const onCreateReconciliationTransaction = useCallback(
     async (targetDiff: number) => {
-      await reconciliation.createReconciliationTransaction(
-        account.id,
-        targetDiff,
-      );
+      try {
+        await reconciliation.createReconciliationTransaction(
+          account.id,
+          targetDiff,
+          account.currency,
+        );
+      } catch (err) {
+        dispatch(saveError(err));
+      }
     },
-    [account.id],
+    [account.id, account.currency, dispatch],
   );
 
   const onToggleTransactionCleared = useCallback(

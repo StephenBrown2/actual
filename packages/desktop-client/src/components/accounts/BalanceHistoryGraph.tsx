@@ -8,16 +8,18 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
-import { integerToCurrency } from '@actual-app/core/shared/util';
 import { eachMonthOfInterval, format, subMonths } from 'date-fns';
 import { Area, AreaChart, Tooltip as RechartsTooltip, YAxis } from 'recharts';
 
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
+import { useAccountCurrency } from '#hooks/currencyFormatContext';
+import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
 import * as query from '#queries';
 import { liveQuery } from '#queries/liveQuery';
+import { accountAmount } from '#spreadsheet/bindings';
 
 const LABEL_WIDTH = 70;
 
@@ -33,6 +35,8 @@ export function BalanceHistoryGraph({
   ref,
 }: BalanceHistoryGraphProps) {
   const locale = useLocale();
+  const formatAmount = useFormat();
+  const field = useAccountCurrency() ? accountAmount : '$amount';
   const animationProps = useRechartsAnimation({ isAnimationActive: false });
   const [balanceData, setBalanceData] = useState<
     Array<{ date: string; balance: number }>
@@ -74,7 +78,7 @@ export function BalanceHistoryGraph({
       .filter({
         date: { $lt: monthUtils.firstDayOfMonth(startDate) },
       })
-      .calculate({ $sum: '$amount' });
+      .calculate({ $sum: field });
     const monthlyTotalsQuery = query
       .transactions(accountId)
       .filter({
@@ -84,7 +88,7 @@ export function BalanceHistoryGraph({
         ],
       })
       .groupBy({ $month: '$date' })
-      .select([{ date: { $month: '$date' } }, { amount: { $sum: '$amount' } }]);
+      .select([{ date: { $month: '$date' } }, { amount: { $sum: field } }]);
 
     const startingBalanceLive: ReturnType<typeof liveQuery<number>> = liveQuery(
       startingBalanceQuery,
@@ -120,7 +124,7 @@ export function BalanceHistoryGraph({
       startingBalanceLive?.unsubscribe();
       monthlyTotalsLive?.unsubscribe();
     };
-  }, [accountId, locale]);
+  }, [accountId, locale, field]);
 
   // Process data when both startingBalance and monthlyTotals are available
   useEffect(() => {
@@ -315,7 +319,9 @@ export function BalanceHistoryGraph({
                         {hoveredValue.date}
                       </Text>
                       <PrivacyFilter activationFilters={[() => !isHovered]}>
-                        <Text>{integerToCurrency(hoveredValue.balance)}</Text>
+                        <Text>
+                          {formatAmount(hoveredValue.balance, 'financial')}
+                        </Text>
                       </PrivacyFilter>
                     </View>
                   )}

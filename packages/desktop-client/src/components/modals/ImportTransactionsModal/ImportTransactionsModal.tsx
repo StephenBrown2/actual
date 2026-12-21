@@ -31,6 +31,7 @@ import {
   useImportPreviewTransactionsMutation,
   useImportTransactionsMutation,
 } from '#accounts';
+import { ensureRates } from '#accounts/ensureRates';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { SectionLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
@@ -220,7 +221,8 @@ export function ImportTransactionsModal({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const precision = useAccount(accountId)?.currency_precision ?? undefined;
+  const account = useAccount(accountId);
+  const precision = account?.currency_precision ?? undefined;
   const dateFormat = useDateFormat() || ('MM/dd/yyyy' as const);
   const [prefs, savePrefs] = useSyncedPrefs();
   const { data: { list: categories } = { list: [] } } = useCategories();
@@ -355,6 +357,7 @@ export function ImportTransactionsModal({
           outValue,
           flipAmount,
           multiplierAmount,
+          precision,
         );
         if (amount == null) {
           console.log(`Transaction on ${trans.date} has no amount`);
@@ -499,6 +502,7 @@ export function ImportTransactionsModal({
       skipEndLines,
       fallbackMissingPayeeToMemo,
       importNotes,
+      precision,
       swapPayeeAndMemo: getSwapOption(
         fileType,
         ofxSwapPayeeAndMemo,
@@ -532,6 +536,7 @@ export function ImportTransactionsModal({
     skipEndLines,
     fallbackMissingPayeeToMemo,
     importNotes,
+    precision,
     ofxSwapPayeeAndMemo,
     qifSwapPayeeAndMemo,
     camtSwapPayeeAndMemo,
@@ -586,6 +591,7 @@ export function ImportTransactionsModal({
           skipEndLines,
           fallbackMissingPayeeToMemo,
           importNotes,
+          precision,
           swapPayeeAndMemo: getSwapOption(
             fileType,
             ofxSwapPayeeAndMemo,
@@ -692,6 +698,7 @@ export function ImportTransactionsModal({
         outValue,
         flipAmount,
         multiplierAmount,
+        precision,
       );
       if (amount == null) {
         errorMessage = t('Transaction on {{date}} has no amount', {
@@ -799,6 +806,21 @@ export function ImportTransactionsModal({
       [`import-reimport-deleted-${accountId}`]: String(reimportDeleted),
     });
 
+    if (account?.currency) {
+      try {
+        await ensureRates(
+          account.currency,
+          finalTransactions.map(row => row.date),
+        );
+      } catch {
+        setLoadingState(null);
+        setError({
+          parsed: false,
+          message: t('Could not load exchange rates.'),
+        });
+        return;
+      }
+    }
     importTransactions.mutate(
       {
         accountId,
@@ -1017,6 +1039,7 @@ export function ImportTransactionsModal({
                 renderItem={({ item, index }) => (
                   <View>
                     <Transaction
+                      precision={precision}
                       transaction={item}
                       index={index}
                       showParsed={filetype === 'csv' || filetype === 'qif'}
@@ -1429,8 +1452,8 @@ function getParseOptions(fileType: string, options: ParseFileOptions = {}) {
     return { fallbackMissingPayeeToMemo, importNotes, swapPayeeAndMemo };
   }
   if (fileType === 'qif') {
-    const { importNotes, swapPayeeAndMemo } = options;
-    return { importNotes, swapPayeeAndMemo };
+    const { importNotes, precision, swapPayeeAndMemo } = options;
+    return { importNotes, precision, swapPayeeAndMemo };
   }
   if (isCamtFile(fileType)) {
     const { importNotes, swapPayeeAndMemo } = options;

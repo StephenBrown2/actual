@@ -533,13 +533,16 @@ export function stringToInteger(str: string): number | null {
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many
 // currencies. We extract out the numbers and just ignore separators.
-export function looselyParseAmount(amount: string) {
+export function looselyParseAmount(
+  amount: string,
+  precision: number = getBudgetPrecision(),
+) {
   function safeNumber(v: number): null | number {
     if (isNaN(v)) {
       return null;
     }
 
-    const value = amountToInteger(v);
+    const value = amountToInteger(v, precision);
     if (value > MAX_SAFE_NUMBER || value < MIN_SAFE_NUMBER) {
       return null;
     }
@@ -564,12 +567,12 @@ export function looselyParseAmount(amount: string) {
 
   const m = amount.match(/[.,](\d{1,9})[^\d.,]*$/);
   if (m?.[1].length === 3) {
-    // A single separator is ambiguous. In a three-place file use the
+    // A single separator is ambiguous. With three or more places use the
     // configured decimal marker. Repeated grouping stays grouping.
     const marker = m[0][0];
     const prefix = amount.slice(0, m.index);
     if (
-      getBudgetPrecision() !== 3 ||
+      precision < 3 ||
       prefix.includes(marker) ||
       (!/[.,]/.test(prefix) && marker !== getNumberFormat().decimalSeparator)
     ) {

@@ -85,6 +85,14 @@ describe('File import', () => {
     expect(await getTransactions('one')).toMatchSnapshot();
   });
 
+  test('qif import reads amounts with the decimals of the account', async () => {
+    const { transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/three-decimals.qif',
+      { precision: 3 },
+    );
+    expect(transactions).toMatchObject([{ amount: -1.234 }]);
+  });
+
   test('qif import preserves categories', async () => {
     const { errors, transactions } = await parseFile(
       __dirname + '/../../../mocks/files/qif-category.qif',

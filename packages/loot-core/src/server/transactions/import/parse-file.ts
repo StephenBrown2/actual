@@ -113,6 +113,8 @@ export type ParseFileOptions = {
   skipEndLines?: number;
   importNotes?: boolean;
   encoding?: string;
+  /** The account's decimal places; the budget's when omitted. */
+  precision?: number;
 };
 
 export async function parseFile(
@@ -274,7 +276,9 @@ async function parseQIF(
     errors: [],
     transactions: data.transactions.flatMap(trans => {
       const amount =
-        trans.amount != null ? looselyParseAmount(trans.amount) : null;
+        trans.amount != null
+          ? looselyParseAmount(trans.amount, options.precision)
+          : null;
       if (trans.date == null || amount == null) {
         return [];
       }

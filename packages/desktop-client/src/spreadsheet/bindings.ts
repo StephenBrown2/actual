@@ -20,13 +20,15 @@ const categoryParametrizedField = parametrizedField<'category'>();
 const envelopeParametrizedField = parametrizedField<'envelope-budget'>();
 const trackingParametrizedField = parametrizedField<'tracking-budget'>();
 
+export const accountAmount = { $coalesce: ['$native_amount', '$amount'] };
+
 export function accountBalance(accountId: AccountEntity['id']) {
   return {
     name: accountParametrizedField('balance')(accountId),
     query: q('transactions')
       .filter({ account: accountId })
       .options({ splits: 'none' })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: accountAmount }),
   } satisfies Binding<'account', 'balance'>;
 }
 
@@ -36,7 +38,7 @@ export function accountBalanceCleared(accountId: AccountEntity['id']) {
     query: q('transactions')
       .filter({ account: accountId, cleared: true })
       .options({ splits: 'none' })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: accountAmount }),
   } satisfies Binding<'account', 'balanceCleared'>;
 }
 
@@ -46,7 +48,7 @@ export function accountBalanceUncleared(accountId: AccountEntity['id']) {
     query: q('transactions')
       .filter({ account: accountId, cleared: false })
       .options({ splits: 'none' })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: accountAmount }),
   } satisfies Binding<'account', 'balanceUncleared'>;
 }
 
