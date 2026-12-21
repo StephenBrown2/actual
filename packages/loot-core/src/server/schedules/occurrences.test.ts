@@ -318,6 +318,28 @@ describe('getScheduleDates', () => {
       ).toEqual(['2026-12-28']);
     });
 
+    it.each([
+      // Dominion Day, a Monday, is a holiday in Timaru but not across Canterbury.
+      ['2027-09-27', 'NZ-CAN', '2027-09-27'],
+      ['2027-09-27', 'NZ-CAN-TIMARU', '2027-09-28'],
+      // Christchurch Show Day, a Friday, is a Canterbury holiday Timaru skips.
+      ['2027-11-12', 'NZ-CAN', '2027-11-15'],
+      ['2027-11-12', 'NZ-CAN-TIMARU', '2027-11-12'],
+    ])('moves %s in %s to %s', (start, region, expected) => {
+      expect(
+        getScheduleDates(
+          {
+            frequency: 'yearly',
+            start,
+            skipWeekend: true,
+            weekendSolveMode: 'after',
+            holidayRegions: [region],
+          },
+          { start: '2027-01-01', count: 1 },
+        ),
+      ).toEqual([expected]);
+    });
+
     it('keeps weekend dates when skipWeekend is off', () => {
       expect(
         getScheduleDates(

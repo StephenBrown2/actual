@@ -73,7 +73,12 @@ export function HolidayRegionsSelect({
             return (
               <View
                 key={idx}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
               >
                 <Select
                   aria-label={t('Country')}
@@ -99,7 +104,7 @@ export function HolidayRegionsSelect({
                   <Select
                     aria-label={t('Region')}
                     options={[
-                      ['', t('Statewide')],
+                      ['', t('All regions')],
                       Menu.line,
                       ...subRegionOptions,
                     ]}
