@@ -121,10 +121,6 @@ function ExpenseCategoryCells({
   onShowActivity,
 }: ExpenseCategoryCellsProps) {
   const { t } = useTranslation();
-  const columnWidth = getColumnWidth({
-    show3Columns,
-    isSidebar: false,
-  });
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
 
   const budgeted =
@@ -151,9 +147,10 @@ function ExpenseCategoryCells({
       }}
     >
       <View
+        data-amount-column="budgeted"
         style={{
           ...(!show3Columns && !showBudgetedColumn && { display: 'none' }),
-          width: columnWidth,
+          width: getColumnWidth({ show3Columns, column: 'budgeted' }),
           justifyContent: 'center',
           alignItems: 'flex-end',
         }}
@@ -163,13 +160,15 @@ function ExpenseCategoryCells({
           type="financial"
           category={category}
           month={month}
+          show3Columns={show3Columns}
           onBudgetAction={onBudgetAction}
         />
       </View>
       <View
+        data-amount-column="spent"
         style={{
           ...(!show3Columns && showBudgetedColumn && { display: 'none' }),
-          width: columnWidth,
+          width: getColumnWidth({ show3Columns, column: 'spent' }),
           justifyContent: 'center',
           alignItems: 'flex-end',
         }}
@@ -183,8 +182,9 @@ function ExpenseCategoryCells({
         />
       </View>
       <View
+        data-amount-column="balance"
         style={{
-          width: columnWidth,
+          width: getColumnWidth({ show3Columns, column: 'balance' }),
           justifyContent: 'center',
           alignItems: 'flex-end',
         }}

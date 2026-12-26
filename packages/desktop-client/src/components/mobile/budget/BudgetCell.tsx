@@ -31,6 +31,7 @@ type BudgetCellProps<
 > & {
   category: CategoryEntity;
   month: string;
+  show3Columns?: boolean;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
 };
 
@@ -40,13 +41,14 @@ export function BudgetCell<
   binding,
   category,
   month,
+  show3Columns,
   onBudgetAction,
   children,
   ...props
 }: BudgetCellProps<SheetFieldName>) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const columnWidth = getColumnWidth();
+  const columnWidth = getColumnWidth({ show3Columns, column: 'budgeted' });
   const dispatch = useDispatch();
   const format = useFormat();
   const { showUndoNotification } = useUndo();

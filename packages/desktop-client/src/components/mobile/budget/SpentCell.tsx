@@ -38,9 +38,7 @@ export function SpentCell({
 }: SpentCellProps) {
   const { t } = useTranslation();
   const format = useFormat();
-  const columnWidth = getColumnWidth({
-    show3Columns,
-  });
+  const columnWidth = getColumnWidth({ show3Columns, column: 'spent' });
 
   const { schedule, scheduleStatus, isScheduleRecurring } =
     useCategoryScheduleGoalTemplateIndicator({
@@ -62,6 +60,7 @@ export function SpentCell({
             variant="bare"
             style={{
               ...PILL_STYLE,
+              maxWidth: columnWidth,
             }}
             onPress={onPress}
             aria-label={t('Show transactions for {{categoryName}} category', {

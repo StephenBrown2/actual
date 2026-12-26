@@ -47,9 +47,7 @@ export function BalanceCell({
 }: BalanceCellProps) {
   const { t } = useTranslation();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
-  const columnWidth = getColumnWidth({
-    show3Columns,
-  });
+  const columnWidth = getColumnWidth({ show3Columns, column: 'balance' });
 
   const goal =
     budgetType === 'tracking'

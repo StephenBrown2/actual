@@ -33,6 +33,8 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { ExpenseGroupList } from './ExpenseGroupList';
 import { IncomeGroup } from './IncomeGroup';
+import { amountColumns, useAmountColumnWidths } from './useAmountColumnWidths';
+import type { AmountColumn } from './useAmountColumnWidths';
 
 export const ROW_HEIGHT = 50;
 
@@ -44,19 +46,25 @@ export const PILL_STYLE: CSSProperties = {
 
 export function getColumnWidth({
   show3Columns = false,
+  column,
   isSidebar = false,
   offset = 0,
 }: {
   show3Columns?: boolean;
+  column?: AmountColumn;
   isSidebar?: boolean;
   offset?: number;
 } = {}) {
-  // If show3Columns = 35vw | 20vw | 20vw | 20vw,
+  // If show3Columns = 35vw | 20vw | 20vw | 20vw, until the amounts are measured
   // Else = 45vw | 25vw | 25vw,
-  if (!isSidebar) {
-    return show3Columns ? `${20 + offset}vw` : `${25 + offset}vw`;
+  const measured = (name: AmountColumn) => `var(--budget-${name}-width, 20vw)`;
+  if (show3Columns && column) {
+    return measured(column);
   }
-  return show3Columns ? `${35 + offset}vw` : `${45 + offset}vw`;
+  if (show3Columns && isSidebar) {
+    return `calc(${95 + offset}vw - ${amountColumns.map(measured).join(' - ')})`;
+  }
+  return isSidebar ? `${45 + offset}vw` : `${25 + offset}vw`;
 }
 
 type ToBudgetProps = {
@@ -347,6 +355,7 @@ export function BudgetTable({
 }: BudgetTableProps) {
   const { width } = useResponsive();
   const show3Columns = width >= 300;
+  const amountColumnsProps = useAmountColumnWidths(show3Columns);
 
   // let editMode = false; // neuter editMode -- sorry, not rewriting drag-n-drop right now
 
@@ -367,7 +376,7 @@ export function BudgetTable({
   const schedulesQuery = useMemo(() => q('schedules').select('*'), []);
 
   return (
-    <>
+    <div style={{ display: 'contents' }} {...amountColumnsProps}>
       <BudgetTableHeader
         month={month}
         show3Columns={show3Columns}
@@ -399,7 +408,7 @@ export function BudgetTable({
           </SchedulesProvider>
         </View>
       </PullToRefresh>
-    </>
+    </div>
   );
 }
 
@@ -427,7 +436,6 @@ function BudgetTableHeader({
     borderRadius: 'unset',
   };
   const sidebarColumnWidth = getColumnWidth({ show3Columns, isSidebar: true });
-  const columnWidth = getColumnWidth({ show3Columns });
 
   const amountStyle: CSSProperties = {
     ...styles.tnum,
@@ -494,12 +502,13 @@ function BudgetTableHeader({
           >
             {({ type: formatType, value }) => (
               <Button
+                data-amount-column="budgeted"
                 variant="bare"
                 isDisabled={show3Columns}
                 onPress={toggleSpentColumn}
                 style={{
                   ...buttonStyle,
-                  width: columnWidth,
+                  width: getColumnWidth({ show3Columns, column: 'budgeted' }),
                 }}
               >
                 <View style={{ flex: 1, alignItems: 'flex-end' }}>
@@ -562,12 +571,13 @@ function BudgetTableHeader({
           >
             {({ type, value }) => (
               <Button
+                data-amount-column="spent"
                 variant="bare"
                 isDisabled={show3Columns}
                 onPress={toggleSpentColumn}
                 style={{
                   ...buttonStyle,
-                  width: columnWidth,
+                  width: getColumnWidth({ show3Columns, column: 'spent' }),
                 }}
               >
                 <View style={{ flex: 1, alignItems: 'flex-end' }}>
@@ -625,7 +635,12 @@ function BudgetTableHeader({
           type="financial"
         >
           {({ type, value }) => (
-            <View style={{ width: columnWidth }}>
+            <View
+              data-amount-column="balance"
+              style={{
+                width: getColumnWidth({ show3Columns, column: 'balance' }),
+              }}
+            >
               <View style={{ flex: 1, alignItems: 'flex-end !important' }}>
                 <View>
                   <AutoTextSize
