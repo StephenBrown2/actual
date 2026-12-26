@@ -12,6 +12,7 @@ import { useFormat } from '#hooks/useFormat';
 import { envelopeBudget } from '#spreadsheet/bindings';
 
 import { ToBudgetAmount } from './ToBudgetAmount';
+import { useHasToBudgetCurrencies } from './ToBudgetCurrencies';
 import { ToBudgetMenu } from './ToBudgetMenu';
 
 type ToBudgetProps = {
@@ -33,6 +34,7 @@ export function ToBudget({
   const [menuStep, _setMenuStep] = useState<string>('actions');
   const triggerRef = useRef(null);
   const format = useFormat();
+  const hasCurrencies = useHasToBudgetCurrencies();
 
   const ref = useRef<HTMLSpanElement>(null);
   const setMenuStep = useCallback(
@@ -76,6 +78,7 @@ export function ToBudget({
     <>
       <View ref={triggerRef}>
         <ToBudgetAmount
+          month={month}
           onClick={() => {
             resetPosition();
             setMenuOpen(true);
@@ -83,7 +86,9 @@ export function ToBudget({
           prevMonthName={prevMonthName}
           style={style}
           amountStyle={amountStyle}
-          isTotalsListTooltipDisabled={!isCollapsed || menuOpen}
+          isTotalsListTooltipDisabled={
+            (!isCollapsed && !hasCurrencies) || menuOpen
+          }
           onContextMenu={handleContextMenu}
         />
       </View>

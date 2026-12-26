@@ -382,3 +382,78 @@ describe('categories with a currency', () => {
     expect(cell('2016-12', `leftover-${foodEur}-native`)).toBe(0);
   });
 });
+
+describe('To Budget by currency', () => {
+  const inspect = async (month: string) => {
+    const result = await budgetApp.handlers['budget/to-budget-currencies']({
+      month,
+    });
+    const cells = {
+      available: 'available-funds',
+      fx: 'fx-changes',
+      overspent: 'last-month-overspent',
+      budgeted: 'total-budgeted',
+      toBudget: 'to-budget',
+    } as const;
+    for (const [line, name] of Object.entries(cells)) {
+      const total = result.reduce(
+        (sum, { lines }) => sum + lines[line as keyof typeof cells],
+        0,
+      );
+      // An empty month budgets -0
+      expect([line, total]).toEqual([line, Number(cell(month, name)) + 0]);
+    }
+    for (const { lines } of result) {
+      const { toBudget, ...rest } = lines;
+      expect(Object.values(rest).reduce((sum, n) => sum + n, 0)).toBe(toBudget);
+    }
+    return Object.fromEntries(result.map(part => [part.currency, part]));
+  };
+
+  it('splits budgeting, rate changes and overspending', async () => {
+    const { eur, foodEur } = await setup();
+    await actions.setBudget({
+      category: foodEur,
+      month: '2016-11',
+      amount: 5000,
+    });
+    await spend(eur, foodEur, { native_amount: -8000 });
+    await saveRate('2016-12-31', '0.25');
+    await sheet.waitOnSpreadsheet();
+
+    const november = await inspect('2016-11');
+    expect(november.EUR).toMatchObject({
+      rate: '0.5',
+      lines: { available: 40000, budgeted: -10000, toBudget: 30000 },
+      native: { available: 20000, budgeted: -5000, toBudget: 15000 },
+    });
+    // 120 EUR are left, worth 480 USD once 1 EUR rises to 4 USD
+    const december = await inspect('2016-12');
+    expect(december.EUR).toMatchObject({
+      rate: '0.25',
+      lines: { available: 30000, overspent: -6000, fx: 24000, toBudget: 48000 },
+      native: { available: 15000, overspent: -3000, toBudget: 12000 },
+    });
+    expect(december.USD.lines.toBudget).toBe(0);
+  });
+
+  it('shows spending from another currency as exchanged', async () => {
+    const { usd, foodEur } = await setup();
+    await spend(usd, foodEur, { amount: -5000 });
+    const { EUR, USD } = await inspect('2016-11');
+    expect(EUR.lines.exchanged).toBe(5000);
+    expect(USD.lines.exchanged).toBe(-5000);
+  });
+
+  it('still adds up when a rate is missing', async () => {
+    await setup();
+    const rate = await db.first<{ id: string }>(
+      'SELECT id FROM exchange_rates WHERE date = 20161231',
+    );
+    await db.delete_('exchange_rates', rate!.id);
+    await sheet.waitOnSpreadsheet();
+    const { EUR } = await inspect('2016-12');
+    expect(EUR.rate).toBeNull();
+    expect(EUR.lines.toBudget).toBe(40000);
+  });
+});

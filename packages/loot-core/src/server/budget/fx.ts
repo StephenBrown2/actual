@@ -43,7 +43,7 @@ function dbMonthOf(month: string) {
   return parseInt(month.replace('-', ''), 10);
 }
 
-function valuationDate(month: string, today: string) {
+export function valuationDate(month: string, today: string) {
   const end = monthUtils.lastDayOfMonth(month);
   return end <= today ? end : today;
 }
@@ -102,10 +102,13 @@ function evaluateCurrency(
   return { gap, incomplete: false };
 }
 
+// `gaps` collects each currency's market value less its booked value, keyed by
+// month, currency and precision.
 export function computeMonthlyFx(
   months: readonly string[],
   today: string = monthUtils.currentDay(),
   missing?: Map<string, MissingPair>,
+  gaps?: Map<string, number>,
 ): Map<string, MonthlyFx> {
   const result = new Map<string, MonthlyFx>();
   const sorted = [...months].sort();
@@ -172,8 +175,9 @@ export function computeMonthlyFx(
 
   // Establish starting cumulative gap before the first requested month if any
   // foreign transactions predate the requested window.
-  const priorDate = valuationDate(monthUtils.prevMonth(sorted[0]), today);
-  for (const state of groups.values()) {
+  const priorMonth = monthUtils.prevMonth(sorted[0]);
+  const priorDate = valuationDate(priorMonth, today);
+  for (const [key, state] of groups) {
     const { gap } = evaluateCurrency(
       state,
       priorDate,
@@ -182,6 +186,7 @@ export function computeMonthlyFx(
       missing,
     );
     prevTotalGap = safeNumber(prevTotalGap + gap);
+    gaps?.set(`${priorMonth}:${key}`, gap);
   }
 
   for (const month of sorted) {
@@ -190,7 +195,7 @@ export function computeMonthlyFx(
     let totalGap = 0;
     let incomplete = false;
 
-    for (const state of groups.values()) {
+    for (const [key, state] of groups) {
       const delta = state.byMonth.get(dbMonth);
       if (delta) {
         state.nativeBal = safeNumber(state.nativeBal + delta.native);
@@ -204,6 +209,7 @@ export function computeMonthlyFx(
         missing,
       );
       totalGap = safeNumber(totalGap + evaluated.gap);
+      gaps?.set(`${month}:${key}`, evaluated.gap);
       if (evaluated.incomplete) incomplete = true;
     }
 
