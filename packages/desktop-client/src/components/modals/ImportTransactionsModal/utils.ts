@@ -316,3 +316,32 @@ export function stripCsvImportTransaction(transaction: ImportTransaction) {
 
   return trans;
 }
+
+export function parsePreviewTransaction(
+  rawTransaction: ImportTransaction,
+  fieldMappings: FieldMapping | null,
+  ...amountOptions: [
+    splitMode: boolean,
+    inOutMode: boolean,
+    outValue: string,
+    flipAmount: boolean,
+    multiplierAmount: string,
+    precision?: number,
+  ]
+) {
+  if (rawTransaction.isMatchedTransaction) {
+    const { amount } = rawTransaction;
+    const [splitMode] = amountOptions;
+    return {
+      transaction: rawTransaction,
+      amount,
+      outflow: splitMode ? (amount < 0 ? -amount : 0) : null,
+      inflow: splitMode ? (amount > 0 ? amount : 0) : null,
+    };
+  }
+
+  const transaction = fieldMappings
+    ? applyFieldMappings(rawTransaction, fieldMappings)
+    : rawTransaction;
+  return { transaction, ...parseAmountFields(transaction, ...amountOptions) };
+}
