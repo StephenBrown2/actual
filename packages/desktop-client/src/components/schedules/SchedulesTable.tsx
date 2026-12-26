@@ -75,14 +75,17 @@ export type ScheduleItemAction =
 export const ROW_HEIGHT = 43;
 
 export function ScheduleAmountCell({
+  accountId,
   amount,
   op,
 }: {
+  accountId?: ScheduleEntity['_account'];
   amount: ScheduleEntity['_amount'];
   op: ScheduleEntity['_amountOp'];
 }) {
   const { t } = useTranslation();
-  const format = useFormat();
+  const { data: accounts } = useAccounts();
+  const format = useFormat(accounts?.find(a => a.id === accountId));
 
   const num = getScheduledAmount(amount);
   const currencyAmount = format(Math.abs(num || 0), 'financial');
@@ -257,7 +260,11 @@ function ScheduleRow({
       <Field width={120} name="status" style={{ alignItems: 'flex-start' }}>
         <StatusBadge status={statuses.get(schedule.id)} />
       </Field>
-      <ScheduleAmountCell amount={schedule._amount} op={schedule._amountOp} />
+      <ScheduleAmountCell
+        accountId={schedule._account}
+        amount={schedule._amount}
+        op={schedule._amountOp}
+      />
       {!minimal && (
         <Field width={80} style={{ textAlign: 'center' }}>
           {schedule._date &&

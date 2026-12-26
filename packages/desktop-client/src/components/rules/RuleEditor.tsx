@@ -58,6 +58,7 @@ import {
 } from '#components/util/betweenRange';
 import { DisplayId } from '#components/util/DisplayId';
 import { GenericInput } from '#components/util/GenericInput';
+import { useAccount } from '#hooks/useAccount';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
@@ -446,7 +447,6 @@ function formatAmount(amount, format) {
 function ScheduleDescription({ id }) {
   const { isNarrowWidth } = useResponsive();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
-  const format = useFormat();
   const scheduleQuery = useMemo(
     () => q('schedules').filter({ id }).select('*'),
     [id],
@@ -456,12 +456,12 @@ function ScheduleDescription({ id }) {
     statusLabels,
     isLoading: isSchedulesLoading,
   } = useSchedules({ query: scheduleQuery });
+  const [schedule] = schedules;
+  const format = useFormat(useAccount(schedule?._account ?? ''));
 
   if (isSchedulesLoading) {
     return null;
   }
-
-  const [schedule] = schedules;
 
   if (schedule && schedules.length === 0) {
     return <View style={{ flex: 1 }}>{id}</View>;

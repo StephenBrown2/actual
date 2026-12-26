@@ -535,7 +535,11 @@ function conditionSpecialCases(cond: Condition | null): Condition | null {
 // This does the inverse: finds all the transactions matching a rule
 export function conditionsToAQL(
   conditions,
-  { recurDateBounds = 100, applySpecialCases = true } = {},
+  {
+    recurDateBounds = 100,
+    applySpecialCases = true,
+    nativeAmounts = false,
+  } = {},
 ) {
   const errors = [];
 
@@ -568,7 +572,9 @@ export function conditionsToAQL(
       return value;
     };
 
-    if (field === 'transfer' && op === 'is') {
+    if (field === 'amount' && nativeAmounts) {
+      field = 'native_amount';
+    } else if (field === 'transfer' && op === 'is') {
       field = 'transfer_id';
       if (value) {
         op = 'isNot';

@@ -57,7 +57,7 @@ export function ScheduleEditModal({ id, transaction }: ScheduleEditModalProps) {
     const transFields = fromTrans
       ? ({
           _account: transaction.account,
-          _amount: transaction.amount,
+          _amount: transaction.native_amount ?? transaction.amount,
           _amountOp: 'is',
           name: transaction.payee ? payees[transaction.payee].name : '',
           _payee: transaction.payee ? transaction.payee : '',

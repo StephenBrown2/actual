@@ -17,6 +17,7 @@ import type { WithRequired } from '@actual-app/core/types/util';
 import { ActionableGridListItem } from '#components/mobile/ActionableGridListItem';
 import { StatusBadge } from '#components/schedules/StatusBadge';
 import { DisplayId } from '#components/util/DisplayId';
+import { useAccount } from '#hooks/useAccount';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 
@@ -33,7 +34,7 @@ export function SchedulesListItem({
   ...props
 }: SchedulesListItemProps) {
   const { t } = useTranslation();
-  const format = useFormat();
+  const format = useFormat(useAccount(schedule._account));
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   const amount = getScheduledAmount(schedule._amount);

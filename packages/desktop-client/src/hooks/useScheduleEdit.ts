@@ -18,6 +18,8 @@ import type { ScheduleFormFields } from '#components/schedules/ScheduleEditForm'
 import { aqlQuery } from '#queries/aqlQuery';
 import { liveQuery } from '#queries/liveQuery';
 
+import { useAccount } from './useAccount';
+
 export type ScheduleEditState = {
   isCustom?: boolean;
   schedule: null | Partial<ScheduleEntity>;
@@ -268,6 +270,8 @@ export function useScheduleEdit({
     transactionsMode: adding ? 'matched' : 'linked',
   });
 
+  const nativeAmounts = !!useAccount(state.fields.account ?? '')?.currency;
+
   async function loadSchedule() {
     if (!scheduleId) {
       return null;
@@ -383,6 +387,7 @@ export function useScheduleEdit({
 
       void send('make-filters-from-conditions', {
         conditions,
+        nativeAmounts,
       }).then(({ filters }) => {
         if (current) {
           const live = liveQuery<TransactionEntity>(
@@ -410,7 +415,13 @@ export function useScheduleEdit({
         unsubscribe();
       }
     };
-  }, [state.schedule, state.transactionsMode, state.fields, transactionId]);
+  }, [
+    state.schedule,
+    state.transactionsMode,
+    state.fields,
+    transactionId,
+    nativeAmounts,
+  ]);
 
   return {
     state,

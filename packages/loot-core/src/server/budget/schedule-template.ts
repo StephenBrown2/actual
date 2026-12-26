@@ -5,6 +5,7 @@ import * as db from '#server/db';
 import { fromDateRepr } from '#server/models';
 import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
+import { nativeToBase } from '#server/transactions/native';
 import { prefetchBalanceOfForTransaction } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
@@ -83,9 +84,8 @@ export async function createScheduleList(
       amount: amountCondition,
       account,
     } = extractScheduleConds(conditions);
-    if (account && accountsMap.get(account.value)?.currency) {
-      throw new Error('foreign-schedule-unsupported');
-    }
+    // Amounts and rules use the currency of the schedule's account.
+    const scheduleAccount = account && accountsMap.get(account.value);
     // The amount condition can be removed from a schedule's rule on the Rules
     // page. The Schedules page shows such a schedule as 0, so budget it as 0
     // too. There is then nothing to adjust, and a fixed adjustment can't tell
@@ -113,7 +113,12 @@ export async function createScheduleList(
         }
         case 'fixed': {
           const sign = scheduleAmount < 0 ? -1 : 1;
-          scheduleAmount += sign * amountToInteger(template.adjustment);
+          scheduleAmount +=
+            sign *
+            amountToInteger(
+              template.adjustment,
+              scheduleAccount?.currency_precision ?? undefined,
+            );
           break;
         }
 
@@ -166,11 +171,18 @@ export async function createScheduleList(
 
     // Unless the current category is relevant to the schedule, target the post-rule amount.
     const sign = category.is_income ? 1 : -1;
-    const target =
+    const scheduledTarget =
       sign *
       (categorySubtransactions?.length
         ? categorySubtransactions.reduce((acc, t) => acc + t.amount, 0)
         : (postRuleAmount ?? scheduleAmount));
+    const target = scheduleAccount?.currency
+      ? nativeToBase(
+          scheduleAccount,
+          scheduledTarget,
+          next_date_string ?? monthUtils.currentDay(),
+        )
+      : scheduledTarget;
 
     const target_interval = dateConditions.value.interval
       ? dateConditions.value.interval

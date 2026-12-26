@@ -31,6 +31,8 @@ import { SelectedItemsButton } from '#components/table';
 import { SimpleTransactionsTable } from '#components/transactions/SimpleTransactionsTable';
 import { AmountInput, BetweenAmountInput } from '#components/util/AmountInput';
 import { GenericInput } from '#components/util/GenericInput';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
+import { useAccount } from '#hooks/useAccount';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 import { SelectedProvider } from '#hooks/useSelected';
@@ -122,6 +124,7 @@ export function ScheduleEditForm({
   const { t } = useTranslation();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
+  const account = useAccount(fields.account ?? '');
 
   return (
     <>
@@ -216,40 +219,42 @@ export function ScheduleEditForm({
                 }
               />
             </SpaceBetween>
-            {isNarrowWidth ? (
-              <ScheduleCalculatorAmountInput
-                id="amount-field"
-                amount={fields.amount}
-                onChange={value =>
-                  dispatch({ type: 'set-field', field: 'amount', value })
-                }
-              />
-            ) : fields.amountOp === 'isbetween' ? (
-              <BetweenAmountInput
-                // @ts-expect-error fix me
-                defaultValue={fields.amount}
-                onChange={value =>
-                  dispatch({
-                    type: 'set-field',
-                    field: 'amount',
-                    value,
-                  })
-                }
-              />
-            ) : (
-              <AmountInput
-                id="amount-field"
-                // @ts-expect-error fix me
-                value={fields.amount}
-                onUpdate={value =>
-                  dispatch({
-                    type: 'set-field',
-                    field: 'amount',
-                    value,
-                  })
-                }
-              />
-            )}
+            <AccountCurrencyFormat account={account}>
+              {isNarrowWidth ? (
+                <ScheduleCalculatorAmountInput
+                  id="amount-field"
+                  amount={fields.amount}
+                  onChange={value =>
+                    dispatch({ type: 'set-field', field: 'amount', value })
+                  }
+                />
+              ) : fields.amountOp === 'isbetween' ? (
+                <BetweenAmountInput
+                  // @ts-expect-error fix me
+                  defaultValue={fields.amount}
+                  onChange={value =>
+                    dispatch({
+                      type: 'set-field',
+                      field: 'amount',
+                      value,
+                    })
+                  }
+                />
+              ) : (
+                <AmountInput
+                  id="amount-field"
+                  // @ts-expect-error fix me
+                  value={fields.amount}
+                  onUpdate={value =>
+                    dispatch({
+                      type: 'set-field',
+                      field: 'amount',
+                      value,
+                    })
+                  }
+                />
+              )}
+            </AccountCurrencyFormat>
           </FormField>
         </SpaceBetween>
 

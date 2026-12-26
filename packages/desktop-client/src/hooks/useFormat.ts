@@ -23,6 +23,7 @@ import type {
 } from '@actual-app/core/shared/util';
 
 import { useAccountCurrency } from './currencyFormatContext';
+import type { Account } from './currencyFormatContext';
 import { useSyncedPref } from './useSyncedPref';
 
 export type FormatType =
@@ -109,8 +110,10 @@ function format(
   }
 }
 
-export function useFormat(): UseFormatResult {
-  const account = useAccountCurrency();
+/** Formats for `forAccount`, or else for the account the component is in. */
+export function useFormat(forAccount?: Account): UseFormatResult {
+  const context = useAccountCurrency();
+  const account = forAccount?.currency ? forAccount : context;
   const [filePrecision] = useSyncedPref('amountPrecision');
 
   const [numberFormatPref] = useSyncedPref('numberFormat');
