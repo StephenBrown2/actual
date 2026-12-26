@@ -190,7 +190,7 @@ export const DEFAULT_AMOUNT_COLUMN_WIDTHS: AmountColumnWidths = {
 const AMOUNT_COLUMN_CHAR_WIDTH = 7;
 const AMOUNT_COLUMN_PADDING = 16;
 
-function measureAmountColumnWidth(values: string[], minWidth: number) {
+export function measureAmountColumnWidth(values: string[], minWidth: number) {
   const maxChars = values.reduce(
     (max, value) => Math.max(max, value.length),
     0,

@@ -24,7 +24,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { ParseFileOptions } from '@actual-app/core/server/transactions/import/parse-file';
-import { amountToInteger } from '@actual-app/core/shared/util';
+import { amountToInteger, getNumberFormat } from '@actual-app/core/shared/util';
 import { useQueryClient } from '@tanstack/react-query';
 
 import {
@@ -36,6 +36,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { SectionLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import { TableHeader, TableWithNavigator } from '#components/table';
+import { measureAmountColumnWidth } from '#components/transactions/TransactionsTable';
 import { useAccount } from '#hooks/useAccount';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -55,6 +56,7 @@ import {
   parseAmountFields,
   parseCategoryFields,
   parseDate,
+  parsePreviewTransaction,
   stripCsvImportTransaction,
 } from './utils';
 import type { DateFormat, FieldMapping, ImportTransaction } from './utils';
@@ -945,6 +947,28 @@ export function ImportTransactionsModal({
     reimportDeleted,
   ]);
 
+  const { format: formatAmount } = getNumberFormat({
+    decimalPlaces: precision,
+  }).formatter;
+  const amountWidth = measureAmountColumnWidth(
+    transactions.flatMap(trans => {
+      const { amount, outflow, inflow } = parsePreviewTransaction(
+        trans,
+        fieldMappings,
+        splitMode,
+        inOutMode,
+        outValue,
+        flipAmount,
+        multiplierAmount,
+        precision,
+      );
+      return (splitMode ? [outflow, inflow] : [amount]).map(value =>
+        formatAmount(value || 0),
+      );
+    }),
+    90,
+  );
+
   const headers: ComponentProps<typeof TableHeader>['headers'] = [
     { name: t('Date'), width: 200 },
     { name: t('Payee'), width: 'flex' },
@@ -965,18 +989,18 @@ export function ImportTransactionsModal({
   if (splitMode) {
     headers.push({
       name: t('Outflow'),
-      width: 90,
+      width: amountWidth,
       style: { textAlign: 'right' },
     });
     headers.push({
       name: t('Inflow'),
-      width: 90,
+      width: amountWidth,
       style: { textAlign: 'right' },
     });
   } else {
     headers.push({
       name: t('Amount'),
-      width: 90,
+      width: amountWidth,
       style: { textAlign: 'right' },
     });
   }
@@ -1051,6 +1075,7 @@ export function ImportTransactionsModal({
                       outValue={outValue}
                       flipAmount={flipAmount}
                       multiplierAmount={multiplierAmount}
+                      amountWidth={amountWidth}
                       categories={categories}
                       onCheckTransaction={onCheckTransaction}
                       reconcile={reconcile}

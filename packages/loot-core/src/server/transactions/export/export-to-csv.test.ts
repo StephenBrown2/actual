@@ -21,6 +21,10 @@ function parseCsv(csv: string) {
   >;
 }
 
+beforeEach(async () => {
+  await global.emptyDatabase()();
+});
+
 describe('exportToCSV', () => {
   const accounts = [{ id: 'a1', name: 'Checking' }];
   const categoryGroups = [
@@ -74,6 +78,29 @@ describe('exportToCSV', () => {
     expect(row.Amount).toBe('-25');
   });
 
+  it('exports the amount in the account currency as well', async () => {
+    const csv = await exportToCSV(
+      [
+        makeTransaction({ account: 'kwd', amount: -5, native_amount: -42 }),
+        makeTransaction({ account: 'kwd' }),
+        makeTransaction(),
+      ],
+      [
+        ...accounts,
+        { id: 'kwd', name: 'Dinars', currency: 'KWD', currency_precision: 3 },
+      ],
+      categoryGroups,
+      [],
+    );
+    expect(
+      parseCsv(csv).map(row => [row.Amount, row.Currency, row.Native_Amount]),
+    ).toEqual([
+      ['-0.05', 'KWD', '-0.042'],
+      ['100', 'KWD', ''],
+      ['100', '', '100'],
+    ]);
+  });
+
   it('does not add a byte order mark to the string API consumers receive', async () => {
     const { csv } = await payeeCell('Optométriste');
     expect(csv.startsWith('Account,')).toBe(true);
@@ -84,7 +111,6 @@ describe('exportQueryToCSV', () => {
   const accountId = 'acct-1';
 
   beforeEach(async () => {
-    await global.emptyDatabase()();
     await loadMappings();
     await db.insertAccount({ id: accountId, name: 'Compte Chèque' });
   });
@@ -129,6 +155,49 @@ describe('exportQueryToCSV', () => {
 
     expect(rows.map(row => row.Notes)).toEqual(['Vêtement À é', '', "'=1+1"]);
     expect(rows[0].Account).toBe('Compte Chèque');
+  });
+
+  it('exports each account currency and keeps split totals apart', async () => {
+    await db.update('preferences', { id: 'defaultCurrencyCode', value: 'USD' });
+    await db.insertAccount({
+      id: 'kwd',
+      name: 'Dinars',
+      currency: 'KWD',
+      currency_precision: 3,
+    });
+    const row = { account: 'kwd', date: '2026-01-15' };
+    await db.insertTransaction({
+      ...row,
+      id: 'parent',
+      amount: -100,
+      native_amount: -2000,
+      is_parent: true,
+      sort_order: 0,
+    });
+    await db.insertTransaction({
+      ...row,
+      id: 'child',
+      parent_id: 'parent',
+      amount: -100,
+      native_amount: -2000,
+      is_child: true,
+      sort_order: -1,
+    });
+    await insertTransaction('Dollars', '2026-01-14');
+
+    const rows = parseCsv(await exportQueryToCSV(q('transactions')));
+
+    expect(
+      rows.map(({ Currency, Native_Amount, Split_Native_Amount }) => [
+        Currency,
+        Native_Amount,
+        Split_Native_Amount,
+      ]),
+    ).toEqual([
+      ['KWD', '0', '-2'],
+      ['KWD', '-2', '0'],
+      ['USD', '-25', '0'],
+    ]);
   });
 
   it('numbers each split within its own parent', async () => {

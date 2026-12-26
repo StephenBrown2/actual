@@ -15,7 +15,7 @@ import { Checkbox } from '#components/forms';
 import { Field, Row } from '#components/table';
 
 import { ParsedDate } from './ParsedDate';
-import { applyFieldMappings, formatDate, parseAmountFields } from './utils';
+import { formatDate, parsePreviewTransaction } from './utils';
 import type { FieldMapping, ImportTransaction } from './utils';
 
 type TransactionProps = {
@@ -30,6 +30,7 @@ type TransactionProps = {
   precision?: number;
   flipAmount: boolean;
   multiplierAmount: string;
+  amountWidth: number;
   categories: CategoryEntity[];
   onCheckTransaction: (transactionId: string) => void;
   reconcile: boolean;
@@ -48,6 +49,7 @@ export function Transaction({
   outValue,
   flipAmount,
   multiplierAmount,
+  amountWidth,
   categories,
   onCheckTransaction,
   reconcile,
@@ -59,44 +61,29 @@ export function Transaction({
     decimalPlaces: precision,
   }).formatter;
   const categoryList = categories.map(category => category.name);
-  const transaction = useMemo(
+  const { transaction, amount, outflow, inflow } = useMemo(
     () =>
-      fieldMappings && !rawTransaction.isMatchedTransaction
-        ? applyFieldMappings(rawTransaction, fieldMappings)
-        : rawTransaction,
-    [rawTransaction, fieldMappings],
-  );
-
-  const { amount, outflow, inflow } = useMemo(() => {
-    if (rawTransaction.isMatchedTransaction) {
-      const amount = rawTransaction.amount;
-
-      return {
-        amount,
-        outflow: splitMode ? (amount < 0 ? -amount : 0) : null,
-        inflow: splitMode ? (amount > 0 ? amount : 0) : null,
-      };
-    }
-
-    return parseAmountFields(
-      transaction,
+      parsePreviewTransaction(
+        rawTransaction,
+        fieldMappings,
+        splitMode,
+        inOutMode,
+        outValue,
+        flipAmount,
+        multiplierAmount,
+        precision,
+      ),
+    [
+      rawTransaction,
+      fieldMappings,
       splitMode,
       inOutMode,
       outValue,
       flipAmount,
       multiplierAmount,
       precision,
-    );
-  }, [
-    rawTransaction,
-    transaction,
-    splitMode,
-    inOutMode,
-    outValue,
-    flipAmount,
-    multiplierAmount,
-    precision,
-  ]);
+    ],
+  );
 
   return (
     <Row
@@ -251,7 +238,7 @@ export function Transaction({
       {splitMode ? (
         <>
           <Field
-            width={90}
+            width={amountWidth}
             contentStyle={{
               textAlign: 'right',
               ...styles.tnum,
@@ -268,7 +255,7 @@ export function Transaction({
             {amountToCurrency(outflow || 0)}
           </Field>
           <Field
-            width={90}
+            width={amountWidth}
             contentStyle={{
               textAlign: 'right',
               ...styles.tnum,
@@ -287,7 +274,7 @@ export function Transaction({
         </>
       ) : (
         <Field
-          width={90}
+          width={amountWidth}
           contentStyle={{
             textAlign: 'right',
             ...styles.tnum,

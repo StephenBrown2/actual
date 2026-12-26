@@ -1,6 +1,7 @@
 import { stringify as csvStringify } from 'csv-stringify/sync';
 
 import { aqlQuery } from '#server/aql';
+import { getDefaultCurrencyCodeSync } from '#server/util/currency';
 import type { Query } from '#shared/query';
 import { integerToAmount } from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
@@ -20,8 +21,13 @@ type ExportTransaction = Pick<
   | 'notes'
   | 'category'
   | 'amount'
+  | 'native_amount'
   | 'cleared'
   | 'reconciled'
+>;
+
+type ExportCurrency = Partial<
+  Pick<AccountEntity, 'currency' | 'currency_precision'>
 >;
 
 type ExportCategoryGroup = Pick<CategoryGroupEntity, 'name'> & {
@@ -38,6 +44,9 @@ type QueriedTransaction = {
   CategoryGroup: string | null;
   Category: string | null;
   Amount: IntegerAmount;
+  NativeAmount: IntegerAmount | null;
+  Currency: string | null;
+  CurrencyPrecision: AccountEntity['currency_precision'];
   Cleared: boolean;
   Reconciled: boolean;
   IsParent: boolean;
@@ -53,9 +62,27 @@ const csvStringifyOptions = {
   },
 };
 
+// The amount in the account's own currency. It is left empty when a foreign
+// account comes without one, so dollars are never labelled as another currency.
+function nativeColumns(
+  baseCurrency: string,
+  { currency, currency_precision }: ExportCurrency,
+  amount: IntegerAmount | null | undefined,
+  nativeAmount: IntegerAmount | null | undefined,
+) {
+  const native = currency ? nativeAmount : (amount ?? 0);
+  return {
+    Currency: currency || baseCurrency,
+    Native_Amount:
+      native == null
+        ? ''
+        : integerToAmount(native, currency_precision ?? undefined),
+  };
+}
+
 export async function exportToCSV(
   transactions: ExportTransaction[],
-  accounts: Array<Pick<AccountEntity, 'id' | 'name'>>,
+  accounts: Array<Pick<AccountEntity, 'id' | 'name'> & ExportCurrency>,
   categoryGroups: ExportCategoryGroup[],
   payees: Array<Pick<PayeeEntity, 'id' | 'name'>>,
 ) {
@@ -66,6 +93,9 @@ export async function exportToCSV(
     },
     {},
   );
+
+  const baseCurrency = getDefaultCurrencyCodeSync();
+  const accountsById = new Map(accounts.map(account => [account.id, account]));
 
   const categoryNamesById = categoryGroups.reduce<Record<string, string>>(
     (reduced, { name, categories: subCategories }) => {
@@ -94,6 +124,7 @@ export async function exportToCSV(
       notes,
       category,
       amount,
+      native_amount,
       cleared,
       reconciled,
     }) => ({
@@ -103,6 +134,12 @@ export async function exportToCSV(
       Notes: notes,
       Category: category ? categoryNamesById[category] : undefined,
       Amount: amount == null ? 0 : integerToAmount(amount),
+      ...nativeColumns(
+        baseCurrency,
+        accountsById.get(account) ?? {},
+        amount,
+        native_amount,
+      ),
       Cleared: cleared,
       Reconciled: reconciled,
     }),
@@ -127,11 +164,16 @@ export async function exportQueryToCSV(query: Query) {
         { CategoryGroup: 'category.group.name' },
         { Category: 'category.name' },
         { Amount: 'amount' },
+        { NativeAmount: 'native_amount' },
+        { Currency: 'account.currency' },
+        { CurrencyPrecision: 'account.currency_precision' },
         { Cleared: 'cleared' },
         { Reconciled: 'reconciled' },
       ])
       .options({ splits: 'all' }),
   );
+
+  const baseCurrency = getDefaultCurrencyCodeSync();
 
   // initialize a map to allow splits to have correct number of split from
   const parentsChildCount: Map<string, number> = new Map();
@@ -149,6 +191,15 @@ export async function exportQueryToCSV(query: Query) {
 
   // map final properties for export and grab the child count for splits from their parent transaction
   const transactionsForExport = transactions.map(trans => {
+    const { Currency, Native_Amount } = nativeColumns(
+      baseCurrency,
+      {
+        currency: trans.Currency,
+        currency_precision: trans.CurrencyPrecision,
+      },
+      trans.Amount,
+      trans.NativeAmount,
+    );
     return {
       Account: trans.Account,
       Date: trans.Date,
@@ -174,6 +225,9 @@ export async function exportQueryToCSV(query: Query) {
           ? 0
           : integerToAmount(trans.Amount),
       Split_Amount: trans.IsParent ? integerToAmount(trans.Amount) : 0,
+      Currency,
+      Native_Amount: trans.IsParent ? 0 : Native_Amount,
+      Split_Native_Amount: trans.IsParent ? Native_Amount : 0,
       Cleared:
         trans.Reconciled === true
           ? 'Reconciled'
