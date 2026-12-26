@@ -1694,14 +1694,12 @@ class AccountInternal extends PureComponent<
 
     switch (name) {
       case 'post-transaction':
-        for (const id of scheduleIds) {
-          await send('schedule/post-transaction', { id });
-        }
-        void this.refetchTransactions();
-        break;
       case 'post-transaction-today':
         for (const id of scheduleIds) {
-          await send('schedule/post-transaction', { id, today: true });
+          await send('schedule/post-transaction', {
+            id,
+            today: name === 'post-transaction-today',
+          }).catch(err => this.props.dispatch(saveError(err)));
         }
         void this.refetchTransactions();
         break;

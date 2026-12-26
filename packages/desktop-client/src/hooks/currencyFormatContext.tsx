@@ -5,7 +5,7 @@ import { getCurrency } from '@actual-app/core/shared/currencies';
 import type { AmountPrecision } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
 
-type Account = Pick<AccountEntity, 'currency' | 'currency_precision'>;
+export type Account = Pick<AccountEntity, 'currency' | 'currency_precision'>;
 type AccountCurrency = {
   currency: string;
   currency_precision: AmountPrecision;

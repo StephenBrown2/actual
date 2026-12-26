@@ -17,6 +17,7 @@ import type {
 } from '@actual-app/core/types/models';
 
 import { TransactionListWithBalances } from '#components/mobile/transactions/TransactionListWithBalances';
+import { saveError } from '#components/transactions/nativeRegister';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
@@ -195,7 +196,7 @@ function TransactionListWithPreviews() {
                   await send('schedule/post-transaction', {
                     id: parts[1],
                     today,
-                  });
+                  }).catch(err => dispatch(saveError(err)));
                   dispatch(
                     collapseModals({
                       rootModalName: 'scheduled-transaction-menu',

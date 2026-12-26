@@ -205,7 +205,7 @@ describe('ensure', () => {
     expect(mockedFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('excludes manual, future, invalid and unsupported pairs from a single-day fetch', async () => {
+  it('excludes manual, invalid and unsupported pairs and fetches today for a future date', async () => {
     await insertRate('manual', day.date, '0.91');
     mockedFetch.mockResolvedValueOnce(jsonResponse([yen]));
     await ensure({
@@ -218,7 +218,7 @@ describe('ensure', () => {
       ],
     });
     expect(mockedFetch.mock.calls[0][0]).toBe(
-      endpoint + 'JPY&from=2016-12-30&to=2016-12-30',
+      endpoint + 'JPY&from=2016-12-30&to=2017-01-01',
     );
     expect(await resolve(day.date, 'JPY')).toMatchObject({ rate: '117.2' });
     expect(await resolve(day.date)).toMatchObject({ kind: 'manual' });

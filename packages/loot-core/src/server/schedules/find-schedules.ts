@@ -37,7 +37,8 @@ async function getTransactions(date, account) {
       .select('*')
       .options({ splits: 'none' }),
   );
-  return data;
+  // Amounts stay in the account's own currency, like the schedule's will be.
+  return data.map(t => ({ ...t, amount: t.native_amount ?? t.amount }));
 }
 
 function getRank(day1, day2) {
@@ -240,7 +241,7 @@ async function monthly2ndor4th(startDate, accountId) {
   );
 }
 
-async function findStartDate(schedule) {
+async function findStartDate(schedule, nativeAmounts: boolean) {
   const conditions = schedule._conditions;
   const dateCond = conditions.find(c => c.field === 'date');
   let currentConfig = dateCond.value;
@@ -285,6 +286,7 @@ async function findStartDate(schedule) {
 
     const { filters, errors } = conditionsToAQL(newConditions, {
       recurDateBounds: 1,
+      nativeAmounts,
     });
     if (errors.length > 0) {
       // Somehow we generated an invalid config. Abort the whole
@@ -385,7 +387,8 @@ export async function findSchedules() {
 
   const finalized: Awaited<ReturnType<typeof findStartDate>> = [];
   for (const schedule of schedules) {
-    finalized.push(await findStartDate(schedule));
+    const account = accounts.find(a => a.id === schedule.account);
+    finalized.push(await findStartDate(schedule, Boolean(account?.currency)));
   }
   return finalized;
 }

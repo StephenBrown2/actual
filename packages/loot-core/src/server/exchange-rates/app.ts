@@ -28,6 +28,7 @@ import type {
 } from '#types/models';
 
 type Pair = { quoteCurrency: string; date: string };
+type Write = (func: () => Promise<void>) => Promise<void>;
 
 export type ExchangeRatesHandlers = {
   'exchange-rates/list': typeof listRates;
@@ -157,6 +158,7 @@ async function fetchBatch(
   server: string,
   base: string,
   pairs: Pair[],
+  write: Write,
 ): Promise<{ fetched: Pair[]; failed: Pair[] }> {
   const from = pairs[0].date;
   const to = pairs[pairs.length - 1].date;
@@ -217,7 +219,7 @@ async function fetchBatch(
     }
   }
 
-  await runMutator(() =>
+  await write(() =>
     batchMessages(async () => {
       for (const [key, row] of selected) {
         const inverse = row.rate < 1 && inverses.get(key);
@@ -236,26 +238,34 @@ async function fetchBatch(
   return { fetched: matched, failed };
 }
 
-export async function ensureRates({
-  pairs,
-  force = false,
-}: {
-  pairs: Pair[];
-  force?: boolean;
-}): Promise<{ fetched: Pair[]; failed: Pair[] }> {
+// A caller already inside a mutator passes its own `write`, since waiting for
+// another mutator there would never finish.
+export async function ensureRates(
+  {
+    pairs,
+    force = false,
+  }: {
+    pairs: Pair[];
+    force?: boolean;
+  },
+  write: Write = runMutator,
+): Promise<{ fetched: Pair[]; failed: Pair[] }> {
   if (!isMulticurrencyAvailable()) return { fetched: [], failed: [] };
   const { frankfurterDisabled, frankfurterServerUrl } = getPrefs() ?? {};
   if (frankfurterDisabled) return { fetched: [], failed: [] };
   const base = getDefaultCurrencyCodeSync();
   const today = currentDay();
-  const unique = new Map(pairs.map(p => [keyOf(p), p]));
+  const unique = new Map(
+    pairs
+      .map(p => (p.date > today ? { ...p, date: today } : p))
+      .map(p => [keyOf(p), p]),
+  );
   const missing = [...unique.values()]
     .filter(
       pair =>
         pair.quoteCurrency !== base &&
         getCurrency(pair.quoteCurrency).code &&
         isValidYearMonthDay(pair.date) &&
-        pair.date <= today &&
         (force || resolveRateSync(pair).status === 'unavailable'),
     )
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -275,7 +285,12 @@ export async function ensureRates({
     const through = addDays(missing[start].date, 364);
     let end = start + 1;
     while (end < missing.length && missing[end].date <= through) end++;
-    const batch = await fetchBatch(server, base, missing.slice(start, end));
+    const batch = await fetchBatch(
+      server,
+      base,
+      missing.slice(start, end),
+      write,
+    );
     fetched.push(...batch.fetched);
     failed.push(...batch.failed);
     start = end;

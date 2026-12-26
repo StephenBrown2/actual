@@ -2,6 +2,8 @@ import { format } from 'date-fns';
 
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
+import { ensureRates } from '#server/exchange-rates/app';
+import { nativeToBase } from '#server/transactions/native';
 import { runRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
@@ -209,6 +211,14 @@ export async function buildFutureScheduleOccurrences(
   const transferPayeesByAccountId = await getTransferPayeesByAccountIds([
     ...ruleAccountsById.keys(),
   ]);
+  await ensureRates({
+    pairs: schedules.flatMap(schedule => {
+      const quoteCurrency = ruleAccountsById.get(schedule._account)?.currency;
+      return quoteCurrency
+        ? [{ quoteCurrency, date: monthUtils.currentDay() }]
+        : [];
+    }),
+  });
   const payeesById = new Map<string, Awaited<ReturnType<typeof db.getPayee>>>();
   const simulatedTransactions: TransactionEntity[] = [];
   const occurrences: Array<{
@@ -239,6 +249,9 @@ export async function buildFutureScheduleOccurrences(
         id: `forecast-${schedule.id}-${date}`,
         account: schedule._account,
         amount: schedule._amount,
+        ...(ruleAccountsById.get(schedule._account)?.currency && {
+          native_amount: schedule._amount,
+        }),
         payee: schedule._payee,
         date,
         schedule: schedule.id,
@@ -248,6 +261,13 @@ export async function buildFutureScheduleOccurrences(
         baseTransaction,
         ruleAccountsById,
       );
+      if (sourceTransaction.native_amount != null) {
+        sourceTransaction.amount = nativeToBase(
+          ruleAccountsById.get(sourceTransaction.account) ?? {},
+          sourceTransaction.native_amount,
+          date,
+        );
+      }
       simulatedTransactions.push(sourceTransaction);
       occurrences.push({
         accountId: sourceTransaction.account,

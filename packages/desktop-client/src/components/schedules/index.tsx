@@ -18,6 +18,7 @@ import { ManagePage } from '#components/common/ManagePage';
 import { PageMenuButton } from '#components/common/PageMenuButton';
 import { Search } from '#components/common/Search';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
+import { saveError } from '#components/transactions/nativeRegister';
 import { useSchedules } from '#hooks/useSchedules';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -56,10 +57,11 @@ export function Schedules() {
     async (name: ScheduleItemAction, id: ScheduleEntity['id']) => {
       switch (name) {
         case 'post-transaction':
-          await send('schedule/post-transaction', { id });
-          break;
         case 'post-transaction-today':
-          await send('schedule/post-transaction', { id, today: true });
+          await send('schedule/post-transaction', {
+            id,
+            today: name === 'post-transaction-today',
+          }).catch(err => dispatch(saveError(err)));
           break;
         case 'skip':
           await send('schedule/skip-next-date', { id });
@@ -82,7 +84,7 @@ export function Schedules() {
           throw new Error(`Unknown action: ${String(name)}`);
       }
     },
-    [],
+    [dispatch],
   );
 
   const schedulesQuery = useMemo(() => q('schedules').select('*'), []);

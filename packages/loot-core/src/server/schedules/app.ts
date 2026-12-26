@@ -10,6 +10,7 @@ import { createApp } from '#server/app';
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { RuleError } from '#server/errors';
+import { ensureRates } from '#server/exchange-rates/app';
 import { toDateRepr } from '#server/models';
 import { mutator, runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
@@ -22,7 +23,6 @@ import {
   updateRule,
 } from '#server/transactions/transaction-rules';
 import { undoable } from '#server/undo';
-import { getAccountCurrencySync } from '#server/util/currency';
 import { RSchedule } from '#server/util/rschedule';
 import { currentDay, dayFromDate, parseDate, subDays } from '#shared/months';
 import { q } from '#shared/query';
@@ -607,10 +607,6 @@ export async function postTransactionForSchedule({
     return;
   }
 
-  if (getAccountCurrencySync(schedule._account).foreign) {
-    throw new Error('foreign-schedule-unsupported');
-  }
-
   // Read the day once: it can change while the transaction is saved.
   const postDay = currentDay();
   const transaction = {
@@ -623,6 +619,20 @@ export async function postTransactionForSchedule({
   };
 
   if (transaction.account) {
+    const currencies = await db.all<{ currency: string }>(
+      `SELECT DISTINCT currency FROM accounts WHERE currency IS NOT NULL
+         AND (id = ? OR id = (SELECT transfer_acct FROM payees WHERE id = ?))`,
+      [transaction.account, transaction.payee],
+    );
+    await ensureRates(
+      {
+        pairs: currencies.map(({ currency }) => ({
+          quoteCurrency: currency,
+          date: transaction.date,
+        })),
+      },
+      write => write(),
+    );
     await addTransactions(transaction.account, [transaction]);
   }
 

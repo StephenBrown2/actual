@@ -198,7 +198,7 @@ function TransactionListWithPreviews({
                   await send('schedule/post-transaction', {
                     id: parts[1],
                     today,
-                  });
+                  }).catch(err => dispatch(saveError(err)));
                   dispatch(
                     collapseModals({
                       rootModalName: 'scheduled-transaction-menu',

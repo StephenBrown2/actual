@@ -1,4 +1,5 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
+import * as transport from '#platform/server/fetch';
 import { reconcileTransactions } from '#server/accounts/sync';
 import { createScheduleList } from '#server/budget/schedule-template';
 import * as db from '#server/db';
@@ -7,11 +8,7 @@ import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
 import * as server from '#server/post';
 import { loadPrefs } from '#server/prefs';
-import {
-  createSchedule,
-  postTransactionForSchedule,
-  app as schedules,
-} from '#server/schedules/app';
+import { createSchedule, app as schedules } from '#server/schedules/app';
 import { rateRatio } from '#shared/fx';
 import { currentDay } from '#shared/months';
 import { MAX_SAFE_NUMBER } from '#shared/util';
@@ -671,7 +668,7 @@ describe('imports and unsupported workflows', () => {
     ).rejects.toThrow('bank-account-currency-mismatch');
   });
 
-  it('blocks schedule posting before writes', async () => {
+  it('posts schedules in the account currency at the rate fetched for that day', async () => {
     const eur = await account('EUR');
     schedules.startServices();
     onTestFinished(() => schedules.stopServices());
@@ -682,24 +679,33 @@ describe('imports and unsupported workflows', () => {
         { field: 'date', op: 'is', value: date },
       ],
     });
-    await expect(
-      createScheduleList(
-        [
-          {
-            type: 'schedule',
-            directive: 'template',
-            priority: 1,
-            scheduleId: id,
-          },
-        ],
-        '2016-12',
-        { id: 'cat', name: 'Rent', group: 'group' },
-      ),
-    ).rejects.toThrow('foreign-schedule-unsupported');
-    await expect(postTransactionForSchedule({ id })).rejects.toThrow(
-      'foreign-schedule-unsupported',
+    const fetch = vi.spyOn(transport, 'fetch').mockRejectedValue(new Error());
+    onTestFinished(() => fetch.mockRestore());
+    await expect(handlers['schedule/post-transaction']({ id })).rejects.toThrow(
+      'rate-unavailable',
     );
-    expect(await db.getTransactions(eur)).toHaveLength(0);
+
+    fetch.mockImplementation(async () =>
+      Response.json([{ base: 'USD', quote: 'EUR', date, rate: 0.8 }]),
+    );
+    await runHandler(handlers['schedule/post-transaction'], { id });
+    expect(await db.getTransactions(eur)).toMatchObject([
+      { date, amount: 25, native_amount: 20, schedule: id },
+    ]);
+
+    const { t } = await createScheduleList(
+      [
+        {
+          type: 'schedule',
+          directive: 'template',
+          priority: 1,
+          scheduleId: id,
+        },
+      ],
+      '2016-12',
+      { id: 'cat', name: 'Rent', group: 'group' },
+    );
+    expect(t).toMatchObject([{ target: -25 }]);
   });
 
   it('converts split-rule children on foreign rows', async () => {

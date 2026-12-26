@@ -6,6 +6,7 @@ import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { scrollAboveKeypad } from '#components/util/AmountInputWithMobileCalculator';
 import type { AmountRange } from '#components/util/betweenRange';
+import { useAccountCurrency } from '#hooks/currencyFormatContext';
 
 type ScheduleCalculatorAmountInputProps = {
   id?: string;
@@ -57,13 +58,15 @@ const inputStyle = { flex: 1, minWidth: 0 };
 
 // Scheduled amounts are stored in cents; the calculator works in currency
 function CentsAmountInput({ id, cents, onChange }: CentsAmountInputProps) {
+  const precision = useAccountCurrency()?.currency_precision;
+
   return (
     <CalculatorAmountInput
       id={id}
       negate
       variant="signed"
-      value={integerToAmount(cents)}
-      onChange={amount => onChange(amountToInteger(amount))}
+      value={integerToAmount(cents, precision)}
+      onChange={amount => onChange(amountToInteger(amount, precision))}
       onFocus={scrollAboveKeypad}
       style={inputStyle}
     />

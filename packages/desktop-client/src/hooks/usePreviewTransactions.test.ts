@@ -1,6 +1,54 @@
-import { describe, expect, test } from 'vitest';
+import { send } from '@actual-app/core/platform/client/connection';
+import type {
+  AccountEntity,
+  PayeeEntity,
+  TransactionEntity,
+} from '@actual-app/core/types/models';
+import { describe, expect, test, vi } from 'vitest';
 
-import { comparePreviewTransactions } from './usePreviewTransactions';
+import {
+  comparePreviewTransactions,
+  convertPreviews,
+} from './usePreviewTransactions';
+
+vi.mock('#accounts/ensureRates', () => ({ ensureRates: vi.fn() }));
+vi.mock('@actual-app/core/platform/client/connection', () => ({
+  send: vi.fn(),
+}));
+
+describe('convertPreviews', () => {
+  test('estimates the budget amount and both sides of a transfer', async () => {
+    const rates: Record<string, string> = { EUR: '0.8', JPY: '150' };
+    vi.mocked(send).mockImplementation(async (name, args) =>
+      name === 'exchange-rates/resolve' && args && 'quoteCurrency' in args
+        ? { status: 'resolved', rate: rates[String(args.quoteCurrency)] }
+        : { fetched: [], failed: [] },
+    );
+    const accounts = [
+      { id: 'usd' },
+      { id: 'eur', currency: 'EUR', currency_precision: 2 },
+      { id: 'jpy', currency: 'JPY', currency_precision: 0 },
+    ] as AccountEntity[];
+    const payees = [{ id: 'to-jpy', transfer_acct: 'jpy' }] as PayeeEntity[];
+    const rows = [
+      {
+        id: 'a',
+        account: 'eur',
+        payee: 'to-jpy',
+        amount: -800,
+        native_amount: -800,
+      },
+      { id: 'b', account: 'usd', payee: 'to-jpy', amount: -1000 },
+      { id: 'c', account: 'usd', amount: -1000 },
+    ] as TransactionEntity[];
+
+    expect(await convertPreviews(rows, accounts, payees)).toEqual([
+      { ...rows[0], amount: -1000, transfer_native_amount: 1500 },
+      { ...rows[1], transfer_native_amount: 1500 },
+      rows[2],
+    ]);
+  });
+});
 
 describe('comparePreviewTransactions', () => {
   test('sorts by date descending first', () => {

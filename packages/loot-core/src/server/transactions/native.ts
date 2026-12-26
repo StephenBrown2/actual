@@ -5,6 +5,7 @@ import { incrFetch } from '#server/db/util';
 import { resolveRateSync } from '#server/exchange-rates/app';
 import { getDefaultCurrencyCodeSync } from '#server/util/currency';
 import { rateRatio, roundHalfAwayFromZero, toBase, toNative } from '#shared/fx';
+import { currentDay } from '#shared/months';
 import {
   getBudgetPrecision,
   readAmountPrecision,
@@ -18,9 +19,30 @@ export type NewTransaction = Change &
   Pick<TransactionEntity, 'account' | 'date'>;
 
 export function requireRate(quoteCurrency: string, date: string) {
-  const result = resolveRateSync({ quoteCurrency, date });
+  let result = resolveRateSync({ quoteCurrency, date });
+  const today = currentDay();
+  // A date still to come has no rate yet, so it uses today's.
+  if (result.status === 'unavailable' && date > today) {
+    result = resolveRateSync({ quoteCurrency, date: today });
+  }
   if (result.status === 'unavailable') throw new Error('rate-unavailable');
   return result.rate;
+}
+
+export function nativeToBase(
+  account: Pick<Account, 'currency' | 'currency_precision'>,
+  native: number,
+  date: string,
+) {
+  if (!account.currency || account.currency_precision == null) {
+    throw new Error('currency-unsupported');
+  }
+  return toBase(
+    native,
+    readAmountPrecision(String(account.currency_precision)),
+    getBudgetPrecision(),
+    requireRate(account.currency, date),
+  );
 }
 
 type Child = { id: string; native_amount: number; amount?: number };
@@ -156,16 +178,6 @@ export async function settleNativeAmounts({
     };
   }
 
-  function convert(row: NewTransaction, native: number) {
-    const { currency, precision } = accountRatio(row);
-    return toBase(
-      native,
-      precision,
-      getBudgetPrecision(),
-      requireRate(currency, row.date),
-    );
-  }
-
   // Moving to another currency keeps the base amount of every row in the family.
   for (const patch of [...updated]) {
     const old = patch.id ? previous.get(patch.id) : undefined;
@@ -286,7 +298,13 @@ export async function settleNativeAmounts({
           );
         } else {
           full.amount =
-            row.is_parent && native === 0 ? 0 : convert(full, native);
+            row.is_parent && native === 0
+              ? 0
+              : nativeToBase(
+                  byAccount.get(full.account) ?? {},
+                  native,
+                  full.date,
+                );
           if (row.is_parent) convertedParents.add(patch.id);
         }
         change.amount = full.amount;

@@ -9,11 +9,13 @@ import type {
   TransactionEntity,
 } from '@actual-app/core/types/models';
 
+import { nativeRow } from '#components/transactions/nativeRegister';
 import * as bindings from '#spreadsheet/bindings';
 
 import { useAccounts } from './useAccounts';
 import { usePayees } from './usePayees';
 import { usePreviewTransactions } from './usePreviewTransactions';
+import type { PreviewTransaction } from './usePreviewTransactions';
 import { useSheetValue } from './useSheetValue';
 import { useSyncedPref } from './useSyncedPref';
 import { calculateRunningBalancesBottomUp } from './useTransactions';
@@ -143,7 +145,7 @@ export function useAccountPreviewTransactions({
 
 type InverseBasedOnAccountProps = {
   accountId?: AccountEntity['id'];
-  transactions: readonly TransactionEntity[];
+  transactions: readonly PreviewTransaction[];
   startingBalance: IntegerAmount;
   runningBalances: Map<TransactionEntity['id'], IntegerAmount>;
   getPayeeByTransferAccount: (
@@ -212,7 +214,7 @@ function inverseTransferForAccount({
   'accountId' | 'getPayeeByTransferAccount'
 > & {
   previewStatus?: TransactionEntity['category'];
-  transaction: TransactionEntity;
+  transaction: PreviewTransaction;
 }): AccountPreviewTransaction {
   const {
     category: _category,
@@ -227,6 +229,7 @@ function inverseTransferForAccount({
     ...standaloneTransaction,
     inversed: true,
     amount: -transaction.amount,
+    native_amount: transaction.transfer_native_amount,
     payee: getPayeeByTransferAccount(transaction.account)?.id || '',
     account: accountId || '',
     ...(previewStatus != null && { category: previewStatus }),
@@ -279,14 +282,17 @@ export function inverseBasedOnAccount({
     },
   );
 
-  // Recalculate running balances if any transaction was inversed.
+  // Recalculate running balances if any transaction was inversed or is in the
+  // account's own currency.
   // This is necessary because the running balances are calculated based on the
   // original transaction amounts and accounts, and we need to adjust them
   // based on the inversed transactions.
-  const anyInversed = mappedTransactions.some(t => t.inversed);
+  const anyInversed = mappedTransactions.some(
+    t => t.inversed || t.native_amount != null,
+  );
   const mappedRunningBalances = anyInversed
     ? calculateRunningBalancesBottomUp(
-        mappedTransactions,
+        mappedTransactions.map(nativeRow),
         'all',
         startingBalance ?? 0,
       )
