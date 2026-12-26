@@ -14,8 +14,11 @@ import type {
 } from '@actual-app/core/types/models';
 
 import { InputCell } from '#components/table';
+import { useCanAddCategoryCurrency } from '#hooks/categoryCurrency';
 import { useContextMenu } from '#hooks/useContextMenu';
 import { useGlobalPref } from '#hooks/useGlobalPref';
+import { pushModal } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
 
 import { SidebarCategoryButtons } from './SidebarCategoryButtons';
 
@@ -59,6 +62,8 @@ export function SidebarCategory({
   onHideNewCategory,
 }: SidebarCategoryProps) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const canAddCurrency = useCanAddCategoryCurrency(category);
   const [categoryExpandedStatePref] = useGlobalPref('categoryExpandedState');
   const categoryExpandedState = categoryExpandedStatePref ?? 0;
 
@@ -76,6 +81,16 @@ export function SidebarCategory({
         name: 'toggle-visibility',
         text: category.hidden ? t('Show') : t('Hide'),
         onClick: () => onSave({ ...category, hidden: !category.hidden }),
+      },
+      canAddCurrency && {
+        name: 'add-currency',
+        text: t('Add currency'),
+        onClick: () =>
+          dispatch(
+            pushModal({
+              modal: { name: 'add-category-currency', options: { category } },
+            }),
+          ),
       },
       {
         name: 'delete',

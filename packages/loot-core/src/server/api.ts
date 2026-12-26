@@ -52,6 +52,7 @@ import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
 import { CategoryTemplateContext } from './budget/category-template-context';
+import { convertBetweenCategories } from './budget/currency-category';
 import { getNoteTemplates } from './budget/text-templates';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
@@ -578,7 +579,8 @@ handlers['api/budget-set-amount'] = withMutation(async function ({
   return handlers['budget/budget-amount']({
     month,
     category: categoryId,
-    amount,
+    // The API reads and writes every category in the budget currency
+    amount: convertBetweenCategories(month, amount, 'to-budget', categoryId),
   });
 });
 

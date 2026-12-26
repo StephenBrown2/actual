@@ -6,10 +6,22 @@ import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
 import { getLocale } from '#shared/locale';
 import * as monthUtils from '#shared/months';
-import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
+import {
+  getNumberFormat,
+  integerToCurrency,
+  integerToCurrencyWithDecimal,
+  safeNumber,
+} from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
 import type { CategoryEntity } from '#types/models';
 
+import {
+  categoryRate,
+  convertBetweenCategories,
+  editableCell,
+  getCategoryCurrency,
+  sumSpending,
+} from './currency-category';
 import {
   getWeeklyAverageWindow,
   trimWeeklyAverageWindow,
@@ -255,7 +267,7 @@ export async function copySinglePreviousMonth({
   const prevMonth = monthUtils.prevMonth(month);
   const newAmount = await getSheetValue(
     monthUtils.sheetForMonth(prevMonth),
-    'budget-' + category,
+    editableCell('budget', category),
   );
   await batchMessages(async () => {
     void setBudget({ category, month, amount: newAmount });
@@ -479,7 +491,7 @@ export async function getCategoryAverage({
   for (const prevMonth of months) {
     sumAmount += await getSheetValue(
       monthUtils.sheetForMonth(prevMonth),
-      'sum-amount-' + categoryId,
+      editableCell('sum-amount', categoryId),
     );
   }
   return Math.round(sumAmount / months.length);
@@ -520,6 +532,18 @@ export async function getCategoryWeeklyAverage({
   );
   if (window == null) {
     return 0;
+  }
+
+  const currency = getCategoryCurrency(categoryId);
+  if (currency) {
+    return (
+      sumSpending(
+        { id: categoryId, ...currency },
+        db.toDateRepr(window.start),
+        db.toDateRepr(window.end),
+        categoryRate(month, categoryId),
+      ) / window.numWeeks
+    );
   }
 
   // Same filters as the `sum-amount` cells so weekly and monthly averages
@@ -654,33 +678,43 @@ export async function coverOverspending({
   currencyCode: string;
 }): Promise<void> {
   const sheetName = monthUtils.sheetForMonth(month);
-  const toBudgeted = await getSheetValue(sheetName, 'budget-' + to);
+  const toBudgeted = await getSheetValue(sheetName, editableCell('budget', to));
   const leftoverFrom = await getSheetValue(
     sheetName,
-    from === 'to-budget' ? 'to-budget' : 'leftover-' + from,
+    from === 'to-budget' ? 'to-budget' : editableCell('leftover', from),
   );
 
   // Cover provided amount (can be partial) or full overspending amount.
   const amountToCover = amount
     ? // Covering in the app provides a positive amount to cover so we invert it here
       -amount
-    : await getSheetValue(sheetName, 'leftover-' + to);
+    : await getSheetValue(sheetName, editableCell('leftover', to));
 
   if (amountToCover >= 0 || leftoverFrom <= 0) {
     return;
   }
 
   // Don't go over the leftover amount of the covering category
-  const coverableAmount = Math.min(Math.abs(amountToCover), leftoverFrom);
+  const coverableAmount = Math.min(
+    Math.abs(amountToCover),
+    convertBetweenCategories(month, leftoverFrom, from, to),
+  );
+  const amountFrom = Math.min(
+    convertBetweenCategories(month, coverableAmount, to, from),
+    leftoverFrom,
+  );
 
   await batchMessages(async () => {
     // If we are covering it from the to be budgeted amount, ignore this
     if (from !== 'to-budget') {
-      const fromBudgeted = await getSheetValue(sheetName, 'budget-' + from);
+      const fromBudgeted = await getSheetValue(
+        sheetName,
+        editableCell('budget', from),
+      );
       await setBudget({
         category: from,
         month,
-        amount: fromBudgeted - coverableAmount,
+        amount: fromBudgeted - amountFrom,
       });
     }
 
@@ -693,6 +727,7 @@ export async function coverOverspending({
     await addMovementNotes({
       month,
       amount: coverableAmount,
+      amountIn: to,
       to,
       from,
       currencyCode,
@@ -713,8 +748,16 @@ export async function transferAvailable({
   const leftover = await getSheetValue(sheetName, 'to-budget');
   amount = Math.max(Math.min(amount, leftover), 0);
 
-  const budgeted = await getSheetValue(sheetName, 'budget-' + category);
-  await setBudget({ category, month, amount: budgeted + amount });
+  const budgeted = await getSheetValue(
+    sheetName,
+    editableCell('budget', category),
+  );
+  await setBudget({
+    category,
+    month,
+    amount:
+      budgeted + convertBetweenCategories(month, amount, 'to-budget', category),
+  });
 }
 
 export async function coverOverbudgeted({
@@ -729,10 +772,13 @@ export async function coverOverbudgeted({
   currencyCode: string;
 }): Promise<void> {
   const sheetName = monthUtils.sheetForMonth(month);
-  const categoryBudget = await getSheetValue(sheetName, 'budget-' + category);
+  const categoryBudget = await getSheetValue(
+    sheetName,
+    editableCell('budget', category),
+  );
   const categoryLeftover = await getSheetValue(
     sheetName,
-    'leftover-' + category,
+    editableCell('leftover', category),
   );
 
   // Cover provided amount (can be partial) or full overbudgeted amount.
@@ -746,7 +792,15 @@ export async function coverOverbudgeted({
   }
 
   // Don't exceed the available balance of the covering category.
-  const coverableAmount = Math.min(Math.abs(amountToCover), categoryLeftover);
+  const coverableAmount = Math.min(
+    convertBetweenCategories(
+      month,
+      Math.abs(amountToCover),
+      'to-budget',
+      category,
+    ),
+    categoryLeftover,
+  );
 
   await batchMessages(async () => {
     await setBudget({
@@ -758,6 +812,7 @@ export async function coverOverbudgeted({
     await addMovementNotes({
       month,
       amount: coverableAmount,
+      amountIn: category,
       from: category,
       to: 'overbudgeted',
       currencyCode,
@@ -779,7 +834,11 @@ export async function transferCategory({
   currencyCode: string;
 }): Promise<void> {
   const sheetName = monthUtils.sheetForMonth(month);
-  const fromBudgeted = await getSheetValue(sheetName, 'budget-' + from);
+  const fromBudgeted = await getSheetValue(
+    sheetName,
+    editableCell('budget', from),
+  );
+  const amountTo = convertBetweenCategories(month, amount, from, to);
 
   await batchMessages(async () => {
     await setBudget({ category: from, month, amount: fromBudgeted - amount });
@@ -787,13 +846,17 @@ export async function transferCategory({
     // If we are simply moving it back into available cash to budget,
     // don't do anything else
     if (to !== 'to-budget') {
-      const toBudgeted = await getSheetValue(sheetName, 'budget-' + to);
-      await setBudget({ category: to, month, amount: toBudgeted + amount });
+      const toBudgeted = await getSheetValue(
+        sheetName,
+        editableCell('budget', to),
+      );
+      await setBudget({ category: to, month, amount: toBudgeted + amountTo });
     }
 
     await addMovementNotes({
       month,
       amount,
+      amountIn: from,
       to,
       from,
       currencyCode,
@@ -810,7 +873,7 @@ export async function copyUntilYearEnd({
 }): Promise<void> {
   const amount = await getSheetValue(
     monthUtils.sheetForMonth(month),
-    'budget-' + category,
+    editableCell('budget', category),
   );
 
   const yearEnd = monthUtils.getYearEnd(month);
@@ -852,17 +915,27 @@ function addNewLine(notes?: string) {
 async function addMovementNotes({
   month,
   amount,
+  amountIn,
   to,
   from,
   currencyCode,
 }: {
   month: string;
   amount: number;
+  // The category whose currency the amount is in
+  amountIn: CategoryEntity['id'] | 'to-budget';
   to: CategoryEntity['id'] | 'to-budget' | 'overbudgeted';
   from: CategoryEntity['id'] | 'to-budget';
   currencyCode: string;
 }) {
-  const displayAmount = integerToCurrencyWithDecimal(amount, currencyCode);
+  const own = getCategoryCurrency(amountIn);
+  const displayAmount = own
+    ? `${integerToCurrency(
+        amount,
+        getNumberFormat({ decimalPlaces: own.currency_precision }).formatter,
+        own.currency_precision,
+      )} ${own.currency}`
+    : integerToCurrencyWithDecimal(amount, currencyCode);
 
   const monthBudgetNotesId = `budget-${month}`;
   const existingMonthBudgetNotes = addNewLine(

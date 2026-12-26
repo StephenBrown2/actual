@@ -8,6 +8,7 @@ import * as sheet from '#server/sheet';
 import { resolveName } from '#server/spreadsheet/util';
 import { batchMessages } from '#server/sync';
 import { undoable } from '#server/undo';
+import { resolveAccountCurrencyInput } from '#server/util/currency';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import type { CategoryEntity, CategoryGroupEntity } from '#types/models';
@@ -16,6 +17,7 @@ import * as actions from './actions';
 import * as budget from './base';
 import * as cleanupGroupActions from './cleanup-groups';
 import * as cleanupActions from './cleanup-template';
+import { editableCell } from './currency-category';
 import { ensureBudgetFxRates } from './fx';
 import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
@@ -338,12 +340,22 @@ async function envelopeBudgetMonth({ month }: { month: string }) {
           value(`carryover-${cat.id}`),
           value(`goal-${cat.id}`),
           value(`long-goal-${cat.id}`),
+          ...nativeCells(cat).map(value),
         ]);
       }
     }
   }
 
   return values;
+}
+
+// The cells a budget row shows in the category's own currency
+function nativeCells(category: db.DbCategory) {
+  return category.currency
+    ? ['budget', 'sum-amount', 'leftover'].map(
+        kind => `${kind}-${category.id}-native`,
+      )
+    : [];
 }
 
 async function trackingBudgetMonth({ month }: { month: string }) {
@@ -381,6 +393,7 @@ async function trackingBudgetMonth({ month }: { month: string }) {
         value(`leftover-${cat.id}`),
         value(`goal-${cat.id}`),
         value(`long-goal-${cat.id}`),
+        ...nativeCells(cat).map(value),
       ]);
 
       if (!group.is_income) {
@@ -397,22 +410,54 @@ async function createCategory({
   groupId,
   isIncome,
   hidden,
+  currency,
+  beforeId,
 }: {
   name: string;
   groupId: CategoryGroupEntity['id'];
   isIncome?: boolean;
   hidden?: boolean;
+  currency?: string | null;
+  // Where to place the category, `null` for the end of its group
+  beforeId?: CategoryEntity['id'] | null;
 }): Promise<CategoryEntity['id']> {
   if (!groupId) {
     throw APIError('Creating a category: groupId is required');
   }
+  const foreign = resolveAccountCurrencyInput(currency);
+  if (foreign && isIncome) {
+    throw APIError('Creating a category: income uses the budget currency');
+  }
+  if (
+    foreign &&
+    !db.firstSync(
+      `SELECT 1 FROM accounts
+       WHERE currency = ? AND offbudget = 0 AND closed = 0 AND tombstone = 0`,
+      [foreign.currency],
+    )
+  ) {
+    throw APIError(
+      `Creating a category: no open on-budget account uses ${foreign.currency}`,
+    );
+  }
 
-  return await db.insertCategory({
-    name: name.trim(),
-    cat_group: groupId,
-    is_income: isIncome ? 1 : 0,
-    hidden: hidden ? 1 : 0,
+  let id = '';
+  await batchMessages(async () => {
+    id = await db.insertCategory({
+      name: name.trim(),
+      cat_group: groupId,
+      is_income: isIncome ? 1 : 0,
+      hidden: hidden ? 1 : 0,
+      ...(foreign && {
+        currency: foreign.currency,
+        currency_precision: foreign.precision,
+      }),
+    });
+    if (beforeId !== undefined) {
+      await db.moveCategory(id, groupId, beforeId);
+    }
   });
+  return id;
 }
 
 async function updateCategory(category: CategoryEntity): Promise<void> {
@@ -442,6 +487,10 @@ async function updateCategory(category: CategoryEntity): Promise<void> {
         name: category.name.trim(),
       }),
     };
+
+    // Budgeted amounts are stored in the currency, so it can't change later
+    delete payload.currency;
+    delete payload.currency_precision;
 
     const update = categoryModel.toDb(payload, { update: true });
 
@@ -619,7 +668,9 @@ async function isCategoryTransferRequired({
   // transfer the category.
   return [...(sheet.get().meta().createdMonths as Set<string>)].some(month => {
     const sheetName = monthUtils.sheetForMonth(month);
-    const value = sheet.get().getCellValue(sheetName, 'budget-' + id);
+    const value = sheet
+      .get()
+      .getCellValue(sheetName, editableCell('budget', id));
 
     return value != null && value !== 0;
   });

@@ -15,6 +15,8 @@ import {
   safeNumber,
 } from '#shared/util';
 
+import { resolveCategoryRates } from './currency-category';
+
 type MonthlyHoldingRow = {
   currency: string;
   precision: number;
@@ -213,6 +215,16 @@ export function computeMonthlyFx(
   return result;
 }
 
+function categoryRateLookup(today: string, missing?: Map<string, MissingPair>) {
+  return (month: string, currency: string, needed: boolean) => {
+    const pair = { quoteCurrency: currency, date: valuationDate(month, today) };
+    const resolved = resolveRateSync(pair);
+    if (resolved.status === 'resolved') return resolved.rate;
+    if (needed) missing?.set(`${currency}:${pair.date}`, pair);
+    return null;
+  };
+}
+
 async function runEnsureBudgetFxRates(initialToday: string) {
   let currentToday: string | null = initialToday;
   while (currentToday) {
@@ -238,6 +250,11 @@ async function runEnsureBudgetFxRates(initialToday: string) {
     const base = getDefaultCurrencyCodeSync();
     const missing = new Map<string, MissingPair>();
     computeMonthlyFx(targetMonths, evalToday, missing);
+    resolveCategoryRates(
+      targetMonths,
+      evalToday,
+      categoryRateLookup(evalToday, missing),
+    );
 
     const pairs = [...missing.values()].filter(
       p => !attempted.pairs.has(`${base}:${p.quoteCurrency}:${p.date}`),
@@ -277,24 +294,32 @@ export function refreshFxCells(today: string = monthUtils.currentDay()) {
   const targetMonths = [...(meta.createdMonths || [])];
   if (targetMonths.length === 0) return;
 
-  const monthly = computeMonthlyFx(targetMonths, today);
-  for (const [month, fx] of monthly) {
+  const setCell = (
+    month: string,
+    cell: string,
+    value: string | number | boolean,
+  ) => {
     const sheetName = monthUtils.sheetForMonth(month);
-    const changesName = resolveName(sheetName, 'fx-changes');
-    const incompleteName = resolveName(sheetName, 'fx-incomplete');
-
+    const name = resolveName(sheetName, cell);
     if (
-      spreadsheet.hasCell(changesName) &&
-      spreadsheet.getCellValueLoose(sheetName, 'fx-changes') !== fx.changes
+      spreadsheet.hasCell(name) &&
+      spreadsheet.getCellValueLoose(sheetName, cell) !== value
     ) {
-      spreadsheet.set(changesName, fx.changes);
+      spreadsheet.set(name, value);
     }
-    if (
-      spreadsheet.hasCell(incompleteName) &&
-      spreadsheet.getCellValueLoose(sheetName, 'fx-incomplete') !==
-        fx.incomplete
-    ) {
-      spreadsheet.set(incompleteName, fx.incomplete);
+  };
+
+  const withoutRate = resolveCategoryRates(
+    targetMonths,
+    today,
+    categoryRateLookup(today),
+    (month, id, rate) => setCell(month, `rate-${id}`, rate || 0),
+  );
+  if (meta.budgetType !== 'tracking') {
+    const monthly = computeMonthlyFx(targetMonths, today);
+    for (const [month, fx] of monthly) {
+      setCell(month, 'fx-holdings', fx.changes);
+      setCell(month, 'fx-incomplete', fx.incomplete || withoutRate.has(month));
     }
   }
 

@@ -15,6 +15,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
+import { CategoryCurrencyFormat } from '#hooks/categoryCurrency';
 import { useCategoriesById } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
@@ -215,6 +216,8 @@ type ExpenseCategoryListItemProps = ComponentPropsWithoutRef<
   onBudgetAction: (month: string, action: string, args: unknown) => void;
 };
 
+// The currency wraps the row's contents, not the list item: the list needs its
+// items as direct children for drag and drop.
 export function ExpenseCategoryListItem({
   month,
   isHidden,
@@ -226,6 +229,50 @@ export function ExpenseCategoryListItem({
 }: ExpenseCategoryListItemProps) {
   const { value: category } = props;
 
+  if (!category) {
+    return null;
+  }
+
+  return (
+    <GridListItem
+      textValue={category.name}
+      data-testid="category-row"
+      {...props}
+    >
+      <CategoryCurrencyFormat categoryId={category.id}>
+        <ExpenseCategoryRow
+          category={category}
+          month={month}
+          isHidden={isHidden}
+          onEditCategory={onEditCategory}
+          onBudgetAction={onBudgetAction}
+          show3Columns={show3Columns}
+          showBudgetedColumn={showBudgetedColumn}
+        />
+      </CategoryCurrencyFormat>
+    </GridListItem>
+  );
+}
+
+type ExpenseCategoryRowProps = Pick<
+  ExpenseCategoryListItemProps,
+  | 'month'
+  | 'isHidden'
+  | 'onEditCategory'
+  | 'onBudgetAction'
+  | 'show3Columns'
+  | 'showBudgetedColumn'
+> & { category: CategoryEntity };
+
+function ExpenseCategoryRow({
+  category,
+  month,
+  isHidden,
+  onEditCategory,
+  onBudgetAction,
+  show3Columns,
+  showBudgetedColumn,
+}: ExpenseCategoryRowProps) {
   const { t } = useTranslation();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const format = useFormat();
@@ -242,9 +289,6 @@ export function ExpenseCategoryListItem({
 
   const onCarryover = useCallback(
     (carryover: boolean) => {
-      if (!category) {
-        return;
-      }
       onBudgetAction(month, 'carryover', {
         category: category.id,
         flag: carryover,
@@ -258,14 +302,11 @@ export function ExpenseCategoryListItem({
     'leftover'
   >(
     budgetType === 'envelope'
-      ? envelopeBudget.catBalance(category?.id)
-      : trackingBudget.catBalance(category?.id),
+      ? envelopeBudget.catBalance(category.id)
+      : trackingBudget.catBalance(category.id),
   );
 
   const onTransfer = useCallback(() => {
-    if (!category) {
-      return;
-    }
     dispatch(
       pushModal({
         modal: {
@@ -313,9 +354,6 @@ export function ExpenseCategoryListItem({
   ]);
 
   const onCover = useCallback(() => {
-    if (!category) {
-      return;
-    }
     dispatch(
       pushModal({
         modal: {
@@ -363,9 +401,6 @@ export function ExpenseCategoryListItem({
 
   const onFundGoal = useCallback(
     (amount: IntegerAmount) => {
-      if (!category) {
-        return;
-      }
       onBudgetAction(month, 'transfer-available', {
         amount,
         category: category.id,
@@ -391,9 +426,6 @@ export function ExpenseCategoryListItem({
   );
 
   const onOpenBalanceMenu = useCallback(() => {
-    if (!category) {
-      return;
-    }
     if (balanceMenuModalName === 'envelope-balance-menu') {
       dispatch(
         pushModal({
@@ -437,54 +469,41 @@ export function ExpenseCategoryListItem({
 
   const navigate = useNavigate();
   const onShowActivity = useCallback(() => {
-    if (!category) {
-      return;
-    }
     void navigate(`/categories/${category.id}?month=${month}`);
   }, [category, month, navigate]);
 
-  if (!category) {
-    return null;
-  }
-
   return (
-    <GridListItem
-      textValue={category.name}
-      data-testid="category-row"
-      {...props}
+    <View
+      style={{
+        height: ROW_HEIGHT,
+        borderColor: theme.tableBorder,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingLeft: 5,
+        paddingRight: 5,
+        borderBottomWidth: 1,
+        opacity: isHidden ? 0.5 : undefined,
+        backgroundColor: monthUtils.isCurrentMonth(month)
+          ? theme.budgetCurrentMonth
+          : theme.budgetOtherMonth,
+      }}
     >
-      <View
-        style={{
-          height: ROW_HEIGHT,
-          borderColor: theme.tableBorder,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingLeft: 5,
-          paddingRight: 5,
-          borderBottomWidth: 1,
-          opacity: isHidden ? 0.5 : undefined,
-          backgroundColor: monthUtils.isCurrentMonth(month)
-            ? theme.budgetCurrentMonth
-            : theme.budgetOtherMonth,
-        }}
-      >
-        <ExpenseCategoryName
-          category={category}
-          onEditCategory={onEditCategory}
-          show3Columns={show3Columns}
-        />
-        <ExpenseCategoryCells
-          key={`${category.id}-${show3Columns}-${showBudgetedColumn}`}
-          category={category}
-          month={month}
-          onBudgetAction={onBudgetAction}
-          show3Columns={show3Columns}
-          showBudgetedColumn={showBudgetedColumn}
-          onOpenBalanceMenu={onOpenBalanceMenu}
-          onShowActivity={onShowActivity}
-        />
-      </View>
-    </GridListItem>
+      <ExpenseCategoryName
+        category={category}
+        onEditCategory={onEditCategory}
+        show3Columns={show3Columns}
+      />
+      <ExpenseCategoryCells
+        key={`${category.id}-${show3Columns}-${showBudgetedColumn}`}
+        category={category}
+        month={month}
+        onBudgetAction={onBudgetAction}
+        show3Columns={show3Columns}
+        showBudgetedColumn={showBudgetedColumn}
+        onOpenBalanceMenu={onOpenBalanceMenu}
+        onShowActivity={onShowActivity}
+      />
+    </View>
   );
 }

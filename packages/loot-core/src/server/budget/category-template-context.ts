@@ -28,6 +28,11 @@ import {
   getSheetValue,
   isTrackingBudget,
 } from './actions';
+import {
+  affordable,
+  categoryRate,
+  convertBetweenCategories,
+} from './currency-category';
 import { runScheduleForecast } from './schedule-template';
 import { getActiveSchedules } from './statements';
 
@@ -58,13 +63,17 @@ export class CategoryTemplateContext {
     budgeted: number,
     skipAvailableClamp: boolean = false,
   ) {
+    if (category.currency && !categoryRate(month, category.id)) {
+      throw new Error(`No ${category.currency} exchange rate for ${month}`);
+    }
+
     // get all the needed setup values
     const lastMonthSheet = monthUtils.sheetForMonth(
       monthUtils.subMonths(month, 1),
     );
     let fromLastMonth = await getSheetValue(
       lastMonthSheet,
-      `leftover-${category.id}`,
+      `leftover-${category.id}${category.currency ? '-native' : ''}`,
     );
     const carryover = await getSheetBoolean(
       lastMonthSheet,
@@ -139,7 +148,48 @@ export class CategoryTemplateContext {
     return this.remainderWeight;
   }
   getLimitExcess(): number {
-    return this.limitExcess;
+    return this.toBudgetCurrency(this.limitExcess);
+  }
+
+  // Amounts are worked out in the category's own currency. Money comes in and
+  // goes out in the budget's.
+  private fromBudgetCurrency(amount: number) {
+    return this.category.currency
+      ? affordable(this.month, amount, this.category.id)
+      : amount;
+  }
+  private toBudgetCurrency(amount: number) {
+    return this.category.currency
+      ? convertBetweenCategories(
+          this.month,
+          amount,
+          this.category.id,
+          'to-budget',
+        )
+      : amount;
+  }
+  // Costs and what is left count from the category's running total, as the
+  // budget cell does, so rounding can't add up across priorities.
+  private costSince(before: number) {
+    return (
+      this.toBudgetCurrency(this.toBudgetAmount) - this.toBudgetCurrency(before)
+    );
+  }
+  private canBudget(amount: number) {
+    return (
+      this.fromBudgetCurrency(
+        this.toBudgetCurrency(this.toBudgetAmount) + amount,
+      ) - this.toBudgetAmount
+    );
+  }
+  private toInteger(amount: number) {
+    return amountToInteger(amount, this.precision);
+  }
+  private get precision() {
+    return this.category.currency_precision ?? undefined;
+  }
+  private cell(kind: 'budget' | 'sum-amount' | 'leftover') {
+    return `${kind}-${this.category.id}${this.category.currency ? '-native' : ''}`;
   }
 
   // what is the full requested amount this month
@@ -168,7 +218,8 @@ export class CategoryTemplateContext {
     const t = this.templates.filter(
       t => t.directive === 'template' && t.priority === priority,
     );
-    let available = budgetAvail || 0;
+    const before = this.toBudgetAmount;
+    let available = this.canBudget(budgetAvail || 0);
     let toBudget = 0;
     const perTemplateLocal = new Map<Template, number>();
     let byFlag = false;
@@ -338,18 +389,23 @@ export class CategoryTemplateContext {
       this.perTemplateContribution.set(template, existing + share);
       remaining -= share;
     });
-    return this.category.is_income ? -toBudget : toBudget;
+    const cost = this.costSince(before);
+    return this.category.is_income ? -cost : cost;
   }
 
   runRemainder(budgetAvail: number, perWeight: number) {
     if (this.remainder.length === 0) return 0;
-    let toBudget = Math.round(this.remainderWeight * perWeight);
+    let toBudget = this.fromBudgetCurrency(
+      Math.round(this.remainderWeight * perWeight),
+    );
+    budgetAvail = this.canBudget(budgetAvail);
+    const before = this.toBudgetAmount;
 
     let smallest = 1;
     if (this.hideDecimal) {
       // handle hideDecimal
       toBudget = this.removeFraction(toBudget);
-      smallest = amountToInteger(1);
+      smallest = this.toInteger(1);
     }
 
     //check possible overbudget from rounding, 1cent leftover
@@ -383,7 +439,7 @@ export class CategoryTemplateContext {
     }
 
     this.toBudgetAmount += toBudget;
-    return toBudget;
+    return this.costSince(before);
   }
 
   getValues() {
@@ -466,7 +522,7 @@ export class CategoryTemplateContext {
     if (this.goals.length > 0) {
       if (this.isGoalOnly()) this.toBudgetAmount = this.previouslyBudgeted;
       this.isLongGoal = true;
-      this.goalAmount = amountToInteger(this.goals[0].amount);
+      this.goalAmount = this.toInteger(this.goals[0].amount);
       return;
     }
     this.goalAmount = this.fullAmount;
@@ -595,14 +651,14 @@ export class CategoryTemplateContext {
           monthUtils.addMonths(this.month, 1),
           this.month,
         );
-        this.limitAmount += amountToInteger(limitDef.amount) * numDays;
+        this.limitAmount += this.toInteger(limitDef.amount) * numDays;
       } else if (limitDef.period === 'weekly') {
         if (!limitDef.start) {
           throw new Error('Weekly limit requires a start date (YYYY-MM-DD)');
         }
         const nextMonth = monthUtils.nextMonth(this.month);
         let week = limitDef.start;
-        const baseLimit = amountToInteger(limitDef.amount);
+        const baseLimit = this.toInteger(limitDef.amount);
         while (week < nextMonth) {
           if (week >= this.month) {
             this.limitAmount += baseLimit;
@@ -610,7 +666,7 @@ export class CategoryTemplateContext {
           week = monthUtils.addWeeks(week, 1);
         }
       } else if (limitDef.period === 'monthly') {
-        this.limitAmount = amountToInteger(limitDef.amount);
+        this.limitAmount = this.toInteger(limitDef.amount);
       } else {
         throw new Error('Invalid limit period. Check template syntax');
       }
@@ -648,7 +704,7 @@ export class CategoryTemplateContext {
   }
 
   private removeFraction(amount: number): number {
-    return amountToInteger(Math.round(integerToAmount(amount)));
+    return this.toInteger(Math.round(integerToAmount(amount, this.precision)));
   }
 
   //-----------------------------------------------------------------------------
@@ -659,7 +715,7 @@ export class CategoryTemplateContext {
     templateContext: CategoryTemplateContext,
   ): number {
     if (template.monthly != null) {
-      return amountToInteger(template.monthly);
+      return templateContext.toInteger(template.monthly);
     } else {
       return templateContext.limitAmount - templateContext.fromLastMonth;
     }
@@ -679,10 +735,7 @@ export class CategoryTemplateContext {
     const sheetName = monthUtils.sheetForMonth(
       monthUtils.subMonths(templateContext.month, template.lookBack),
     );
-    return await getSheetValue(
-      sheetName,
-      `budget-${templateContext.category.id}`,
-    );
+    return await getSheetValue(sheetName, templateContext.cell('budget'));
   }
 
   static runPeriodic(
@@ -690,7 +743,7 @@ export class CategoryTemplateContext {
     templateContext: CategoryTemplateContext,
   ): number {
     let toBudget = 0;
-    const amount = amountToInteger(template.amount);
+    const amount = templateContext.toInteger(template.amount);
     const period = template.period.period;
     const numPeriods = template.period.amount;
     let date =
@@ -788,18 +841,18 @@ export class CategoryTemplateContext {
         //TODO figure out if I already  found these values and can pass them in
         const spent = await getSheetValue(
           sheetName,
-          `sum-amount-${templateContext.category.id}`,
+          templateContext.cell('sum-amount'),
         );
         const balance = await getSheetValue(
           sheetName,
-          `leftover-${templateContext.category.id}`,
+          templateContext.cell('leftover'),
         );
         alreadyBudgeted = balance - spent;
         firstMonth = false;
       } else {
         alreadyBudgeted += await getSheetValue(
           sheetName,
-          `budget-${templateContext.category.id}`,
+          templateContext.cell('budget'),
         );
       }
     }
@@ -808,7 +861,7 @@ export class CategoryTemplateContext {
       toMonth,
       templateContext.month,
     );
-    const target = amountToInteger(template.amount);
+    const target = templateContext.toInteger(template.amount);
     if (numMonths < 0) {
       return 0;
     } else {
@@ -863,7 +916,12 @@ export class CategoryTemplateContext {
       );
     }
 
-    return Math.max(0, Math.round(monthlyIncome * (percent / 100)));
+    return Math.max(
+      0,
+      templateContext.fromBudgetCurrency(
+        Math.round(monthlyIncome * (percent / 100)),
+      ),
+    );
   }
 
   // Monthly averages budget the average once. Weekly averages budget it once
@@ -898,7 +956,7 @@ export class CategoryTemplateContext {
           break;
         }
         case 'fixed': {
-          average += amountToInteger(template.adjustment);
+          average += templateContext.toInteger(template.adjustment);
           break;
         }
 
@@ -966,17 +1024,17 @@ export class CategoryTemplateContext {
       // back interpolate what is needed in the short window
       if (numMonths > shortNumMonths && period) {
         amount = Math.round(
-          (amountToInteger(template.amount) / period) *
+          (templateContext.toInteger(template.amount) / period) *
             (period - numMonths + shortNumMonths),
         );
         // fallback to this.  This matches what the prior math accomplished, just more round about
       } else if (numMonths > shortNumMonths) {
         amount = Math.round(
-          (amountToInteger(template.amount) / (numMonths + 1)) *
+          (templateContext.toInteger(template.amount) / (numMonths + 1)) *
             (shortNumMonths + 1),
         );
       } else {
-        amount = amountToInteger(template.amount);
+        amount = templateContext.toInteger(template.amount);
       }
       perTemplateNeed.set(template, amount);
       totalNeeded += amount;

@@ -8,6 +8,7 @@ import * as Platform from '#shared/platform';
 
 import type * as DbModule from './db';
 import type {
+  DbCategory,
   DbPreference,
   DbReflectBudget,
   DbZeroBudget,
@@ -227,7 +228,9 @@ export async function loadUserBudgets(db: typeof DbModule): Promise<void> {
     )) ?? {};
 
   const table = budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets';
-  const budgets = await db.all<DbReflectBudget | DbZeroBudget>(`
+  const budgets = await db.all<
+    (DbReflectBudget | DbZeroBudget) & Pick<DbCategory, 'currency'>
+  >(`
       SELECT * FROM ${table} b
       LEFT JOIN categories c ON c.id = b.category
       WHERE c.tombstone = 0
@@ -240,7 +243,10 @@ export async function loadUserBudgets(db: typeof DbModule): Promise<void> {
     for (const budget of budgets) {
       if (budget.month && budget.category) {
         const sheetName = `budget${budget.month}`;
-        sheet.set(`${sheetName}!budget-${budget.category}`, budget.amount);
+        sheet.set(
+          `${sheetName}!budget-${budget.category}${budget.currency ? '-native' : ''}`,
+          budget.amount,
+        );
         sheet.set(
           `${sheetName}!carryover-${budget.category}`,
           budget.carryover === 1 ? true : false,

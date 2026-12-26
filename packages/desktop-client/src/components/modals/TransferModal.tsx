@@ -15,6 +15,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel, TapField } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { useCategories } from '#hooks/useCategories';
+import { useFormat } from '#hooks/useFormat';
 import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -30,6 +31,7 @@ export function TransferModal({
   onSubmit,
 }: TransferModalProps) {
   const { t } = useTranslation();
+  const { precision } = useFormat();
 
   const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
     useCategories();
@@ -106,11 +108,13 @@ export function TransferModal({
               <FieldLabel title={t('Transfer this amount:')} />
               <CalculatorAmountInput
                 variant="signed"
-                value={integerToAmount(amount)}
+                value={integerToAmount(amount, precision)}
                 autoFocus
                 autoFocusDelay={150}
                 style={{ ...amountStyle, height: styles.mobileMinHeight }}
-                onChange={newAmount => setAmount(amountToInteger(newAmount))}
+                onChange={newAmount =>
+                  setAmount(amountToInteger(newAmount, precision))
+                }
                 onEnter={onAmountEnter}
               />
             </View>

@@ -13,12 +13,17 @@ function getBlankSheet(months) {
   return monthUtils.sheetForMonth(blankMonth);
 }
 
+const fxCell = cat => `fx-${cat.id}`;
+
 export function createBlankCategory(cat, months) {
   if (months.length > 0) {
     const sheetName = getBlankSheet(months);
     sheet.get().createStatic(sheetName, `carryover-${cat.id}`, false);
     sheet.get().createStatic(sheetName, `leftover-${cat.id}`, 0);
     sheet.get().createStatic(sheetName, `leftover-pos-${cat.id}`, 0);
+    if (cat.currency) {
+      sheet.get().createStatic(sheetName, `leftover-${cat.id}-native`, 0);
+    }
   }
 }
 
@@ -103,8 +108,20 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
   const incomeCategories = categories.filter(cat => cat.is_income);
 
   sheet.get().createStatic(sheetName, 'buffered', 0);
-  sheet.get().createStatic(sheetName, 'fx-changes', 0);
+  sheet.get().createStatic(sheetName, 'fx-holdings', 0);
   sheet.get().createStatic(sheetName, 'fx-incomplete', false);
+
+  // The month's exchange rate change on account balances, less the part that
+  // belongs to categories with a currency.
+  sheet.get().createDynamic(sheetName, 'fx-changes', {
+    initialValue: 0,
+    dependencies: [
+      'fx-holdings',
+      ...expenseCategories.filter(cat => cat.currency).map(fxCell),
+    ],
+    run: (holdings, ...categoryChanges) =>
+      safeNumber(number(holdings) - sumAmounts(...categoryChanges)),
+  });
 
   sheet.get().createDynamic(sheetName, 'from-last-month', {
     initialValue: 0,
@@ -268,6 +285,9 @@ export function handleCategoryChange(months, oldValue, newValue) {
           `${prevSheetName}!carryover-${cat.id}`,
         ],
       ]);
+      if (cat.currency) {
+        deps.push(['fx-changes', [fxCell(cat)]]);
+      }
     }
 
     return deps;

@@ -1,12 +1,5 @@
 // @ts-strict-ignore
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { GridList, GridListItem } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -824,14 +817,10 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
   const dispatch = useDispatch();
   const format = useFormat();
 
-  const {
-    categories: overspentCategories,
-    amountsByCategory,
-    totalAmount: totalOverspending,
-  } = useOverspentCategories({ month });
+  const { categories: overspentCategories, totalAmount: totalOverspending } =
+    useOverspentCategories({ month });
 
-  const amountsByCategoryRef = useRef(amountsByCategory);
-  amountsByCategoryRef.current = amountsByCategory;
+  const spreadsheet = useSpreadsheet();
 
   const categoryGroupsToShow = useMemo(
     () =>
@@ -847,8 +836,12 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
   const { showUndoNotification } = useUndo();
 
   const onOpenCoverCategoryModal = useCallback(
-    categoryId => {
+    async categoryId => {
       const category = categoriesById[categoryId];
+      const { value: amount } = await spreadsheet.get(
+        monthUtils.sheetForMonth(month),
+        `leftover-${category.id}${category.currency ? '-native' : ''}`,
+      );
       dispatch(
         pushModal({
           modal: {
@@ -856,7 +849,7 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
             options: {
               title: category.name,
               month,
-              amount: amountsByCategoryRef.current.get(category.id),
+              amount: Number(amount),
               categoryId: category.id,
               onSubmit: (amount, fromCategoryId) => {
                 onBudgetAction(month, 'cover-overspending', {
@@ -889,6 +882,7 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
       month,
       onBudgetAction,
       showUndoNotification,
+      spreadsheet,
       t,
       format.currency.code,
     ],

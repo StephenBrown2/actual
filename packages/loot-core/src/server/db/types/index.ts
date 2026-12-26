@@ -65,6 +65,8 @@ export type DbCategory = {
   hidden: 1 | 0;
   goal_def?: JsonString | null;
   cleanup_def?: JsonString | null;
+  currency?: string | null;
+  currency_precision?: number | null;
   template_settings?: { source: 'notes' | 'ui'; autoMigrate?: false };
   tombstone: 1 | 0;
 };
@@ -336,6 +338,7 @@ export type DbViewCategory = {
   sort_order: DbCategory['sort_order'];
   tombstone: DbCategory['tombstone'];
   cleanup_def?: DbCategory['cleanup_def'];
+  currency?: DbCategory['currency'];
 };
 
 export type DbViewCategoryWithGroupHidden = {

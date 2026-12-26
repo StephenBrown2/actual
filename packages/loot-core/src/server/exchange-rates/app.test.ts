@@ -370,6 +370,18 @@ describe('budget currency lock', () => {
     await db.delete_('accounts', 'eur');
     await save('CAD');
   });
+
+  it('locks while a foreign category exists', async () => {
+    await db.insertCategoryGroup({ id: 'usual', name: 'Usual' });
+    await db.insertCategory({
+      id: 'eur',
+      name: 'Euro',
+      cat_group: 'usual',
+      currency: 'EUR',
+      currency_precision: 2,
+    });
+    await expect(save('CAD')).rejects.toThrow('budget-currency-locked');
+  });
 });
 
 describe('account currency', () => {

@@ -64,8 +64,9 @@ async function saveSyncedPrefs({
       current !== (value ?? '') &&
       (await db.first(
         `SELECT 1 FROM accounts WHERE tombstone = 0 AND currency NOT IN ('', ?)
+         UNION ALL SELECT 1 FROM categories WHERE tombstone = 0 AND currency NOT IN ('', ?)
          UNION ALL SELECT 1 FROM exchange_rates WHERE tombstone = 0 LIMIT 1`,
-        [current],
+        [current, current],
       ))
     ) {
       throw new Error('budget-currency-locked');

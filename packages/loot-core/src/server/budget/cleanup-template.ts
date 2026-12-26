@@ -4,6 +4,7 @@ import * as monthUtils from '#shared/months';
 import type { CleanupTemplate } from '#types/models/cleanup-templates';
 
 import { getSheetValue, setBudget, setGoal } from './actions';
+import { affordable, categoryRate, editableCell } from './currency-category';
 import type { TemplateNotification } from './template-notification';
 
 export async function cleanupTemplate({ month }: { month: string }) {
@@ -45,6 +46,29 @@ function distributeByWeight(totalAmount: number, weights: number[]): number[] {
     unallocated -= 1;
   }
   return allocations;
+}
+
+// Budgets exactly what the category has spent. Returns the new amount.
+async function budgetToZero(month: string, category: string) {
+  const sheetName = monthUtils.sheetForMonth(month);
+  const amount =
+    (await getSheetValue(sheetName, editableCell('budget', category))) -
+    (await getSheetValue(sheetName, editableCell('leftover', category)));
+  await setBudget({ category, month, amount });
+  return amount;
+}
+
+// `amount` is in the budget currency.
+async function addToBudget(month: string, category: string, amount: number) {
+  const budgeted = await getSheetValue(
+    monthUtils.sheetForMonth(month),
+    editableCell('budget', category),
+  );
+  await setBudget({
+    category,
+    month,
+    amount: budgeted + affordable(month, amount, category),
+  });
 }
 
 type GroupSourceRow = { category: string; groupId: string };
@@ -92,12 +116,7 @@ async function applyGroupCleanups(
           continue;
         }
 
-        const budgeted = await getSheetValue(sheetName, `budget-${categoryId}`);
-        await setBudget({
-          category: categoryId,
-          month,
-          amount: budgeted - balance,
-        });
+        await budgetToZero(month, categoryId);
         available_amount += balance;
       }
 
@@ -111,11 +130,6 @@ async function applyGroupCleanups(
           sheetName,
           `leftover-${overspendGroup[ii].category}`,
         );
-        const budgeted = await getSheetValue(
-          sheetName,
-          `budget-${overspendGroup[ii].category}`,
-        );
-        const to_budget = budgeted + Math.abs(balance);
         const categoryId = overspendGroup[ii].category;
         let carryover = await db.first<Pick<db.DbZeroBudget, 'carryover'>>(
           `SELECT carryover FROM zero_budgets WHERE month = ? and category = ?`,
@@ -132,11 +146,7 @@ async function applyGroupCleanups(
           Math.abs(balance) <= available_amount &&
           carryover.carryover === 0
         ) {
-          await setBudget({
-            category: categoryId,
-            month,
-            amount: to_budget,
-          });
+          await budgetToZero(month, categoryId);
           available_amount -= Math.abs(balance);
         } else if (
           // We can only cover this category partially.
@@ -144,11 +154,7 @@ async function applyGroupCleanups(
           carryover.carryover === 0 &&
           Math.abs(balance) > available_amount
         ) {
-          await setBudget({
-            category: categoryId,
-            month,
-            amount: budgeted + available_amount,
-          });
+          await addToBudget(month, categoryId, available_amount);
           available_amount = 0;
         }
       }
@@ -158,15 +164,7 @@ async function applyGroupCleanups(
           sinkGroup.map(sink => sink.weight),
         );
         for (let ii = 0; ii < sinkGroup.length; ii++) {
-          const budgeted = await getSheetValue(
-            sheetName,
-            `budget-${sinkGroup[ii].category}`,
-          );
-          await setBudget({
-            category: sinkGroup[ii].category,
-            month,
-            amount: budgeted + allocations[ii],
-          });
+          await addToBudget(month, sinkGroup[ii].category, allocations[ii]);
         }
       }
     } else {
@@ -193,9 +191,12 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
   const sinkCategory: SinkCategoryRow[] = [];
   const db_month = parseInt(month.replace('-', ''));
 
-  const categories = await db.all<db.DbViewCategory>(
-    'SELECT * FROM v_categories WHERE tombstone = 0',
-  );
+  // Without a rate, a category's money has no value to move.
+  const categories = (
+    await db.all<db.DbViewCategory>(
+      'SELECT * FROM v_categories WHERE tombstone = 0',
+    )
+  ).filter(c => !c.currency || categoryRate(month, c.id));
   const sheetName = monthUtils.sheetForMonth(month);
   const groupSource: GroupSourceRow[] = [];
   const groupSink: GroupSinkRow[] = [];
@@ -246,17 +247,11 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
     );
     if (globalSource) {
       const balance = await getSheetValue(sheetName, `leftover-${category.id}`);
-      const budgeted = await getSheetValue(sheetName, `budget-${category.id}`);
       if (balance >= 0) {
-        await setBudget({
-          category: category.id,
-          month,
-          amount: budgeted - balance,
-        });
         await setGoal({
           category: category.id,
           month,
-          goal: budgeted - balance,
+          goal: await budgetToZero(month, category.id),
           long_goal: 0,
         });
         num_sources += 1;
@@ -276,8 +271,6 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
   for (const category of categories) {
     const budgetAvailable = await getSheetValue(sheetName, `to-budget`);
     const balance = await getSheetValue(sheetName, `leftover-${category.id}`);
-    const budgeted = await getSheetValue(sheetName, `budget-${category.id}`);
-    const to_budget = budgeted + Math.abs(balance);
     const categoryId = category.id;
     let carryover = await db.first<Pick<db.DbZeroBudget, 'carryover'>>(
       `SELECT carryover FROM zero_budgets WHERE month = ? and category = ?`,
@@ -294,11 +287,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
       !category.is_income &&
       carryover.carryover === 0
     ) {
-      await setBudget({
-        category: category.id,
-        month,
-        amount: to_budget,
-      });
+      await budgetToZero(month, category.id);
     } else if (
       balance < 0 &&
       !category.is_income &&
@@ -306,11 +295,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
       budgetAvailable > 0 &&
       Math.abs(balance) > budgetAvailable
     ) {
-      await setBudget({
-        category: category.id,
-        month,
-        amount: budgeted + budgetAvailable,
-      });
+      await addToBudget(month, category.id, budgetAvailable);
     }
   }
 
@@ -326,13 +311,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
     sinksToFill.map(sink => sink.weight),
   );
   for (let c = 0; c < sinksToFill.length; c++) {
-    const { cat } = sinksToFill[c];
-    const budgeted = await getSheetValue(sheetName, `budget-${cat.id}`);
-    await setBudget({
-      category: cat.id,
-      month,
-      amount: budgeted + allocations[c],
-    });
+    await addToBudget(month, sinksToFill[c].cat.id, allocations[c]);
   }
 
   if (num_sources === 0) {

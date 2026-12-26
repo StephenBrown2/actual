@@ -17,7 +17,6 @@ type UseOverspentCategoriesProps = {
 
 type UseOverspentCategoriesResult = {
   categories: CategoryEntity[];
-  amountsByCategory: Map<CategoryEntity['id'], IntegerAmount>;
   totalAmount: IntegerAmount;
 };
 
@@ -143,21 +142,13 @@ export function useOverspentCategories({
           : true,
       );
 
-    const amountsByCategory = new Map(
-      categoriesToReturn.map(category => [
-        category.id,
-        overspendingByCategory[category.id],
-      ]),
-    );
-
-    const totalAmount = Array.from(amountsByCategory.values()).reduce(
-      (sum, value) => sum + value,
+    const totalAmount = categoriesToReturn.reduce(
+      (sum, category) => sum + overspendingByCategory[category.id],
       0,
     );
 
     return {
       categories: categoriesToReturn,
-      amountsByCategory,
       totalAmount,
     };
   }, [
