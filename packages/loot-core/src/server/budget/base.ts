@@ -9,6 +9,13 @@ import { getChangedValues } from '#shared/util';
 import type { CategoryGroupEntity } from '#types/models';
 
 import * as budgetActions from './actions';
+import {
+  convertBetweenCategories,
+  createCurrencyCategory,
+  editableCell,
+  getCategoryCurrency,
+  recomputeSpending,
+} from './currency-category';
 import * as envelopeBudget from './envelope';
 import { refreshFxCells } from './fx';
 import * as trackingBudget from './tracking';
@@ -168,9 +175,7 @@ export async function reseedSumAmounts(months: string[]): Promise<string[]> {
     }
   }
 
-  if (getBudgetType() === 'envelope') {
-    refreshFxCells();
-  }
+  refreshFxCells();
 
   return seededCells;
 }
@@ -194,6 +199,18 @@ export function createCategory(cat, sheetName, prevSheetName, start, end) {
     },
   });
 
+  // Creating a cell that exists does nothing, so these stay in place of the
+  // budget and leftover cells made below.
+  if (cat.currency) {
+    createCurrencyCategory(cat, {
+      sheetName,
+      prevSheetName,
+      start,
+      end,
+      dropsOverspending: getBudgetType() === 'envelope',
+    });
+  }
+
   if (getBudgetType() === 'envelope') {
     envelopeBudget.createCategory(cat, sheetName, prevSheetName);
   } else {
@@ -204,6 +221,8 @@ export function createCategory(cat, sheetName, prevSheetName, start, end) {
 const FX_TRANSACTION_FIELDS = [
   'date',
   'acct',
+  'category',
+  'transferred_id',
   'amount',
   'native_amount',
   'tombstone',
@@ -232,9 +251,7 @@ function handleAccountChange(months, oldValue, newValue) {
       const sheetName = monthUtils.sheetForMonth(month);
 
       rows.forEach(row => {
-        sheet
-          .get()
-          .recompute(resolveName(sheetName, 'sum-amount-' + row.category));
+        recomputeSpending(sheetName, row.category);
       });
     });
   }
@@ -245,6 +262,7 @@ function handleTransactionChange(transaction, changedFields) {
     (changedFields.has('date') ||
       changedFields.has('acct') ||
       changedFields.has('amount') ||
+      changedFields.has('native_amount') ||
       changedFields.has('category') ||
       changedFields.has('tombstone') ||
       changedFields.has('isParent')) &&
@@ -254,9 +272,7 @@ function handleTransactionChange(transaction, changedFields) {
     const month = monthUtils.monthFromDate(db.fromDateRepr(transaction.date));
     const sheetName = monthUtils.sheetForMonth(month);
 
-    sheet
-      .get()
-      .recompute(resolveName(sheetName, 'sum-amount-' + transaction.category));
+    recomputeSpending(sheetName, transaction.category);
   }
 }
 
@@ -264,13 +280,9 @@ function handleCategoryMappingChange(months, oldValue, newValue) {
   months.forEach(month => {
     const sheetName = monthUtils.sheetForMonth(month);
     if (oldValue) {
-      sheet
-        .get()
-        .recompute(resolveName(sheetName, 'sum-amount-' + oldValue.transferId));
+      recomputeSpending(sheetName, oldValue.transferId);
     }
-    sheet
-      .get()
-      .recompute(resolveName(sheetName, 'sum-amount-' + newValue.transferId));
+    recomputeSpending(sheetName, newValue.transferId);
   });
 }
 
@@ -284,7 +296,10 @@ function handleBudgetChange(budget) {
     const sheetName = monthUtils.sheetForMonth(budget.month.toString());
     sheet
       .get()
-      .set(`${sheetName}!budget-${budget.category}`, budget.amount || 0);
+      .set(
+        `${sheetName}!${editableCell('budget', budget.category)}`,
+        budget.amount || 0,
+      );
     sheet
       .get()
       .set(
@@ -308,6 +323,9 @@ export function triggerBudgetChanges(oldValues, newValues) {
   sheet.startTransaction();
 
   let needsFxRefresh = false;
+  // A category's first use decides which months need its exchange rate.
+  const usesCurrency = (id?: string | null) =>
+    !!id && !!getCategoryCurrency(id);
 
   try {
     newValues.forEach((items, table) => {
@@ -326,6 +344,7 @@ export function triggerBudgetChanges(oldValues, newValues) {
         } else if (table === 'zero_budgets' || table === 'reflect_budgets') {
           if (table === budgetTable) {
             handleBudgetChange(newValue);
+            needsFxRefresh ||= usesCurrency(newValue.category);
           }
         } else if (table === 'transactions') {
           const changed = new Set(
@@ -334,11 +353,17 @@ export function triggerBudgetChanges(oldValues, newValues) {
 
           if (
             (oldValue?.native_amount != null ||
-              newValue?.native_amount != null) &&
+              newValue?.native_amount != null ||
+              // The other side may be on a foreign account
+              oldValue?.transferred_id ||
+              newValue?.transferred_id) &&
             (!oldValue || FX_TRANSACTION_FIELDS.some(f => changed.has(f)))
           ) {
             needsFxRefresh = true;
           }
+
+          needsFxRefresh ||=
+            usesCurrency(oldValue?.category) || usesCurrency(newValue.category);
 
           if (oldValue) {
             handleTransactionChange(oldValue, changed);
@@ -347,6 +372,7 @@ export function triggerBudgetChanges(oldValues, newValues) {
         } else if (table === 'category_mapping') {
           handleCategoryMappingChange(createdMonths, oldValue, newValue);
         } else if (table === 'categories') {
+          needsFxRefresh ||= !!newValue.currency;
           if (budgetType === 'envelope') {
             envelopeBudget.handleCategoryChange(
               createdMonths,
@@ -383,12 +409,15 @@ export function triggerBudgetChanges(oldValues, newValues) {
               needsFxRefresh = true;
             }
           }
+          // Decides whether transfers with the account count in To Budget
+          needsFxRefresh ||=
+            !!oldValue && oldValue.offbudget !== newValue.offbudget;
           handleAccountChange(createdMonths, oldValue, newValue);
         }
       });
     });
 
-    if (needsFxRefresh && budgetType === 'envelope') {
+    if (needsFxRefresh) {
       refreshFxCells();
     }
   } finally {
@@ -399,13 +428,23 @@ export function triggerBudgetChanges(oldValues, newValues) {
 export async function doTransfer(categoryIds, transferId) {
   const { createdMonths: months } = sheet.get().meta();
 
-  [...months].forEach(month => {
-    const totalValue = categoryIds
-      .map(id => {
-        return budgetActions.getBudget({ month, category: id });
-      })
-      .reduce((total, value) => total + value, 0);
+  // Convert every month before writing any, so a missing exchange rate leaves
+  // the budget as it was.
+  const totals = [...months].map((month): [string, number] => [
+    month,
+    categoryIds
+      .map(id =>
+        convertBetweenCategories(
+          month,
+          budgetActions.getBudget({ month, category: id }),
+          id,
+          transferId,
+        ),
+      )
+      .reduce((total, value) => total + value, 0),
+  ]);
 
+  totals.forEach(([month, totalValue]) => {
     const transferValue = budgetActions.getBudget({
       month,
       category: transferId,
@@ -497,9 +536,7 @@ export async function createBudget(months) {
   });
 
   sheet.get().setMeta(meta);
-  if (budgetType === 'envelope') {
-    refreshFxCells();
-  }
+  refreshFxCells();
   sheet.endTransaction();
 
   // Persist the seeded spend totals to the cache. Because they were loaded
@@ -539,10 +576,7 @@ export async function createAllBudgets() {
 
   if (newMonths.length > 0) {
     await createBudget(range);
-  } else if (
-    getBudgetType() === 'envelope' &&
-    meta.fxValuationDay !== monthUtils.currentDay()
-  ) {
+  } else if (meta.fxValuationDay !== monthUtils.currentDay()) {
     sheet.startTransaction();
     refreshFxCells();
     sheet.endTransaction();

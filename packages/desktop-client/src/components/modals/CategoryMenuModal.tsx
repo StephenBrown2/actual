@@ -5,12 +5,15 @@ import { MobileSheetDeleteConfirm } from '#components/mobile/MobileSheetDeleteCo
 import { MobileSheetNotes } from '#components/mobile/MobileSheetNotes';
 import { MobileSheetRow } from '#components/mobile/MobileSheetRow';
 import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
+import { useCanAddCategoryCurrency } from '#hooks/categoryCurrency';
 import { useCategories } from '#hooks/useCategories';
 import { useCategory } from '#hooks/useCategory';
 import { useCategoryGroup } from '#hooks/useCategoryGroup';
 import { useDeleteCategoryFlow } from '#hooks/useDeleteCategoryFlow';
 import { useNotes } from '#hooks/useNotes';
+import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
 
 type CategoryMenuModalProps = Extract<
   ModalType,
@@ -26,7 +29,9 @@ export function CategoryMenuModal({
   onClose,
 }: CategoryMenuModalProps) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const { data: category } = useCategory(categoryId);
+  const canAddCurrency = useCanAddCategoryCurrency(category);
   const { data: categoryGroup } = useCategoryGroup(category?.group);
   const {
     data: { grouped: categoryGroups, list: categories } = {
@@ -96,6 +101,21 @@ export function CategoryMenuModal({
                   label={category.hidden ? t('Show') : t('Hide')}
                   onPress={() =>
                     onSave({ ...category, hidden: !category.hidden })
+                  }
+                />
+              )}
+              {canAddCurrency && (
+                <MobileSheetRow
+                  label={t('Add currency')}
+                  onPress={() =>
+                    dispatch(
+                      pushModal({
+                        modal: {
+                          name: 'add-category-currency',
+                          options: { category },
+                        },
+                      }),
+                    )
                   }
                 />
               )}

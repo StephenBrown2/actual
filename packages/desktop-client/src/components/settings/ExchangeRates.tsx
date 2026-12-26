@@ -39,6 +39,7 @@ import { format as formatDate, parseISO } from 'date-fns';
 import { ensureRates, EXCHANGE_RATES_QUERY_KEY } from '#accounts/ensureRates';
 import { Checkbox } from '#components/forms';
 import { useAccounts } from '#hooks/useAccounts';
+import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useMulticurrencyAvailable } from '#hooks/useMulticurrencyAvailable';
@@ -66,6 +67,7 @@ export function useBudgetCurrencyLocked() {
     isPending: accountsPending,
     isPlaceholderData: accountsPlaceholder,
   } = useAccounts();
+  const { data: { list: categories } = { list: [] } } = useCategories();
   const { data: rates = [], isPending: ratesPending } = useExchangeRates(
     Boolean(selectedCurrencyCode),
   );
@@ -76,7 +78,7 @@ export function useBudgetCurrencyLocked() {
     (Boolean(selectedCurrencyCode) && ratesPending);
   const isLocked =
     Boolean(selectedCurrencyCode) &&
-    (accounts.some(a =>
+    ([...accounts, ...categories].some(a =>
       Boolean(a.currency && a.currency !== selectedCurrencyCode),
     ) ||
       rates.length > 0);
@@ -118,13 +120,14 @@ export function ExchangeRatesSettings() {
     'frankfurterServerUrl',
   );
   const { data: accounts = [] } = useAccounts();
+  const { data: { list: categories } = { list: [] } } = useCategories();
   const { data: rates = [] } = useExchangeRates(available);
   const currencyOptions = useCurrencyOptions().filter(
     ([code]) => code !== '' && code !== baseCurrency,
   );
   const foreignCurrencies = [
     ...new Set(
-      accounts
+      [...accounts, ...categories]
         .map(a => a.currency)
         .filter((c): c is string => Boolean(c && c !== baseCurrency)),
     ),

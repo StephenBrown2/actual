@@ -67,7 +67,7 @@ describe('BalanceMovementMenu', () => {
       'budget202401!budget-groceries': 40000,
       'budget202401!leftover-groceries': 40000,
       'budget202401!long-goal-groceries': null,
-      'budget202401!to-budget': 50000,
+      'budget202401!to-budget-shown': 50000,
     };
   });
 
@@ -117,7 +117,7 @@ describe('BalanceMovementMenu', () => {
   });
 
   it('does not offer funding when To Budget is empty', async () => {
-    sheetValues['budget202401!to-budget'] = 0;
+    sheetValues['budget202401!to-budget-shown'] = 0;
     renderMenu();
 
     expect(

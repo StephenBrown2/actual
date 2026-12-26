@@ -152,6 +152,8 @@ type CreateCategoryPayload = {
   groupId: CategoryGroupEntity['id'];
   isIncome: boolean;
   isHidden: boolean;
+  currency?: string;
+  beforeId?: CategoryEntity['id'] | null;
 };
 
 export function useCreateCategoryMutation() {
@@ -165,12 +167,16 @@ export function useCreateCategoryMutation() {
       groupId,
       isIncome,
       isHidden,
+      currency,
+      beforeId,
     }: CreateCategoryPayload) => {
       const id = await send('category-create', {
         name,
         groupId,
         isIncome,
         hidden: isHidden,
+        currency,
+        beforeId,
       });
       return id;
     },

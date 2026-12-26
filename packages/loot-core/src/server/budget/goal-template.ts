@@ -178,7 +178,7 @@ export async function checkStoredTemplates(): Promise<string[]> {
   return errors;
 }
 
-// Income categories only take templates in tracking budgets
+// Income categories only take templates in tracking budgets.
 function acceptsTemplates(category: CategoryEntity, isTracking: boolean) {
   return isTracking || !category.is_income;
 }
@@ -289,7 +289,10 @@ async function computeTemplates(
     const { id } = category;
     const sheetName = monthUtils.sheetForMonth(month);
     const templates = categoryTemplates[id];
-    const budgeted = await getSheetValue(sheetName, `budget-${id}`);
+    const budgeted = await getSheetValue(
+      sheetName,
+      `budget-${id}${category.currency ? '-native' : ''}`,
+    );
     const existingGoal = await getSheetValue(sheetName, `goal-${id}`);
 
     // only run categories that are unbudgeted or if we are forcing it
@@ -319,7 +322,7 @@ async function computeTemplates(
         }
         // don't use the funds that are not from templates
         if (!templateContext.isGoalOnly()) {
-          availBudget += budgeted;
+          availBudget += await getSheetValue(sheetName, `budget-${id}`);
         }
         availBudget += templateContext.getLimitExcess();
         templateContext.getPriorities().forEach(p => prioritiesSet.add(p));

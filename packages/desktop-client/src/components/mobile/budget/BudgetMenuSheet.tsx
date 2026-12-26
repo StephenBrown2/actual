@@ -18,6 +18,7 @@ import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
 import { useCategory } from '#hooks/useCategory';
+import { useFormat } from '#hooks/useFormat';
 import { useNotes } from '#hooks/useNotes';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
@@ -46,6 +47,7 @@ export function BudgetMenuSheet({
   onEditNotes,
 }: BudgetMenuSheetProps) {
   const { t } = useTranslation();
+  const { precision } = useFormat();
   const { data: category } = useCategory(categoryId);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const notesId = `${categoryId}-${month}`;
@@ -82,10 +84,12 @@ export function BudgetMenuSheet({
               <Trans>Budgeted</Trans>
             </Text>
             <CalculatorAmountInput
-              value={integerToAmount(budgeted)}
+              value={integerToAmount(budgeted, precision)}
               onEnter={close}
               discardOnBlur
-              onChange={amount => onUpdateBudget(amountToInteger(amount))}
+              onChange={amount =>
+                onUpdateBudget(amountToInteger(amount, precision))
+              }
               onFocus={() => setIsCalculatorOpen(true)}
               onBlur={() => setIsCalculatorOpen(false)}
               data-testid="budget-amount"

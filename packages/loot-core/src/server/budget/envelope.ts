@@ -6,6 +6,7 @@ import * as monthUtils from '#shared/months';
 import { safeNumber } from '#shared/util';
 
 import { createCategory as createCategoryFromBase } from './base';
+import type { CurrencyHoldings } from './fx';
 import { flatten2, number, sumAmounts, unflatten2 } from './util';
 
 function getBlankSheet(months) {
@@ -13,12 +14,23 @@ function getBlankSheet(months) {
   return monthUtils.sheetForMonth(blankMonth);
 }
 
+const fxCell = cat => `fx-${cat.id}`;
+
+const currencyCells = cat => [
+  `currency-key-${cat.id}`,
+  `leftover-${cat.id}`,
+  `leftover-${cat.id}-native`,
+];
+
 export function createBlankCategory(cat, months) {
   if (months.length > 0) {
     const sheetName = getBlankSheet(months);
     sheet.get().createStatic(sheetName, `carryover-${cat.id}`, false);
     sheet.get().createStatic(sheetName, `leftover-${cat.id}`, 0);
     sheet.get().createStatic(sheetName, `leftover-pos-${cat.id}`, 0);
+    if (cat.currency) {
+      sheet.get().createStatic(sheetName, `leftover-${cat.id}-native`, 0);
+    }
   }
 }
 
@@ -34,6 +46,15 @@ function createBlankMonth(categories, sheetName, months) {
 
 export function createCategory(cat, sheetName, prevSheetName) {
   if (!cat.is_income) {
+    if (cat.currency) {
+      sheet
+        .get()
+        .createStatic(
+          sheetName,
+          `currency-key-${cat.id}`,
+          `${cat.currency}:${cat.currency_precision}`,
+        );
+    }
     sheet.get().createStatic(sheetName, `budget-${cat.id}`, 0);
 
     // This makes the app more robust by "fixing up" null budget values.
@@ -103,8 +124,20 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
   const incomeCategories = categories.filter(cat => cat.is_income);
 
   sheet.get().createStatic(sheetName, 'buffered', 0);
-  sheet.get().createStatic(sheetName, 'fx-changes', 0);
+  sheet.get().createStatic(sheetName, 'fx-holdings', 0);
   sheet.get().createStatic(sheetName, 'fx-incomplete', false);
+
+  // The month's exchange rate change on account balances, less the part that
+  // belongs to categories with a currency.
+  sheet.get().createDynamic(sheetName, 'fx-changes', {
+    initialValue: 0,
+    dependencies: [
+      'fx-holdings',
+      ...expenseCategories.filter(cat => cat.currency).map(fxCell),
+    ],
+    run: (holdings, ...categoryChanges) =>
+      safeNumber(number(holdings) - sumAmounts(...categoryChanges)),
+  });
 
   sheet.get().createDynamic(sheetName, 'from-last-month', {
     initialValue: 0,
@@ -214,6 +247,36 @@ export function createSummary(groups, categories, prevSheetName, sheetName) {
     },
   });
 
+  // What To Budget shows. Unassigned money in any currency can back categories in
+  // the budget currency, but a category's own currency can't be budgeted beyond
+  // what is held. `to-budget` stays the net value.
+  sheet.get().createStatic(sheetName, 'currency-holdings', 0);
+  sheet.get().createDynamic(sheetName, 'to-budget-shown', {
+    initialValue: 0,
+    dependencies: [
+      'to-budget',
+      'currency-holdings',
+      ...expenseCategories.filter(cat => cat.currency).flatMap(currencyCells),
+    ],
+    run: (net, holdings, ...categoryCells) => {
+      if (!holdings) return number(net);
+      const balances: CurrencyHoldings = JSON.parse(holdings);
+      for (let i = 0; i < categoryCells.length; i += 3) {
+        const [key, base, native] = categoryCells.slice(i, i + 3);
+        const balance = (balances[key] ??= { native: 0, base: 0 });
+        balance.base -= number(base);
+        balance.native -= number(native);
+      }
+
+      let shortfall = 0;
+      for (const { native, base } of Object.values(balances)) {
+        if (native < 0) shortfall += Math.min(0, base);
+      }
+      shortfall += Math.min(0, number(net) - shortfall);
+      return safeNumber(shortfall || number(net));
+    },
+  });
+
   sheet.get().createDynamic(sheetName, 'total-spent', {
     initialValue: 0,
     dependencies: groups
@@ -268,6 +331,10 @@ export function handleCategoryChange(months, oldValue, newValue) {
           `${prevSheetName}!carryover-${cat.id}`,
         ],
       ]);
+      if (cat.currency) {
+        deps.push(['fx-changes', [fxCell(cat)]]);
+        deps.push(['to-budget-shown', currencyCells(cat)]);
+      }
     }
 
     return deps;

@@ -8,6 +8,7 @@ import type {
   Spreadsheets,
 } from '#spreadsheet';
 
+import { useCategoryBinding } from './categoryCurrency';
 import { useSheetName } from './useSheetName';
 import { useSpreadsheet } from './useSpreadsheet';
 
@@ -23,9 +24,10 @@ export function useSheetValue<
   SheetName extends SheetNames,
   FieldName extends SheetFields<SheetName>,
 >(
-  binding: Binding<SheetName, FieldName>,
+  originalBinding: Binding<SheetName, FieldName>,
   onChange?: (result: SheetValueResult<SheetName, FieldName>) => void,
 ): SheetValueResult<SheetName, FieldName>['value'] {
+  const binding = useCategoryBinding(originalBinding);
   const { sheetName, fullSheetName } = useSheetName(binding);
 
   const memoizedBinding = useMemoizedBinding(

@@ -55,7 +55,7 @@ function setSheetValues({
     'budget-groceries': budget,
     'leftover-groceries': leftover,
     'long-goal-groceries': longGoal,
-    'to-budget': toBudget,
+    'to-budget-shown': toBudget,
   };
 }
 

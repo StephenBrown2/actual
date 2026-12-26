@@ -5,6 +5,7 @@ import { useLocation } from 'react-router';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 
+import { CategoryCurrencyFormat } from '#hooks/categoryCurrency';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useModalState } from '#hooks/useModalState';
 import { SheetNameProvider } from '#hooks/useSheetName';
@@ -19,6 +20,7 @@ import { AccountGroupsModal } from './modals/AccountGroupsModal';
 import { AccountMenuModal } from './modals/AccountMenuModal';
 import { AccountReconcileModal } from './modals/AccountReconcileModal';
 import { AddAccountMenuModal } from './modals/AddAccountMenuModal';
+import { AddCategoryCurrencyModal } from './modals/AddCategoryCurrencyModal';
 import { AkahuInitialiseModal } from './modals/AkahuInitialiseModal';
 import { AllAccountsMenuModal } from './modals/AllAccountsMenuModal';
 import { ApiKeyModal } from './modals/ApiKeyModal';
@@ -130,7 +132,12 @@ export function Modals() {
 
         case 'category-automations-edit':
           return budgetId ? (
-            <BudgetAutomationsModal key={name} {...modal.options} />
+            <CategoryCurrencyFormat
+              key={name}
+              categoryId={modal.options.categoryId}
+            >
+              <BudgetAutomationsModal {...modal.options} />
+            </CategoryCurrencyFormat>
           ) : null;
 
         case 'category-automations-unmigrate':
@@ -271,6 +278,9 @@ export function Modals() {
         case 'payee-category-learning':
           return <CategoryLearning key={key} />;
 
+        case 'add-category-currency':
+          return <AddCategoryCurrencyModal key={key} {...modal.options} />;
+
         case 'new-category':
           return <NewCategoryModal key={key} {...modal.options} />;
 
@@ -326,7 +336,9 @@ export function Modals() {
               key={key}
               name={monthUtils.sheetForMonth(modal.options.month)}
             >
-              <EnvelopeBudgetMenuModal {...modal.options} />
+              <CategoryCurrencyFormat categoryId={modal.options.categoryId}>
+                <EnvelopeBudgetMenuModal {...modal.options} />
+              </CategoryCurrencyFormat>
             </SheetNameProvider>
           );
 
@@ -336,7 +348,9 @@ export function Modals() {
               key={key}
               name={monthUtils.sheetForMonth(modal.options.month)}
             >
-              <TrackingBudgetMenuModal {...modal.options} />
+              <CategoryCurrencyFormat categoryId={modal.options.categoryId}>
+                <TrackingBudgetMenuModal {...modal.options} />
+              </CategoryCurrencyFormat>
             </SheetNameProvider>
           );
 
@@ -361,7 +375,9 @@ export function Modals() {
               key={key}
               name={monthUtils.sheetForMonth(modal.options.month)}
             >
-              <EnvelopeBalanceMenuModal {...modal.options} />
+              <CategoryCurrencyFormat categoryId={modal.options.categoryId}>
+                <EnvelopeBalanceMenuModal {...modal.options} />
+              </CategoryCurrencyFormat>
             </SheetNameProvider>
           );
 
@@ -391,15 +407,31 @@ export function Modals() {
               key={key}
               name={monthUtils.sheetForMonth(modal.options.month)}
             >
-              <TrackingBalanceMenuModal {...modal.options} />
+              <CategoryCurrencyFormat categoryId={modal.options.categoryId}>
+                <TrackingBalanceMenuModal {...modal.options} />
+              </CategoryCurrencyFormat>
             </SheetNameProvider>
           );
 
         case 'transfer':
-          return <TransferModal key={key} {...modal.options} />;
+          return (
+            <CategoryCurrencyFormat
+              key={key}
+              categoryId={modal.options.categoryId}
+            >
+              <TransferModal {...modal.options} />
+            </CategoryCurrencyFormat>
+          );
 
         case 'cover':
-          return <CoverModal key={key} {...modal.options} />;
+          return (
+            <CategoryCurrencyFormat
+              key={key}
+              categoryId={modal.options.categoryId}
+            >
+              <CoverModal {...modal.options} />
+            </CategoryCurrencyFormat>
+          );
 
         case 'scheduled-transaction-menu':
           return <ScheduledTransactionMenuModal key={key} {...modal.options} />;

@@ -42,6 +42,7 @@ export type Spreadsheets = {
     'buffered-auto': number;
     'buffered-selected': number;
     'to-budget': number | null;
+    'to-budget-shown': number | null;
     'from-last-month': number;
     'total-budgeted': number;
     'total-income': number;

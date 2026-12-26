@@ -97,6 +97,8 @@ export const schema = {
     group: f('id', { ref: 'category_groups' }),
     goal_def: f('string'),
     cleanup_def: f('string'),
+    currency: f('string'),
+    currency_precision: f('integer'),
     template_settings: f('json', { default: { source: 'notes' } }),
     sort_order: f('float'),
     tombstone: f('boolean'),

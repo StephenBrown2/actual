@@ -16,6 +16,7 @@ import type {
   OnDropCallback,
 } from '#components/sort';
 import { Row } from '#components/table';
+import { CategoryCurrencyFormat } from '#hooks/categoryCurrency';
 import { useDragRef } from '#hooks/useDragRef';
 
 import { RenderMonths } from './RenderMonths';
@@ -102,22 +103,24 @@ export function ExpenseCategory({
           onDelete={onDelete}
         />
 
-        <RenderMonths>
-          {({ month }) => (
-            <MonthComponent
-              month={month}
-              editing={
-                editingCell &&
-                editingCell.id === cat.id &&
-                editingCell.cell === month
-              }
-              category={cat}
-              onEdit={onEditMonth}
-              onBudgetAction={onBudgetAction}
-              onShowActivity={onShowActivity}
-            />
-          )}
-        </RenderMonths>
+        <CategoryCurrencyFormat categoryId={cat.id}>
+          <RenderMonths>
+            {({ month }) => (
+              <MonthComponent
+                month={month}
+                editing={
+                  editingCell &&
+                  editingCell.id === cat.id &&
+                  editingCell.cell === month
+                }
+                category={cat}
+                onEdit={onEditMonth}
+                onBudgetAction={onBudgetAction}
+                onShowActivity={onShowActivity}
+              />
+            )}
+          </RenderMonths>
+        </CategoryCurrencyFormat>
       </View>
     </Row>
   );

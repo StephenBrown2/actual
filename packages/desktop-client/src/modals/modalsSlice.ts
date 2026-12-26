@@ -553,6 +553,10 @@ export type Modal =
       };
     }
   | {
+      name: 'add-category-currency';
+      options: { category: CategoryEntity };
+    }
+  | {
       name: 'new-category';
       options: {
         onValidate?: (value: string) => string | null;

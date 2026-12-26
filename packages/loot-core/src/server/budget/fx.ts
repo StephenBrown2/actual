@@ -15,6 +15,8 @@ import {
   safeNumber,
 } from '#shared/util';
 
+import { resolveCategoryRates } from './currency-category';
+
 type MonthlyHoldingRow = {
   currency: string;
   precision: number;
@@ -41,7 +43,7 @@ function dbMonthOf(month: string) {
   return parseInt(month.replace('-', ''), 10);
 }
 
-function valuationDate(month: string, today: string) {
+export function valuationDate(month: string, today: string) {
   const end = monthUtils.lastDayOfMonth(month);
   return end <= today ? end : today;
 }
@@ -100,10 +102,65 @@ function evaluateCurrency(
   return { gap, incomplete: false };
 }
 
+// Transactions on foreign accounts that To Budget counts, through a date. It
+// leaves out uncategorized ones unless they transfer between on-budget accounts.
+export const FOREIGN_FLOWS = `
+  FROM v_transactions_internal_alive t
+  JOIN accounts a ON a.id = t.account
+  LEFT JOIN transactions other ON other.id = t.transfer_id
+  LEFT JOIN accounts other_account ON other_account.id = other.acct
+  LEFT JOIN categories c ON c.id = t.category
+ WHERE a.tombstone = 0 AND a.offbudget = 0 AND t.is_parent = 0
+   AND a.currency != '' AND a.currency != ? AND t.date <= ?
+   AND (t.category IS NOT NULL OR other_account.offbudget = 0)`;
+
+export type CurrencyHoldings = Record<string, { native: number; base: number }>;
+
+// What each currency's accounts add to To Budget by the end of each month
+function getCurrencyHoldings(
+  months: readonly string[],
+  gaps: Map<string, number>,
+): Map<string, CurrencyHoldings> {
+  const result = new Map<string, CurrencyHoldings>();
+  const baseCurrency = getDefaultCurrencyCodeSync();
+  if (!baseCurrency) return result;
+
+  const sorted = [...months].sort();
+  const rows = db.runQuery<MonthlyHoldingRow>(
+    `SELECT a.currency, a.currency_precision AS precision,
+            t.date / 100 AS month,
+            SUM(t.native_amount) AS native_sum, SUM(t.amount) AS base_sum
+     ${FOREIGN_FLOWS}
+      GROUP BY a.currency, a.currency_precision, t.date / 100`,
+    [baseCurrency, monthUtils.bounds(sorted[sorted.length - 1]).end],
+    true,
+  );
+  for (const month of sorted) {
+    const holdings: CurrencyHoldings = {};
+    for (const [key, gap] of gaps) {
+      if (key.startsWith(`${month}:`)) {
+        holdings[key.slice(month.length + 1)] = { native: 0, base: gap };
+      }
+    }
+    for (const row of rows) {
+      if (row.month > dbMonthOf(month)) continue;
+      const key = `${row.currency}:${row.precision ?? 2}`;
+      const holding = (holdings[key] ??= { native: 0, base: 0 });
+      holding.native = safeNumber(holding.native + (row.native_sum || 0));
+      holding.base = safeNumber(holding.base + (row.base_sum || 0));
+    }
+    result.set(month, holdings);
+  }
+  return result;
+}
+
+// `gaps` collects each currency's market value less its booked value, keyed by
+// month, currency and precision.
 export function computeMonthlyFx(
   months: readonly string[],
   today: string = monthUtils.currentDay(),
   missing?: Map<string, MissingPair>,
+  gaps?: Map<string, number>,
 ): Map<string, MonthlyFx> {
   const result = new Map<string, MonthlyFx>();
   const sorted = [...months].sort();
@@ -170,8 +227,9 @@ export function computeMonthlyFx(
 
   // Establish starting cumulative gap before the first requested month if any
   // foreign transactions predate the requested window.
-  const priorDate = valuationDate(monthUtils.prevMonth(sorted[0]), today);
-  for (const state of groups.values()) {
+  const priorMonth = monthUtils.prevMonth(sorted[0]);
+  const priorDate = valuationDate(priorMonth, today);
+  for (const [key, state] of groups) {
     const { gap } = evaluateCurrency(
       state,
       priorDate,
@@ -180,6 +238,7 @@ export function computeMonthlyFx(
       missing,
     );
     prevTotalGap = safeNumber(prevTotalGap + gap);
+    gaps?.set(`${priorMonth}:${key}`, gap);
   }
 
   for (const month of sorted) {
@@ -188,7 +247,7 @@ export function computeMonthlyFx(
     let totalGap = 0;
     let incomplete = false;
 
-    for (const state of groups.values()) {
+    for (const [key, state] of groups) {
       const delta = state.byMonth.get(dbMonth);
       if (delta) {
         state.nativeBal = safeNumber(state.nativeBal + delta.native);
@@ -202,6 +261,7 @@ export function computeMonthlyFx(
         missing,
       );
       totalGap = safeNumber(totalGap + evaluated.gap);
+      gaps?.set(`${month}:${key}`, evaluated.gap);
       if (evaluated.incomplete) incomplete = true;
     }
 
@@ -211,6 +271,16 @@ export function computeMonthlyFx(
   }
 
   return result;
+}
+
+function categoryRateLookup(today: string, missing?: Map<string, MissingPair>) {
+  return (month: string, currency: string, needed: boolean) => {
+    const pair = { quoteCurrency: currency, date: valuationDate(month, today) };
+    const resolved = resolveRateSync(pair);
+    if (resolved.status === 'resolved') return resolved.rate;
+    if (needed) missing?.set(`${currency}:${pair.date}`, pair);
+    return null;
+  };
 }
 
 async function runEnsureBudgetFxRates(initialToday: string) {
@@ -238,6 +308,11 @@ async function runEnsureBudgetFxRates(initialToday: string) {
     const base = getDefaultCurrencyCodeSync();
     const missing = new Map<string, MissingPair>();
     computeMonthlyFx(targetMonths, evalToday, missing);
+    resolveCategoryRates(
+      targetMonths,
+      evalToday,
+      categoryRateLookup(evalToday, missing),
+    );
 
     const pairs = [...missing.values()].filter(
       p => !attempted.pairs.has(`${base}:${p.quoteCurrency}:${p.date}`),
@@ -277,24 +352,36 @@ export function refreshFxCells(today: string = monthUtils.currentDay()) {
   const targetMonths = [...(meta.createdMonths || [])];
   if (targetMonths.length === 0) return;
 
-  const monthly = computeMonthlyFx(targetMonths, today);
-  for (const [month, fx] of monthly) {
+  const setCell = (
+    month: string,
+    cell: string,
+    value: string | number | boolean,
+  ) => {
     const sheetName = monthUtils.sheetForMonth(month);
-    const changesName = resolveName(sheetName, 'fx-changes');
-    const incompleteName = resolveName(sheetName, 'fx-incomplete');
-
+    const name = resolveName(sheetName, cell);
     if (
-      spreadsheet.hasCell(changesName) &&
-      spreadsheet.getCellValueLoose(sheetName, 'fx-changes') !== fx.changes
+      spreadsheet.hasCell(name) &&
+      spreadsheet.getCellValueLoose(sheetName, cell) !== value
     ) {
-      spreadsheet.set(changesName, fx.changes);
+      spreadsheet.set(name, value);
     }
-    if (
-      spreadsheet.hasCell(incompleteName) &&
-      spreadsheet.getCellValueLoose(sheetName, 'fx-incomplete') !==
-        fx.incomplete
-    ) {
-      spreadsheet.set(incompleteName, fx.incomplete);
+  };
+
+  const withoutRate = resolveCategoryRates(
+    targetMonths,
+    today,
+    categoryRateLookup(today),
+    (month, id, rate) => setCell(month, `rate-${id}`, rate || 0),
+  );
+  if (meta.budgetType !== 'tracking') {
+    const gaps = new Map<string, number>();
+    const monthly = computeMonthlyFx(targetMonths, today, undefined, gaps);
+    const holdings = getCurrencyHoldings(targetMonths, gaps);
+    for (const [month, fx] of monthly) {
+      const held = holdings.get(month);
+      setCell(month, 'currency-holdings', held ? JSON.stringify(held) : '');
+      setCell(month, 'fx-holdings', fx.changes);
+      setCell(month, 'fx-incomplete', fx.incomplete || withoutRate.has(month));
     }
   }
 

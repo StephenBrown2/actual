@@ -380,7 +380,7 @@ export class Spreadsheet {
   createStatic(
     sheetName: string,
     cellName: string,
-    initialValue: number | boolean,
+    initialValue: string | number | boolean,
   ): void {
     const name = resolveName(sheetName, cellName);
     const exists = this.nodes.has(name);

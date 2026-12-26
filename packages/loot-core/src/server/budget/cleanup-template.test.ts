@@ -12,6 +12,11 @@ vi.mock('./actions', () => ({
   setGoal: vi.fn(),
 }));
 
+vi.mock('./currency-category', () => ({
+  affordable: (_month: string, amount: number) => amount,
+  editableCell: (kind: string, id: string) => `${kind}-${id}`,
+}));
+
 vi.mock('#server/db', () => ({
   all: vi.fn(),
   first: vi.fn(),

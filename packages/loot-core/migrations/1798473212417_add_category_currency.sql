@@ -1,0 +1,6 @@
+BEGIN TRANSACTION;
+
+ALTER TABLE categories ADD COLUMN currency TEXT;
+ALTER TABLE categories ADD COLUMN currency_precision INTEGER;
+
+COMMIT;

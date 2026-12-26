@@ -17,7 +17,10 @@ import { Text } from '@actual-app/components/text';
 import { TextOneLine } from '@actual-app/components/text-one-line';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { integerToCurrency } from '@actual-app/core/shared/util';
+import {
+  getNumberFormat,
+  integerToCurrency,
+} from '@actual-app/core/shared/util';
 import type {
   CategoryEntity,
   CategoryGroupEntity,
@@ -27,6 +30,8 @@ import { css, cx } from '@emotion/css';
 import { useEnvelopeSheetValue } from '#components/budget/envelope/EnvelopeBudgetComponents';
 import { makeAmountFullStyle } from '#components/budget/util';
 import { FinancialText } from '#components/FinancialText';
+import { CategoryCurrencyFormat } from '#hooks/categoryCurrency';
+import { useAccountCurrency } from '#hooks/currencyFormatContext';
 import { useCategories } from '#hooks/useCategories';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -361,19 +366,6 @@ function CategoryItem({
         borderTop: `1px solid ${theme.pillBorder}`,
       }
     : {};
-  const [budgetType = 'envelope'] = useSyncedPref('budgetType');
-
-  const balanceBinding =
-    budgetType === 'envelope'
-      ? envelopeBudget.catBalance(item.id)
-      : trackingBudget.catBalance(item.id);
-  const balance = useSheetValue<
-    'envelope-budget' | 'tracking-budget',
-    typeof balanceBinding
-  >(balanceBinding);
-
-  const isToBudgetItem = item.id === 'to-budget';
-  const toBudget = useEnvelopeSheetValue(envelopeBudget.toBudget);
 
   return (
     <button
@@ -406,38 +398,53 @@ function CategoryItem({
           {item.name}
           {item.hidden || item.group?.hidden ? ' ' + t('(hidden)') : ''}
         </TextOneLine>
-        <TextOneLine
-          style={{
-            display: !showBalances ? 'none' : undefined,
-            marginLeft: 5,
-            flexShrink: 0,
-            ...makeAmountFullStyle((isToBudgetItem ? toBudget : balance) || 0, {
-              positiveColor: theme.noticeTextMenu,
-              negativeColor: theme.errorTextMenu,
-              zeroColor: 'inherit',
-            }),
-          }}
-        >
-          {isToBudgetItem
-            ? toBudget != null && (
-                <>
-                  {' '}
-                  <FinancialText>
-                    {integerToCurrency(toBudget || 0)}
-                  </FinancialText>
-                </>
-              )
-            : balance != null && (
-                <>
-                  {' '}
-                  <FinancialText>
-                    {integerToCurrency(balance || 0)}
-                  </FinancialText>
-                </>
-              )}
-        </TextOneLine>
+        {showBalances && (
+          <CategoryCurrencyFormat categoryId={item.id}>
+            <CategoryItemBalance id={item.id} />
+          </CategoryCurrencyFormat>
+        )}
       </View>
     </button>
+  );
+}
+
+function CategoryItemBalance({ id }: { id: CategoryEntity['id'] }) {
+  const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const precision = useAccountCurrency()?.currency_precision;
+  const { formatter } = getNumberFormat({ decimalPlaces: precision });
+
+  const balanceBinding =
+    budgetType === 'envelope'
+      ? envelopeBudget.catBalance(id)
+      : trackingBudget.catBalance(id);
+  const balance = useSheetValue<
+    'envelope-budget' | 'tracking-budget',
+    typeof balanceBinding
+  >(balanceBinding);
+  const toBudget = useEnvelopeSheetValue(envelopeBudget.toBudget);
+  const amount = id === 'to-budget' ? toBudget : balance;
+
+  return (
+    <TextOneLine
+      style={{
+        marginLeft: 5,
+        flexShrink: 0,
+        ...makeAmountFullStyle(amount || 0, {
+          positiveColor: theme.noticeTextMenu,
+          negativeColor: theme.errorTextMenu,
+          zeroColor: 'inherit',
+        }),
+      }}
+    >
+      {amount != null && (
+        <>
+          {' '}
+          <FinancialText>
+            {integerToCurrency(amount, formatter, precision)}
+          </FinancialText>
+        </>
+      )}
+    </TextOneLine>
   );
 }
 

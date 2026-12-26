@@ -20,6 +20,7 @@ import type { CategoryEntity, TransactionEntity } from '#types/models';
 import type { ScheduleTemplate, Template } from '#types/models/templates';
 
 import { isTrackingBudget } from './actions';
+import { convertBetweenCategories } from './currency-category';
 
 type ScheduleTemplateTarget = {
   template: ScheduleTemplate;
@@ -38,6 +39,19 @@ type ScheduleTemplateTarget = {
   dateConditions: ReturnType<typeof extractScheduleConds>['date'];
   isPastDue: boolean;
 };
+
+// An amount in the category's currency: exact when it is already in it, else
+// converted at the budget month's rate.
+function amountIn(
+  category: CategoryEntity,
+  month: string,
+  row: Pick<PostedTransaction, 'amount' | 'native_amount' | 'currency'>,
+) {
+  if (!category.currency) return row.amount;
+  return row.native_amount != null && row.currency === category.currency
+    ? row.native_amount
+    : convertBetweenCategories(month, row.amount, 'to-budget', category.id);
+}
 
 export async function createScheduleList(
   templates: ScheduleTemplate[],
@@ -176,13 +190,18 @@ export async function createScheduleList(
       (categorySubtransactions?.length
         ? categorySubtransactions.reduce((acc, t) => acc + t.amount, 0)
         : (postRuleAmount ?? scheduleAmount));
-    const target = scheduleAccount?.currency
+    const base = scheduleAccount?.currency
       ? nativeToBase(
           scheduleAccount,
           scheduledTarget,
           next_date_string ?? monthUtils.currentDay(),
         )
       : scheduledTarget;
+    const target = amountIn(category, current_month, {
+      amount: base,
+      native_amount: scheduledTarget,
+      currency: scheduleAccount?.currency,
+    });
 
     const target_interval = dateConditions.value.interval
       ? dateConditions.value.interval
@@ -268,8 +287,12 @@ export async function createScheduleList(
 
 const FORECAST_MONTHS = 60;
 
+const AMOUNTS = ['amount', 'native_amount', { currency: 'account.currency' }];
+
 type PostedTransaction = {
   amount?: number;
+  native_amount?: number | null;
+  currency?: string | null;
   date: string;
   schedule: string | null;
   category?: string | null;
@@ -513,7 +536,7 @@ export async function buildMonthlyOutflow(
           'account.offbudget': false,
           date: [{ $gte: windowStart }, { $lt: postedEnd }],
         })
-        .select(['amount', 'date', 'schedule']),
+        .select([...AMOUNTS, 'date', 'schedule']),
     ));
   }
 
@@ -630,7 +653,11 @@ export async function buildMonthlyOutflow(
   if (!isBudgetingAhead) {
     const spentByToday = postedTransactions
       .filter(transaction => !fullScheduleIds.includes(transaction.schedule))
-      .reduce((sum, transaction) => sum + sign * transaction.amount, 0);
+      .reduce(
+        (sum, transaction) =>
+          sum + sign * amountIn(category, current_month, transaction),
+        0,
+      );
     monthlyOutflow[0] += Math.max(dueByToday, spentByToday);
   }
 
@@ -648,13 +675,14 @@ export async function buildMonthlyOutflow(
         'account.offbudget': false,
         date: [{ $gte: unlinkedStart }, { $lt: windowEnd }],
       })
-      .select(['amount', 'date']),
+      .select([...AMOUNTS, 'date']),
   );
 
   for (const transaction of unlinkedTransactions) {
     const monthIndex = monthsBetween(current_month, transaction.date);
     if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
-      monthlyOutflow[monthIndex] += sign * transaction.amount;
+      monthlyOutflow[monthIndex] +=
+        sign * amountIn(category, current_month, transaction);
     }
   }
 

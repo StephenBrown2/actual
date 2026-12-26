@@ -693,19 +693,23 @@ describe('imports and unsupported workflows', () => {
       { date, amount: 25, native_amount: 20, schedule: id },
     ]);
 
-    const { t } = await createScheduleList(
-      [
-        {
-          type: 'schedule',
-          directive: 'template',
-          priority: 1,
-          scheduleId: id,
-        },
-      ],
-      '2016-12',
-      { id: 'cat', name: 'Rent', group: 'group' },
-    );
-    expect(t).toMatchObject([{ target: -25 }]);
+    const targetIn = async (currency?: string) => {
+      const { t } = await createScheduleList(
+        [
+          {
+            type: 'schedule',
+            directive: 'template',
+            priority: 1,
+            scheduleId: id,
+          },
+        ],
+        '2016-12',
+        { id: 'cat', name: 'Rent', group: 'group', currency },
+      );
+      return t[0].target;
+    };
+    expect(await targetIn()).toBe(-25);
+    expect(await targetIn('EUR')).toBe(-20);
   });
 
   it('converts split-rule children on foreign rows', async () => {

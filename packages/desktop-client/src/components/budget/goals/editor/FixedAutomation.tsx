@@ -14,6 +14,7 @@ import { TWO_UP_FIELD_FLEX } from '#components/budget/goals/editor/fieldLayout';
 import { FormField, FormLabel } from '#components/forms';
 import { AmountInputWithMobileCalculator } from '#components/util/AmountInputWithMobileCalculator';
 import { GenericInput } from '#components/util/GenericInput';
+import { useFormat } from '#hooks/useFormat';
 
 type FixedAutomationProps = {
   template: PeriodicTemplate;
@@ -27,6 +28,7 @@ export const FixedAutomation = ({
   dispatch,
 }: FixedAutomationProps) => {
   const { t } = useTranslation();
+  const format = useFormat();
   const periodUnitOptions: Array<[PeriodUnit, string]> = [
     ['day', t('days')],
     ['week', t('weeks')],
@@ -34,7 +36,7 @@ export const FixedAutomation = ({
     ['year', t('years')],
   ];
 
-  const amount = amountToInteger(template.amount);
+  const amount = amountToInteger(template.amount, format.precision);
   const periodUnit = template.period?.period ?? 'month';
   const periodAmount = template.period?.amount ?? 1;
   const [rawPeriodAmount, setRawPeriodAmount] = useState(String(periodAmount));
@@ -86,7 +88,7 @@ export const FixedAutomation = ({
             dispatch(
               updateTemplate({
                 type: 'periodic',
-                amount: integerToAmount(value),
+                amount: integerToAmount(value, format.precision),
               }),
             )
           }

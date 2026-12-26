@@ -187,7 +187,7 @@ export const envelopeBudget = {
   lastMonthOverspent: 'last-month-overspent',
   forNextMonth: 'buffered-selected',
   totalBudgeted: 'total-budgeted',
-  toBudget: 'to-budget',
+  toBudget: 'to-budget-shown',
 
   fromLastMonth: 'from-last-month',
   manualBuffered: 'buffered',

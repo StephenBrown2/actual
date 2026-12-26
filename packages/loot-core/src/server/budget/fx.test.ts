@@ -2,8 +2,6 @@ import { vi } from 'vitest';
 
 import * as serverFetch from '#platform/server/fetch';
 import { app as accountsApp } from '#server/accounts/app';
-import * as budget from '#server/budget/base';
-import { computeMonthlyFx, ensureBudgetFxRates } from '#server/budget/fx';
 import * as db from '#server/db';
 import { app as exchangeRatesApp } from '#server/exchange-rates/app';
 import * as prefs from '#server/prefs';
@@ -11,6 +9,9 @@ import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
 import { batchUpdateTransactions } from '#server/transactions';
 import * as monthUtils from '#shared/months';
+
+import * as budget from './base';
+import { computeMonthlyFx, ensureBudgetFxRates } from './fx';
 
 beforeEach(global.emptyDatabase());
 
