@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { CSSProperties, MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +7,7 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
 import { css } from '@emotion/css';
 
 import {
@@ -18,9 +19,14 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useFormat } from '#hooks/useFormat';
 import { envelopeBudget } from '#spreadsheet/bindings';
 
+import {
+  ToBudgetCurrencyTable,
+  useHasToBudgetCurrencies,
+} from './ToBudgetCurrencies';
 import { TotalsList } from './TotalsList';
 
 type ToBudgetAmountProps = {
+  month: string;
   prevMonthName: string;
   style?: CSSProperties;
   amountStyle?: CSSProperties;
@@ -30,6 +36,7 @@ type ToBudgetAmountProps = {
 };
 
 export function ToBudgetAmount({
+  month,
   prevMonthName,
   style,
   amountStyle,
@@ -44,6 +51,17 @@ export function ToBudgetAmount({
     value: 0,
   });
   const format = useFormat();
+  const hasCurrencies = useHasToBudgetCurrencies();
+  const fxIncomplete = Boolean(
+    useEnvelopeSheetValue(envelopeBudget.fxIncomplete),
+  );
+
+  useEffect(() => {
+    if (fxIncomplete) {
+      void send('budget/ensure-fx-rates');
+    }
+  }, [fxIncomplete]);
+
   const availableValue = sheetValue;
   if (typeof availableValue !== 'number' && availableValue !== null) {
     throw new Error(
@@ -56,21 +74,33 @@ export function ToBudgetAmount({
 
   return (
     <View style={{ alignItems: 'center', ...style }}>
-      <Block>{isNegative ? t('Overbudgeted:') : t('To Budget:')}</Block>
       <View>
         <Tooltip
           content={
-            <TotalsList
-              prevMonthName={prevMonthName}
-              style={{
-                padding: 7,
-              }}
-            />
+            hasCurrencies ? (
+              <ToBudgetCurrencyTable
+                month={month}
+                prevMonthName={prevMonthName}
+                incomplete={fxIncomplete}
+              />
+            ) : (
+              <TotalsList
+                month={month}
+                prevMonthName={prevMonthName}
+                style={{ padding: 7 }}
+              />
+            )
           }
+          style={{
+            ...styles.tooltip,
+            ...(hasCurrencies && { maxWidth: 'none', padding: '8px 12px' }),
+          }}
+          wrapperStyle={{ alignItems: 'center' }}
           placement="bottom"
           offset={3}
           triggerProps={{ isDisabled: isTotalsListTooltipDisabled }}
         >
+          <Block>{isNegative ? t('Overbudgeted:') : t('To Budget:')}</Block>
           <PrivacyFilter
             style={{
               textAlign: 'center',

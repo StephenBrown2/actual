@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { Tooltip as AriaTooltip, TooltipTrigger } from 'react-aria-components';
 
 import { styles } from './styles';
@@ -11,6 +11,7 @@ type TooltipProps = Partial<ComponentProps<typeof AriaTooltip>> & {
   triggerProps?: Partial<ComponentProps<typeof TooltipTrigger>>;
   disablePointerEvents?: boolean;
   shouldOpen?: () => boolean;
+  wrapperStyle?: CSSProperties;
 };
 
 export const Tooltip = ({
@@ -19,6 +20,7 @@ export const Tooltip = ({
   triggerProps = {},
   disablePointerEvents = false,
   shouldOpen,
+  wrapperStyle,
   ...props
 }: TooltipProps) => {
   const triggerRef = useRef(null);
@@ -56,7 +58,12 @@ export const Tooltip = ({
 
   return (
     <View
-      style={{ minHeight: 'auto', flexShrink: 0, maxWidth: '100%' }}
+      style={{
+        minHeight: 'auto',
+        flexShrink: 0,
+        maxWidth: '100%',
+        ...wrapperStyle,
+      }}
       ref={triggerRef}
       onMouseEnter={handlePointerEnter}
       onMouseLeave={handlePointerLeave}

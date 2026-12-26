@@ -23,6 +23,7 @@ import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
 import type { TemplateNotification } from './template-notification';
 import * as textTemplates from './text-templates';
+import { getToBudgetCurrencies } from './to-budget-currencies';
 
 function afterRefresh<Args extends unknown[], Result>(
   refresh: () => Promise<unknown>,
@@ -139,6 +140,7 @@ export type BudgetHandlers = {
   'budget/render-note-templates': typeof textTemplates.renderTemplatesAsText;
   'budget/create-cleanup-group': typeof cleanupGroupActions.createCleanupGroup;
   'budget/ensure-fx-rates': typeof ensureFxRates;
+  'budget/to-budget-currencies': typeof getToBudgetCurrencies;
 };
 
 export const app = createApp<BudgetHandlers>();
@@ -264,6 +266,7 @@ app.method(
   mutator(undoable(cleanupGroupActions.createCleanupGroup)),
 );
 app.method('budget/ensure-fx-rates', ensureFxRates);
+app.method('budget/to-budget-currencies', getToBudgetCurrencies);
 
 async function ensureFxRates(): Promise<void> {
   await ensureBudgetFxRates();
