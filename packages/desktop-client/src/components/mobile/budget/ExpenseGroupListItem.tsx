@@ -31,6 +31,7 @@ import { BudgetNoteIcon } from './BudgetNoteIcon';
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
 import { ExpenseCategoryList } from './ExpenseCategoryList';
 import { GroupBudgetCell } from './GroupBudgetCell';
+import type { AmountColumn } from './useAmountColumnWidths';
 
 type ExpenseGroupListItemProps = ComponentPropsWithoutRef<
   typeof GridListItem<CategoryGroupEntity>
@@ -307,16 +308,14 @@ function ExpenseGroupCells({
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const format = useFormat();
 
-  const columnWidth = getColumnWidth({ show3Columns });
-
-  const amountStyle: CSSProperties = {
+  const amountStyle = (column: AmountColumn): CSSProperties => ({
     ...styles.tnum,
-    width: columnWidth,
+    width: getColumnWidth({ show3Columns, column }),
     fontSize: 12,
     fontWeight: '500',
     paddingLeft: 5,
     textAlign: 'right',
-  };
+  });
 
   const budgeted =
     budgetType === 'tracking'
@@ -343,11 +342,12 @@ function ExpenseGroupCells({
       }}
     >
       <View
+        data-amount-column="budgeted"
         style={{
           ...(!show3Columns && !showBudgetedColumn && { display: 'none' }),
           ...(onBudgetAction &&
             !group.hidden && {
-              width: columnWidth,
+              width: getColumnWidth({ show3Columns, column: 'budgeted' }),
               alignItems: 'flex-end',
             }),
         }}
@@ -357,7 +357,7 @@ function ExpenseGroupCells({
             binding={budgeted}
             group={group}
             month={month}
-            columnWidth={columnWidth}
+            columnWidth={getColumnWidth({ show3Columns, column: 'budgeted' })}
             onBudgetAction={onBudgetAction}
           />
         ) : (
@@ -374,7 +374,7 @@ function ExpenseGroupCells({
                     minFontSizePx={6}
                     maxFontSizePx={12}
                     mode="oneline"
-                    style={amountStyle}
+                    style={amountStyle('budgeted')}
                   >
                     {format(value, type)}
                   </AutoTextSize>
@@ -385,6 +385,7 @@ function ExpenseGroupCells({
         )}
       </View>
       <View
+        data-amount-column="spent"
         style={{
           ...(!show3Columns && showBudgetedColumn && { display: 'none' }),
         }}
@@ -402,7 +403,7 @@ function ExpenseGroupCells({
                   minFontSizePx={6}
                   maxFontSizePx={12}
                   mode="oneline"
-                  style={amountStyle}
+                  style={amountStyle('spent')}
                 >
                   {format(value, type)}
                 </AutoTextSize>
@@ -416,7 +417,7 @@ function ExpenseGroupCells({
         type="financial"
       >
         {({ type, value }) => (
-          <View>
+          <View data-amount-column="balance">
             <PrivacyFilter>
               <AutoTextSize
                 key={value}
@@ -424,7 +425,7 @@ function ExpenseGroupCells({
                 minFontSizePx={6}
                 maxFontSizePx={12}
                 mode="oneline"
-                style={amountStyle}
+                style={amountStyle('balance')}
               >
                 {format(value, type)}
               </AutoTextSize>
