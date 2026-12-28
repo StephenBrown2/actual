@@ -1,3 +1,6 @@
+import { version as cldrVersion } from 'cldr-core/package.json';
+import cldr from 'cldr-core/supplemental/currencyData.json';
+
 import { currencies, getDecimalPlaces } from './currencies';
 
 describe('getDecimalPlaces', () => {
@@ -23,17 +26,75 @@ describe('getDecimalPlaces', () => {
 });
 
 describe('currency metadata', () => {
-  it.each(currencies)(
-    '$name ($code) has a numeric decimalPlaces field',
-    currency => {
-      expect(typeof currency.decimalPlaces).toBe('number');
-    },
-  );
+  const { fractions, region } = cldr.supplemental.currencyData;
+  const fractionsByCode: Partial<Record<string, { _digits: string }>> =
+    fractions;
 
-  it.each(currencies)(
-    '$name ($code) has non-negative decimalPlaces',
-    currency => {
-      expect(currency.decimalPlaces).toBeGreaterThanOrEqual(0);
+  type TenderPeriod = { _from?: string; _to?: string; _tender?: string };
+  const regionalCurrencies: Record<
+    string,
+    Partial<Record<string, TenderPeriod>>[]
+  > = region;
+
+  const selectableCurrencies = currencies.filter(({ code }) => code !== '');
+
+  it('has unique currency codes', () => {
+    const codes = currencies.map(({ code }) => code);
+    expect(codes).toEqual([...new Set(codes)]);
+  });
+
+  it('has CLDR tender records on the release date', async () => {
+    const response = await fetch(
+      `https://api.github.com/repos/unicode-org/cldr-json/releases/tags/${encodeURIComponent(cldrVersion)}`,
+      {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        `Could not look up the CLDR ${cldrVersion} release date (HTTP ${response.status})`,
+      );
+    }
+    const release: { published_at?: string } | null = await response.json();
+    const publishedAt = release?.published_at;
+    if (
+      typeof publishedAt !== 'string' ||
+      !Number.isFinite(Date.parse(publishedAt))
+    ) {
+      throw new Error(`CLDR ${cldrVersion} has no valid publication date`);
+    }
+    const releaseDate = new Date(publishedAt).toISOString().slice(0, 10);
+    const tenderCodes = new Set(
+      Object.values(regionalCurrencies).flatMap(entries =>
+        entries.flatMap(entry =>
+          Object.entries(entry)
+            .filter(
+              ([, period]) =>
+                period &&
+                period._tender !== 'false' &&
+                (!period._from || period._from <= releaseDate) &&
+                (!period._to || period._to >= releaseDate),
+            )
+            .map(([code]) => code),
+        ),
+      ),
+    );
+    const missingCodes = selectableCurrencies
+      .map(({ code }) => code)
+      .filter(code => !tenderCodes.has(code));
+    expect(
+      missingCodes,
+      `Currencies without a tender record on the CLDR ${cldrVersion} release date (${releaseDate})`,
+    ).toEqual([]);
+  }, 15_000);
+
+  it.each(selectableCurrencies)(
+    '$code has matching CLDR decimal places',
+    ({ code, decimalPlaces }) => {
+      // Use standard fraction digits. Cash digits apply to cash rounding.
+      const fraction = fractionsByCode[code] ?? fractions.DEFAULT;
+      expect(decimalPlaces).toBe(Number(fraction._digits));
     },
   );
 

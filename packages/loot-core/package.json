@@ -202,6 +202,7 @@
     "assert": "^2.1.0",
     "browserify-zlib": "^0.2.0",
     "buffer": "^6.0.3",
+    "cldr-core": "49.0.0",
     "cross-env": "^10.1.0",
     "crypto-browserify": "^3.12.1",
     "fake-indexeddb": "^6.2.5",

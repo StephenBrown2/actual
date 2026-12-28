@@ -124,6 +124,7 @@ __metadata:
     better-sqlite3: "npm:^13.0.3"
     browserify-zlib: "npm:^0.2.0"
     buffer: "npm:^6.0.3"
+    cldr-core: "npm:49.0.0"
     cross-env: "npm:^10.1.0"
     crypto-browserify: "npm:^3.12.1"
     csv-parse: "npm:^7.0.3"
@@ -11999,6 +12000,13 @@ __metadata:
     safe-buffer: "npm:^5.2.1"
     to-buffer: "npm:^1.2.2"
   checksum: 10/9501d2241b7968aaae74fc3db1d6a69a804e0b14117a8fd5d811edf351fcd39a1807bfd98e090a799cfe98b183fbf2e01ebb57f1239080850db07b68dcd9ba02
+  languageName: node
+  linkType: hard
+
+"cldr-core@npm:49.0.0":
+  version: 49.0.0
+  resolution: "cldr-core@npm:49.0.0"
+  checksum: 10/8719d972f7e76ace566dc8deb252a5f3463b84f5be2023b0a346d94422aabe63b4a87e020cb914c49823ee5d1b90725e2487bbed88cad716061966564ac00fae
   languageName: node
   linkType: hard
 
