@@ -100,21 +100,18 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # master
 
+      # Updates one Machine's image. `flyctl deploy` would also apply the app's
+      # config to the cordoned rollback Machine, and stops on its volume name.
       - name: Deploy to Fly.io
         if: github.event_name != 'pull_request'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLY_APP: ${{ vars.FLY_APP }}
           FLY_IMAGE: ${{ vars.FLY_IMAGE }}
-          FLY_DEPLOY_EXTRA_ARGS: ${{ vars.FLY_DEPLOY_EXTRA_ARGS }}
+          FLY_MACHINE: ${{ vars.FLY_MACHINE }}
         run: |
-          if [ -z "${FLY_API_TOKEN}" ] || [ -z "${FLY_APP}" ] || [ -z "${FLY_IMAGE}" ]; then
-            echo "Skipping Fly.io deploy: set secret FLY_API_TOKEN and variables FLY_APP and FLY_IMAGE on this repository."
+          if [ -z "${FLY_API_TOKEN}" ] || [ -z "${FLY_APP}" ] || [ -z "${FLY_IMAGE}" ] || [ -z "${FLY_MACHINE}" ]; then
+            echo "Skipping Fly.io deploy: set secret FLY_API_TOKEN and variables FLY_APP, FLY_IMAGE and FLY_MACHINE on this repository."
             exit 0
           fi
-          if [ -n "${FLY_DEPLOY_EXTRA_ARGS}" ]; then
-            # shellcheck disable=SC2086
-            flyctl deploy --app "${FLY_APP}" --image "${FLY_IMAGE}" --remote-only --no-cache --yes ${FLY_DEPLOY_EXTRA_ARGS}
-          else
-            flyctl deploy --app "${FLY_APP}" --image "${FLY_IMAGE}" --remote-only --no-cache --yes
-          fi
+          flyctl machine update "${FLY_MACHINE}" --app "${FLY_APP}" --image "${FLY_IMAGE}" --yes
