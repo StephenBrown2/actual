@@ -1333,8 +1333,8 @@ export async function getRunningBalanceBeforeTransaction(
 }
 
 /**
- * Balance for `accountId` at the end of `date` (inclusive), summing non-parent
- * rows so split children count once.
+ * Balance for `accountId` at the end of `date` (inclusive) in the account's
+ * currency, summing non-parent rows so split children count once.
  */
 async function getBalanceOnDate(
   accountId: string,
@@ -1344,7 +1344,7 @@ async function getBalanceOnDate(
     q('transactions')
       .filter({ account: accountId, is_parent: false, date: { $lte: date } })
       .options({ splits: 'inline' })
-      .calculate({ $sum: '$amount' }),
+      .calculate({ $sum: { $coalesce: ['$native_amount', '$amount'] } }),
   );
   return balance ?? 0;
 }

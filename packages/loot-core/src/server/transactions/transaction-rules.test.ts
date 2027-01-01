@@ -2502,6 +2502,26 @@ describe('Balances in rule formulas', () => {
     expect(transaction.notes).toBe('1124|125|-30');
   });
 
+  test('dated balances of a foreign account are in its own currency', async () => {
+    const { checking } = await setupAccounts();
+    const euros = await db.insertAccount({
+      name: 'Euros',
+      currency: 'EUR',
+      currency_precision: 2,
+    });
+    await db.insertTransaction({
+      account: euros,
+      date: '2026-01-15',
+      amount: 11000,
+      native_amount: 10000,
+    });
+    const transaction = await runNotesFormula(
+      '=BALANCE_OF("Euros") & "|" & BALANCE_OF("Euros", "2026-01-15")',
+      checking,
+    );
+    expect(transaction.notes).toBe('100|100');
+  });
+
   test('an unknown account has a dated balance of 0', async () => {
     const { checking } = await setupAccounts();
     const transaction = await runNotesFormula(
